@@ -1,0 +1,1418 @@
+/**
+ * ============================================================================
+ * AICON 2026 — Google Apps Script Backend API (Google Sheets + Google Drive)
+ * ============================================================================
+ * Arsitektur Hybrid:
+ * - Google Sheets : Data tabular & metadata (Users, Employees, Circles,
+ *                   Participations, Members, Projects, Risalah_Versions,
+ *                   Reviews_Approvals, Audit_Log, Evidence_Files).
+ * - Google Drive  : File JSON snapshot Risalah per versi (bebas batas 50.000
+ *                   karakter/sel) & file lampiran evidence per Circle.
+ *
+ * Cara Setup Awal:
+ * 1. Buat Google Spreadsheet baru (misal: "AICON 2026 Database").
+ * 2. Buka menu Extensions > Apps Script, paste seluruh file ini ke Code.gs.
+ * 3. Jalankan fungsi `setupAiconDatabase()` 1x dari editor Apps Script dan
+ *    berikan izin akses Sheets & Drive.
+ * 4. Deploy > New deployment > Web app:
+ *    - Execute as: Me
+ *    - Who has access: Anyone
+ * 5. Salin Web App URL ke file `.env` frontend sebagai `VITE_GAS_API_URL`.
+ */
+
+const CONFIG = {
+  ROOT_FOLDER_NAME: 'AICON_2026_STORAGE',
+  SNAPSHOTS_FOLDER_NAME: 'Risalah_Snapshots',
+  EVIDENCE_FOLDER_NAME: 'Evidence',
+  PASSWORD_SALT: 'aicon_2026_qcc_salt_v1',
+  SHEETS: {
+    PERSONAL_PROFILE: 'Personal Profile',
+    EMPLOYEES: 'Employees',
+    USERS: 'Users',
+    CIRCLES: 'Circles',
+    PARTICIPATIONS: 'Participations',
+    MEMBERS: 'Members',
+    PROJECTS: 'Projects',
+    RISALAH_VERSIONS: 'Risalah_Versions',
+    REVIEWS_APPROVALS: 'Reviews_Approvals',
+    AUDIT_LOG: 'Audit_Log',
+    EVIDENCE_FILES: 'Evidence_Files'
+  }
+};
+
+const SHEET_HEADERS = {
+  Employees: [
+    'employeeId', 'nip', 'namaLengkap', 'namaPanggilan',
+    'divisi', 'subDivisi', 'departemen', 'jabatan', 'levelJabatan'
+  ],
+  Users: [
+    'userId', 'username', 'password', 'role', 'circleId',
+    'participationId', 'leaderEmployeeId', 'email', 'circleName', 'isActive', 'createdAt'
+  ],
+  Circles: ['circleId', 'circleName', 'createdAt', 'createdBy'],
+  Participations: [
+    'participationId', 'conventionId', 'circleId', 'circleNameSnapshot',
+    'divisi', 'subDivisi', 'departemen', 'leaderEmployeeId',
+    'facilitatorEmployeeId', 'deptHeadEmployeeId', 'projectId',
+    'classification', 'status', 'registrationSequence',
+    'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+  ],
+  Members: ['participationId', 'employeeId', 'memberRole', 'addedAt', 'addedBy'],
+  Projects: [
+    'projectId', 'participationId', 'title', 'currentStep', 'stepName',
+    'status', 'summary', 'theme', 'targetSaving', 'updatedAt'
+  ],
+  Risalah_Versions: [
+    'versionId', 'participationId', 'projectId', 'versionNumber', 'status',
+    'isFrozen', 'contentHash', 'parentVersionId', 'previousApprovedVersionId',
+    'driveFileId', 'driveFileUrl', 'createdAt', 'updatedAt',
+    'submittedAt', 'approvedAt', 'frozenAt'
+  ],
+  Reviews_Approvals: [
+    'recordId', 'recordType', 'sequence', 'participationId', 'versionId',
+    'decision', 'actorId', 'actorName', 'actorRole', 'facilitatorReviewId',
+    'comment', 'timestamp'
+  ],
+  Audit_Log: [
+    'auditId', 'timestamp', 'participationId', 'versionId', 'action',
+    'actorId', 'actorName', 'actorRole', 'detail'
+  ],
+  Evidence_Files: [
+    'evidenceId', 'participationId', 'step', 'label', 'fileName',
+    'mimeType', 'sizeBytes', 'driveFileId', 'driveViewUrl',
+    'uploadedBy', 'uploadedAt'
+  ]
+};
+
+// ============================================================================
+// 1. ONE-CLICK SETUP & SEEDING
+// ============================================================================
+
+/**
+ * Jalankan fungsi ini 1x dari Apps Script Editor untuk membuat seluruh sheet,
+ * folder Google Drive, dan data awal (demo Circle QCC HPK).
+ */
+function setupAiconDatabase() {
+  const ss = getSpreadsheet_();
+
+  Object.keys(SHEET_HEADERS).forEach(function (sheetName) {
+    let sheet = ss.getSheetByName(sheetName);
+    if (!sheet) {
+      sheet = ss.insertSheet(sheetName);
+    }
+    if (sheet.getLastRow() === 0) {
+      const headers = SHEET_HEADERS[sheetName];
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+      sheet.getRange(1, 1, 1, headers.length)
+        .setFontWeight('bold')
+        .setBackground('#0A192F')
+        .setFontColor('#FFFFFF');
+      sheet.setFrozenRows(1);
+    }
+  });
+
+  // Pastikan folder Google Drive tersedia
+  const folders = ensureStorageFolders_();
+
+  // Seed data awal jika masih kosong
+  seedInitialData_(ss);
+
+  Logger.log('AICON 2026 Database & Drive Storage siap digunakan!');
+  Logger.log('Spreadsheet URL: ' + ss.getUrl());
+  Logger.log('Drive Root Folder URL: ' + folders.root.getUrl());
+
+  return {
+    spreadsheetUrl: ss.getUrl(),
+    driveRootUrl: folders.root.getUrl()
+  };
+}
+
+function seedInitialData_(ss) {
+  const now = new Date().toISOString();
+
+  // Seed Employees
+  const empSheet = ss.getSheetByName(CONFIG.SHEETS.EMPLOYEES);
+  if (empSheet.getLastRow() <= 1) {
+    const employees = [
+      ['EMP-100120', '100120', 'Ir. Bambang Triyono', 'Bambang', 'OPERATION & MANUFACTURING', 'Plant 1 Operations', 'Welding & Assembly', 'Dept Head Welding & Assembly', 'Departemen'],
+      ['EMP-102340', '102340', 'Hendra Gunawan', 'Hendra G', 'OPERATION & MANUFACTURING', 'Plant 1 Operations', 'Welding & Assembly', 'Section Head Welding', 'Seksi'],
+      ['EMP-104821', '104821', 'Andri Suseno', 'Andri', 'OPERATION & MANUFACTURING', 'Plant 1 Operations', 'Welding & Assembly', 'Line Leader Robotic Welding', 'Sub Seksi'],
+      ['EMP-105211', '105211', 'Rudi Hermawan', 'Rudi', 'OPERATION & MANUFACTURING', 'Plant 1 Operations', 'Welding & Assembly', 'Operator Robotic Welding', 'Operator'],
+      ['EMP-105390', '105390', 'Dedi Kurniawan', 'Dedi', 'OPERATION & MANUFACTURING', 'Plant 1 Operations', 'Welding & Assembly', 'Operator Jig & Fixture', 'Operator'],
+      ['EMP-105488', '105488', 'Fajar Pratama', 'Fajar', 'OPERATION & MANUFACTURING', 'Plant 1 Operations', 'Welding & Assembly', 'Operator Quality Check', 'Operator'],
+      ['EMP-105612', '105612', 'Agus Santoso', 'Agus', 'OPERATION & MANUFACTURING', 'Plant 1 Operations', 'Welding & Assembly', 'Technician Welding', 'Operator'],
+      ['EMP-200105', '200105', 'Siti Rahmawati', 'Siti', 'QUALITY ASSURANCE & ENG', 'Quality Management', 'Quality Control (Process)', 'Section Head QC Process', 'Seksi'],
+      ['EMP-201334', '201334', 'Nadia Kusuma', 'Nadia', 'QUALITY ASSURANCE & ENG', 'Quality Management', 'Quality Control (Process)', 'QC Inspector', 'Operator']
+    ];
+    empSheet.getRange(2, 1, employees.length, employees[0].length).setValues(employees);
+  }
+
+  // Seed Demo Circle & Participation
+  const circleSheet = ss.getSheetByName(CONFIG.SHEETS.CIRCLES);
+  if (circleSheet.getLastRow() <= 1) {
+    circleSheet.appendRow(['C001', 'QCC HPK', now, 'SYSTEM_SEED']);
+  }
+
+  const partSheet = ss.getSheetByName(CONFIG.SHEETS.PARTICIPATIONS);
+  if (partSheet.getLastRow() <= 1) {
+    partSheet.appendRow([
+      'CP00001', 'CONV-2026', 'C001', 'QCC HPK',
+      'OPERATION & MANUFACTURING', 'Plant 1 Operations', 'Welding & Assembly',
+      'EMP-104821', 'EMP-102340', 'EMP-100120', 'PRJ-001',
+      'Technical', 'ACTIVE', 1, now, 'SYSTEM_SEED', now, 'SYSTEM_SEED'
+    ]);
+  }
+
+  const memSheet = ss.getSheetByName(CONFIG.SHEETS.MEMBERS);
+  if (memSheet.getLastRow() <= 1) {
+    const members = [
+      ['CP00001', 'EMP-104821', 'LEADER', now, 'SYSTEM_SEED'],
+      ['CP00001', 'EMP-105211', 'MEMBER', now, 'SYSTEM_SEED'],
+      ['CP00001', 'EMP-105390', 'MEMBER', now, 'SYSTEM_SEED'],
+      ['CP00001', 'EMP-105488', 'MEMBER', now, 'SYSTEM_SEED']
+    ];
+    memSheet.getRange(2, 1, members.length, members[0].length).setValues(members);
+  }
+
+  const projSheet = ss.getSheetByName(CONFIG.SHEETS.PROJECTS);
+  if (projSheet.getLastRow() <= 1) {
+    projSheet.appendRow([
+      'PRJ-001', 'CP00001',
+      'Menurunkan Defect Spatter Robotic Welding Line 1 dari 2,8% menjadi 1,0%',
+      1, 'Menentukan Tema', 'IN_PROGRESS',
+      'Proyek perbaikan kualitas pengelasan robotic di Line 1 Plant 1.',
+      'Menurunkan Defect Spatter Welding', 'Rp 185.000.000 / tahun', now
+    ]);
+  }
+
+  // Seed Users (password plain text tanpa hash sesuai kebutuhan)
+  const userSheet = ss.getSheetByName(CONFIG.SHEETS.USERS);
+  if (userSheet.getLastRow() <= 1) {
+    const users = [
+      ['USR-C001', 'qcc_hpk', 'aicon2026', 'CIRCLE', 'C001', 'CP00001', 'EMP-104821', 'andri.suseno@adr-group.com', 'QCC HPK', 'TRUE', now],
+      ['USR-FAC-001', 'facilitator_qcc', 'aicon2026', 'FACILITATOR', '', '', 'EMP-102340', 'hendra.gunawan@adr-group.com', 'Facilitator QCC', 'TRUE', now],
+      ['USR-DH-001', 'depthead_qcc', 'aicon2026', 'DEPT_HEAD', '', '', 'EMP-100120', 'bambang.triyono@adr-group.com', 'Dept Head QCC', 'TRUE', now],
+      ['USR-COM-001', 'committee_qcc', 'aicon2026', 'COMMITTEE', '', '', '', 'committee.aicon@adr-group.com', 'Committee AICON', 'TRUE', now]
+    ];
+    userSheet.getRange(2, 1, users.length, users[0].length).setValues(users);
+  }
+}
+
+// ============================================================================
+// 2. HTTP ENTRY POINTS (doGet & doPost)
+// ============================================================================
+
+function doGet(e) {
+  try {
+    const action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'health';
+    if (action === 'health') {
+      const ss = getSpreadsheet_();
+      const folders = ensureStorageFolders_();
+      return jsonResponse_({
+        ok: true,
+        data: {
+          service: 'AICON 2026 GAS Backend',
+          timestamp: new Date().toISOString(),
+          spreadsheetName: ss.getName(),
+          driveRootFolder: folders.root.getName()
+        }
+      });
+    }
+    return jsonResponse_({ ok: false, error: 'Unsupported GET action: ' + action });
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: String(err && err.message ? err.message : err) });
+  }
+}
+
+function doPost(e) {
+  let body = {};
+  try {
+    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    body = JSON.parse(raw);
+  } catch (parseErr) {
+    return jsonResponse_({ ok: false, error: 'Invalid JSON payload' });
+  }
+
+  // Optional API Key check jika diset di Script Properties
+  const configuredApiKey = PropertiesService.getScriptProperties().getProperty('API_KEY');
+  if (configuredApiKey && body.apiKey !== configuredApiKey) {
+    return jsonResponse_({ ok: false, error: 'Unauthorized: invalid API key' });
+  }
+
+  const action = body.action || '';
+  const payload = body.payload || {};
+
+  const readOnlyActions = {
+    'health': true,
+    'auth.login': true,
+    'master.getEmployees': true,
+    'master.searchEmployees': true,
+    'master.getOrganization': true,
+    'circle.getWorkspace': true,
+    'reviewer.getCircles': true,
+    'risalah.load': true,
+    'drive.listEvidence': true
+  };
+
+  // Gunakan LockService untuk operasi tulis agar aman dari concurrent edits
+  let lock = null;
+  if (!readOnlyActions[action]) {
+    lock = LockService.getScriptLock();
+    if (!lock.tryLock(15000)) {
+      return jsonResponse_({
+        ok: false,
+        error: 'Server sedang sibuk memproses penyimpanan lain. Silakan coba lagi dalam beberapa detik.'
+      });
+    }
+  }
+
+  try {
+    switch (action) {
+      case 'health': {
+        const ss = getSpreadsheet_();
+        const folders = ensureStorageFolders_();
+        return jsonResponse_({
+          ok: true,
+          data: {
+            service: 'AICON 2026 GAS Backend',
+            timestamp: new Date().toISOString(),
+            spreadsheetName: ss.getName(),
+            driveRootFolder: folders.root.getName()
+          }
+        });
+      }
+      case 'auth.login':
+        return jsonResponse_(handleLogin_(payload));
+      case 'auth.changePassword':
+        return jsonResponse_(handleChangePassword_(payload));
+      case 'master.getEmployees':
+        return jsonResponse_(handleGetEmployees_(payload));
+      case 'master.searchEmployees':
+        return jsonResponse_(handleSearchEmployees_(payload));
+      case 'master.getOrganization':
+        return jsonResponse_(handleGetOrganization_());
+      case 'circle.register':
+        return jsonResponse_(handleRegisterCircle_(payload));
+      case 'circle.getWorkspace':
+        return jsonResponse_(handleGetWorkspace_(payload));
+      case 'circle.updateProfile':
+        return jsonResponse_(handleUpdateProfile_(payload));
+      case 'circle.addMember':
+        return jsonResponse_(handleAddMember_(payload));
+      case 'circle.removeMember':
+        return jsonResponse_(handleRemoveMember_(payload));
+      case 'reviewer.getCircles':
+        return jsonResponse_(handleReviewerGetCircles_(payload));
+      case 'reviewer.submitDecision':
+        return jsonResponse_(handleReviewerSubmitDecision_(payload));
+      case 'risalah.load':
+        return jsonResponse_(handleLoadRisalah_(payload));
+      case 'risalah.syncWorkflow':
+        return jsonResponse_(handleSyncRisalahWorkflow_(payload));
+      case 'drive.uploadEvidence':
+        return jsonResponse_(handleUploadEvidence_(payload));
+      case 'drive.listEvidence':
+        return jsonResponse_(handleListEvidence_(payload));
+      default:
+        return jsonResponse_({ ok: false, error: 'Unknown action: ' + action });
+    }
+  } catch (err) {
+    return jsonResponse_({
+      ok: false,
+      error: String(err && err.message ? err.message : err)
+    });
+  } finally {
+    if (lock) {
+      lock.releaseLock();
+    }
+  }
+}
+
+// ============================================================================
+// 3. AUTHENTICATION HANDLERS
+// ============================================================================
+
+function handleLogin_(payload) {
+  const username = String(payload.username || '').trim().toLowerCase();
+  const password = String(payload.password || '');
+  const expectedRole = payload.role ? String(payload.role).trim().toUpperCase() : '';
+
+  if (!username || !password) {
+    return { ok: false, error: 'Username dan password wajib diisi.' };
+  }
+
+  const users = readSheetObjects_(CONFIG.SHEETS.USERS);
+  // Cocokkan berdasarkan username + role (jika role dikirim) agar 1 NIP yang merangkap
+  // Facilitator & Dept Head tidak bentrok saat login.
+  let user = null;
+  if (expectedRole) {
+    user = users.find(function (u) {
+      return (
+        String(u.username || '').trim().toLowerCase() === username &&
+        String(u.role || '').trim().toUpperCase() === expectedRole
+      );
+    });
+  }
+  if (!user) {
+    user = users.find(function (u) {
+      return String(u.username || '').trim().toLowerCase() === username;
+    });
+  }
+
+  if (!user) {
+    return { ok: false, error: 'Akun tidak ditemukan di database Spreadsheet.' };
+  }
+
+  if (String(user.isActive).toUpperCase() === 'FALSE') {
+    return { ok: false, error: 'Akun ini sedang dinonaktifkan.' };
+  }
+
+  // Bandingkan password plain text (mendukung nama kolom 'password' maupun 'passwordHash')
+  const storedPassword = String(user.password !== undefined ? user.password : (user.passwordHash || ''));
+  if (storedPassword !== password) {
+    return { ok: false, error: 'Password tidak sesuai.' };
+  }
+
+  if (expectedRole && String(user.role).toUpperCase() !== expectedRole) {
+    return {
+      ok: false,
+      error: 'Role akun ini adalah ' + user.role + ', bukan ' + expectedRole + '.'
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      user: {
+        userId: String(user.userId),
+        username: String(user.username),
+        role: String(user.role),
+        circleId: String(user.circleId || ''),
+        participationId: String(user.participationId || ''),
+        leaderEmployeeId: String(user.leaderEmployeeId || ''),
+        email: String(user.email || ''),
+        circleName: String(user.circleName || '')
+      }
+    }
+  };
+}
+
+function handleChangePassword_(payload) {
+  const userId = String(payload.userId || '').trim();
+  const oldPassword = String(payload.oldPassword || '');
+  const newPassword = String(payload.newPassword || '');
+
+  if (!userId || !oldPassword || newPassword.length < 6) {
+    return { ok: false, error: 'Password baru minimal 6 karakter.' };
+  }
+
+  const ss = getSpreadsheet_();
+  const sheet = ss.getSheetByName(CONFIG.SHEETS.USERS);
+  const rows = sheet.getDataRange().getValues();
+  const headers = rows[0];
+  const idxUserId = headers.indexOf('userId');
+  const idxPassword = headers.indexOf('password') >= 0 ? headers.indexOf('password') : headers.indexOf('passwordHash');
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][idxUserId]) === userId) {
+      if (String(rows[i][idxPassword]) !== oldPassword) {
+        return { ok: false, error: 'Password lama tidak sesuai.' };
+      }
+      sheet.getRange(i + 1, idxPassword + 1).setValue(newPassword);
+      return { ok: true, data: { message: 'Password berhasil diperbarui.' } };
+    }
+  }
+  return { ok: false, error: 'User tidak ditemukan.' };
+}
+
+// ============================================================================
+// 4. MASTER (PERSONAL PROFILE) & CIRCLE WORKSPACE HANDLERS
+// ============================================================================
+
+function normalizeLevelJabatan_(pangkat) {
+  const upper = String(pangkat || '').trim().toUpperCase();
+  if (!upper) return 'Operator';
+  if (upper.indexOf('DEPARTEMEN') >= 0 || upper.indexOf('DEPT') >= 0 || upper.indexOf('MANAGER') >= 0) return 'Departemen';
+  if (upper.indexOf('SUB SEKSI') >= 0 || upper.indexOf('SUB-SEKSI') >= 0 || upper.indexOf('LEADER') >= 0 || upper.indexOf('REGU') >= 0) return 'Sub Seksi';
+  if (upper.indexOf('SEKSI') >= 0 || upper.indexOf('SECTION') >= 0 || upper.indexOf('SUPERVISOR') >= 0) return 'Seksi';
+  if (upper.indexOf('STAFF') >= 0) return 'Staff';
+  if (upper.indexOf('OPERATOR') >= 0) return 'Operator';
+  return String(pangkat).trim();
+}
+
+/**
+ * Membaca data karyawan langsung dari sheet "Personal Profile" (Single Source of Truth).
+ * Fallback ke sheet "Employees" hanya jika sheet "Personal Profile" tidak ada.
+ */
+function readMasterEmployees_() {
+  const ss = getSpreadsheet_();
+  const ppSheet = ss.getSheetByName(CONFIG.SHEETS.PERSONAL_PROFILE);
+
+  if (ppSheet && ppSheet.getLastRow() > 1) {
+    const values = ppSheet.getDataRange().getValues();
+    const headers = values[0].map(function (h) { return String(h || '').trim(); });
+
+    const findCol = function (candidates) {
+      for (let c = 0; c < candidates.length; c++) {
+        const target = candidates[c].toLowerCase();
+        const idx = headers.findIndex(function (h) { return h.toLowerCase() === target; });
+        if (idx >= 0) return idx;
+      }
+      return -1;
+    };
+
+    const idxNip = findCol(['N I P', 'NIP', 'nip']);
+    const idxNama = findCol(['Nama Lengkap', 'namaLengkap', 'Nama']);
+    const idxPanggilan = findCol(['Nama Panggilan', 'namaPanggilan']);
+    const idxDivisi = findCol(['Divisi', 'divisi']);
+    const idxSubDivisi = findCol(['Sub Divisi', 'subDivisi', 'SubDivisi']);
+    const idxDept = findCol(['Departemen', 'departemen', 'Department']);
+    const idxJabatan = findCol(['Jabatan', 'jabatan']);
+    const idxPangkat = findCol(['Pangkat', 'levelJabatan', 'Level Jabatan']);
+
+    const list = [];
+    for (let i = 1; i < values.length; i++) {
+      const row = values[i];
+      const nip = idxNip >= 0 ? String(row[idxNip] || '').trim() : '';
+      const nama = idxNama >= 0 ? String(row[idxNama] || '').trim() : '';
+      if (!nip && !nama) continue;
+
+      const panggilanRaw = idxPanggilan >= 0 ? String(row[idxPanggilan] || '').trim() : '';
+      const panggilan = panggilanRaw || (nama ? nama.split(/\s+/)[0] : '');
+      const pangkat = idxPangkat >= 0 ? String(row[idxPangkat] || '').trim() : '';
+
+      list.push({
+        employeeId: 'EMP-' + nip,
+        nip: nip,
+        namaLengkap: nama,
+        namaPanggilan: panggilan,
+        divisi: idxDivisi >= 0 ? String(row[idxDivisi] || '').trim() : '',
+        subDivisi: idxSubDivisi >= 0 ? String(row[idxSubDivisi] || '').trim() : '',
+        departemen: idxDept >= 0 ? String(row[idxDept] || '').trim() : '',
+        jabatan: idxJabatan >= 0 ? String(row[idxJabatan] || '').trim() : '',
+        levelJabatan: normalizeLevelJabatan_(pangkat)
+      });
+    }
+    return { source: CONFIG.SHEETS.PERSONAL_PROFILE, employees: list };
+  }
+
+  return {
+    source: CONFIG.SHEETS.EMPLOYEES,
+    employees: readSheetObjects_(CONFIG.SHEETS.EMPLOYEES)
+  };
+}
+
+function handleGetEmployees_(payload) {
+  const result = readMasterEmployees_();
+  let list = result.employees;
+  const dept = String((payload && payload.departemen) || '').trim().toLowerCase();
+  const limit = Number((payload && payload.limit) || 200);
+
+  if (dept) {
+    list = list.filter(function (e) {
+      return String(e.departemen || '').toLowerCase() === dept;
+    });
+  }
+
+  return {
+    ok: true,
+    data: {
+      source: result.source,
+      total: list.length,
+      employees: limit > 0 ? list.slice(0, limit) : list
+    }
+  };
+}
+
+function handleSearchEmployees_(payload) {
+  const result = readMasterEmployees_();
+  const query = String((payload && payload.query) || '').trim().toLowerCase();
+  const dept = String((payload && payload.departemen) || '').trim().toLowerCase();
+  const limit = Math.min(Number((payload && payload.limit) || 50), 200);
+
+  let list = result.employees;
+
+  if (dept) {
+    const deptMatches = list.filter(function (e) {
+      return String(e.departemen || '').toLowerCase() === dept;
+    });
+    // Jika departemen ditemukan di Personal Profile, filter; jika tidak, cari global agar tidak kosong
+    if (deptMatches.length > 0) {
+      list = deptMatches;
+    }
+  }
+
+  if (query) {
+    list = list.filter(function (e) {
+      return (
+        String(e.nip || '').toLowerCase().indexOf(query) >= 0 ||
+        String(e.namaLengkap || '').toLowerCase().indexOf(query) >= 0 ||
+        String(e.namaPanggilan || '').toLowerCase().indexOf(query) >= 0 ||
+        String(e.departemen || '').toLowerCase().indexOf(query) >= 0 ||
+        String(e.jabatan || '').toLowerCase().indexOf(query) >= 0
+      );
+    });
+  }
+
+  return {
+    ok: true,
+    data: {
+      source: result.source,
+      totalMatched: list.length,
+      employees: list.slice(0, limit)
+    }
+  };
+}
+
+function handleGetOrganization_() {
+  const result = readMasterEmployees_();
+  const divMap = {};
+
+  result.employees.forEach(function (e) {
+    const div = String(e.divisi || '').trim();
+    const sub = String(e.subDivisi || '').trim();
+    const dept = String(e.departemen || '').trim();
+    if (!div) return;
+    if (!divMap[div]) divMap[div] = {};
+    if (sub) {
+      if (!divMap[div][sub]) divMap[div][sub] = {};
+      if (dept) divMap[div][sub][dept] = true;
+    }
+  });
+
+  const organization = Object.keys(divMap).sort().map(function (div) {
+    const subDivisiList = Object.keys(divMap[div]).sort().map(function (sub) {
+      return {
+        subDivisi: sub,
+        departemenList: Object.keys(divMap[div][sub]).sort()
+      };
+    });
+    return { divisi: div, subDivisiList: subDivisiList };
+  });
+
+  return {
+    ok: true,
+    data: {
+      source: result.source,
+      organization: organization
+    }
+  };
+}
+
+function handleRegisterCircle_(payload) {
+  const circleName = String(payload.circleName || '').trim();
+  const username = String(payload.username || '').trim().toLowerCase();
+  const password = String(payload.password || '');
+  const divisi = String(payload.divisi || '').trim();
+  const subDivisi = String(payload.subDivisi || '').trim();
+  const departemen = String(payload.departemen || '').trim();
+  const leaderEmployeeId = String(payload.leaderEmployeeId || '').trim();
+  const facilitatorEmployeeId = String(payload.facilitatorEmployeeId || '').trim();
+  const deptHeadEmployeeId = String(payload.deptHeadEmployeeId || '').trim();
+  const email = String(payload.email || '').trim();
+  const memberIds = Array.isArray(payload.memberEmployeeIds) ? payload.memberEmployeeIds : [];
+
+  if (!circleName || !username || !password || !leaderEmployeeId) {
+    return { ok: false, error: 'Data registrasi wajib (nama circle, username, password, leader) belum lengkap.' };
+  }
+
+  const existingUsers = readSheetObjects_(CONFIG.SHEETS.USERS);
+  if (existingUsers.some(function (u) { return String(u.username).toLowerCase() === username; })) {
+    return { ok: false, error: 'Username "' + username + '" sudah digunakan.' };
+  }
+
+  const now = new Date().toISOString();
+  const ss = getSpreadsheet_();
+
+  const circles = readSheetObjects_(CONFIG.SHEETS.CIRCLES);
+  const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
+
+  const nextSeq = parts.length + 1;
+  const circleId = 'C' + String(circles.length + 1).padStart(3, '0');
+  const participationId = 'CP' + String(nextSeq).padStart(5, '0');
+  const projectId = 'PRJ-' + String(nextSeq).padStart(3, '0');
+  const userId = 'USR-' + circleId;
+
+  ss.getSheetByName(CONFIG.SHEETS.CIRCLES).appendRow([
+    circleId, circleName, now, userId
+  ]);
+
+  ss.getSheetByName(CONFIG.SHEETS.PARTICIPATIONS).appendRow([
+    participationId, 'CONV-2026', circleId, circleName,
+    divisi, subDivisi, departemen,
+    leaderEmployeeId, facilitatorEmployeeId, deptHeadEmployeeId,
+    projectId, payload.classification || '', 'ACTIVE', nextSeq,
+    now, userId, now, userId
+  ]);
+
+  const memSheet = ss.getSheetByName(CONFIG.SHEETS.MEMBERS);
+  memSheet.appendRow([participationId, leaderEmployeeId, 'LEADER', now, userId]);
+  memberIds.forEach(function (empId) {
+    if (empId && empId !== leaderEmployeeId) {
+      memSheet.appendRow([participationId, String(empId), 'MEMBER', now, userId]);
+    }
+  });
+
+  ss.getSheetByName(CONFIG.SHEETS.PROJECTS).appendRow([
+    projectId, participationId, '', 1, 'Menentukan Tema', 'NOT_STARTED', '', '', '', now
+  ]);
+
+  ss.getSheetByName(CONFIG.SHEETS.USERS).appendRow([
+    userId, username, password, 'CIRCLE',
+    circleId, participationId, leaderEmployeeId, email, circleName, 'TRUE', now
+  ]);
+
+  // Otomatis buatkan akun NIP untuk Facilitator & Dept Head (tanpa duplikasi)
+  const facilitatorAccount = ensureRoleAccount_(ss, facilitatorEmployeeId, 'FACILITATOR', now);
+  const deptHeadAccount = ensureRoleAccount_(ss, deptHeadEmployeeId, 'DEPT_HEAD', now);
+
+  appendAudit_(ss, participationId, '', 'CIRCLE_REGISTERED', userId, circleName, 'CIRCLE_LEADER', 'Registrasi Circle baru: ' + circleName);
+
+  return {
+    ok: true,
+    data: {
+      circleId: circleId,
+      participationId: participationId,
+      projectId: projectId,
+      userId: userId,
+      username: username,
+      facilitatorUsername: facilitatorAccount ? facilitatorAccount.username : '',
+      deptHeadUsername: deptHeadAccount ? deptHeadAccount.username : ''
+    }
+  };
+}
+
+/**
+ * Memastikan karyawan (NIP) memiliki tepat 1 akun di sheet Users untuk role tertentu
+ * (FACILITATOR atau DEPT_HEAD). Tidak akan pernah membuat baris ganda untuk (NIP + role) yang sama.
+ */
+function ensureRoleAccount_(ss, employeeId, role, nowIso) {
+  const cleanEmpId = String(employeeId || '').trim();
+  if (!cleanEmpId) return null;
+  const nip = cleanEmpId.replace(/^EMP-/i, '').trim();
+  if (!nip) return null;
+
+  const normalizedRole = String(role || '').trim().toUpperCase();
+  const users = readSheetObjects_(CONFIG.SHEETS.USERS);
+  const existing = users.find(function (u) {
+    return (
+      String(u.username || '').trim().toLowerCase() === nip.toLowerCase() &&
+      String(u.role || '').trim().toUpperCase() === normalizedRole
+    );
+  });
+
+  if (existing) {
+    return { username: String(existing.username), created: false };
+  }
+
+  // Ambil nama asli dari Personal Profile
+  const master = readMasterEmployees_();
+  const emp = master.employees.find(function (e) {
+    return String(e.employeeId) === cleanEmpId || String(e.nip) === nip;
+  });
+  const displayName = emp ? emp.namaLengkap : (normalizedRole + ' ' + nip);
+  const prefix = normalizedRole === 'FACILITATOR' ? 'USR-FAC-' : 'USR-DH-';
+  const userId = prefix + nip;
+
+  ss.getSheetByName(CONFIG.SHEETS.USERS).appendRow([
+    userId, nip, 'aicon2026', normalizedRole,
+    '', '', 'EMP-' + nip, '', displayName, 'TRUE', nowIso || new Date().toISOString()
+  ]);
+
+  return { username: nip, created: true };
+}
+
+/**
+ * Utilitas opsional: jalankan 1x dari editor Apps Script untuk otomatis membuatkan
+ * akun NIP Facilitator & Dept Head bagi seluruh Circle yang sudah terdaftar sebelumnya.
+ */
+function syncExistingReviewerAccounts() {
+  const ss = getSpreadsheet_();
+  const now = new Date().toISOString();
+  const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
+  let createdCount = 0;
+
+  parts.forEach(function (p) {
+    const f = ensureRoleAccount_(ss, p.facilitatorEmployeeId, 'FACILITATOR', now);
+    if (f && f.created) createdCount++;
+    const d = ensureRoleAccount_(ss, p.deptHeadEmployeeId, 'DEPT_HEAD', now);
+    if (d && d.created) createdCount++;
+  });
+
+  Logger.log('Sinkronisasi selesai. Akun baru dibuat: ' + createdCount);
+  return { createdCount: createdCount };
+}
+
+function handleReviewerGetCircles_(payload) {
+  const employeeId = String(payload.employeeId || '').trim();
+  const role = String(payload.role || '').trim().toUpperCase();
+  if (!employeeId || (role !== 'FACILITATOR' && role !== 'DEPT_HEAD')) {
+    return { ok: false, error: 'employeeId dan role (FACILITATOR / DEPT_HEAD) wajib dikirim.' };
+  }
+
+  const targetNip = employeeId.replace(/^EMP-/i, '').trim();
+  const matchesEmp = function (val) {
+    const v = String(val || '').trim();
+    if (!v) return false;
+    return v === employeeId || v === targetNip || v.replace(/^EMP-/i, '') === targetNip;
+  };
+
+  const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS).filter(function (p) {
+    if (role === 'FACILITATOR') return matchesEmp(p.facilitatorEmployeeId);
+    return matchesEmp(p.deptHeadEmployeeId);
+  });
+
+  const masterResult = readMasterEmployees_();
+  const empMap = {};
+  readSheetObjects_(CONFIG.SHEETS.EMPLOYEES).forEach(function (e) {
+    empMap[String(e.employeeId)] = e;
+    if (e.nip) empMap[String(e.nip)] = e;
+  });
+  masterResult.employees.forEach(function (e) {
+    empMap[String(e.employeeId)] = e;
+    if (e.nip) empMap[String(e.nip)] = e;
+  });
+
+  const allMembers = readSheetObjects_(CONFIG.SHEETS.MEMBERS);
+  const allFiles = readSheetObjects_(CONFIG.SHEETS.EVIDENCE_FILES);
+  const allReviews = readSheetObjects_(CONFIG.SHEETS.REVIEWS_APPROVALS);
+
+  const circles = parts.map(function (p) {
+    const pid = String(p.participationId);
+    const circleMembers = allMembers
+      .filter(function (m) { return String(m.participationId) === pid; })
+      .map(function (m) {
+        const emp = empMap[String(m.employeeId)] || empMap[String(m.employeeId).replace(/^EMP-/i, '')] || {
+          employeeId: String(m.employeeId),
+          nip: String(m.employeeId).replace(/^EMP-/i, ''),
+          namaLengkap: String(m.employeeId),
+          namaPanggilan: String(m.employeeId),
+          divisi: p.divisi,
+          subDivisi: p.subDivisi,
+          departemen: p.departemen
+        };
+        return { member: m, employee: emp };
+      });
+
+    const files = allFiles.filter(function (f) { return String(f.participationId) === pid; });
+    const reviews = allReviews.filter(function (r) { return String(r.participationId) === pid; });
+
+    return {
+      participation: {
+        ...p,
+        classification: p.classification || null,
+        registrationSequence: Number(p.registrationSequence || 1)
+      },
+      leaderEmployee: empMap[String(p.leaderEmployeeId)] || empMap[String(p.leaderEmployeeId).replace(/^EMP-/i, '')] || null,
+      facilitatorEmployee: empMap[String(p.facilitatorEmployeeId)] || empMap[String(p.facilitatorEmployeeId).replace(/^EMP-/i, '')] || null,
+      deptHeadEmployee: empMap[String(p.deptHeadEmployeeId)] || empMap[String(p.deptHeadEmployeeId).replace(/^EMP-/i, '')] || null,
+      members: circleMembers,
+      files: files,
+      reviews: reviews
+    };
+  });
+
+  return {
+    ok: true,
+    data: {
+      role: role,
+      employeeId: employeeId,
+      circles: circles
+    }
+  };
+}
+
+function handleReviewerSubmitDecision_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  const role = String(payload.role || '').trim().toUpperCase();
+  const decision = String(payload.decision || '').trim().toUpperCase();
+  const comment = String(payload.comment || '').trim();
+  const actorId = String(payload.actorId || '').trim();
+  const actorName = String(payload.actorName || role).trim();
+  const stepLabel = String(payload.stepLabel || 'Risalah 8-Step').trim();
+
+  if (!participationId || !role || !decision) {
+    return { ok: false, error: 'participationId, role, dan decision wajib diisi.' };
+  }
+
+  const recordType = role === 'FACILITATOR' ? 'FACILITATOR_REVIEW' : 'DEPT_HEAD_APPROVAL';
+  const existing = readSheetObjects_(CONFIG.SHEETS.REVIEWS_APPROVALS).filter(function (r) {
+    return String(r.participationId) === participationId && String(r.recordType) === recordType;
+  });
+
+  const now = new Date().toISOString();
+  const recordId = (role === 'FACILITATOR' ? 'REV-' : 'APP-') + new Date().getTime();
+  const sequence = existing.length + 1;
+  const ss = getSpreadsheet_();
+
+  ss.getSheetByName(CONFIG.SHEETS.REVIEWS_APPROVALS).appendRow([
+    recordId,
+    recordType,
+    sequence,
+    participationId,
+    stepLabel,
+    decision,
+    actorId,
+    actorName,
+    role,
+    '',
+    comment,
+    now
+  ]);
+
+  appendAudit_(
+    ss,
+    participationId,
+    stepLabel,
+    recordType + '_' + decision,
+    actorId,
+    actorName,
+    role,
+    comment || decision
+  );
+
+  return {
+    ok: true,
+    data: {
+      record: {
+        recordId: recordId,
+        recordType: recordType,
+        sequence: sequence,
+        participationId: participationId,
+        versionId: stepLabel,
+        decision: decision,
+        actorId: actorId,
+        actorName: actorName,
+        actorRole: role,
+        comment: comment,
+        timestamp: now
+      }
+    }
+  };
+}
+
+function handleGetWorkspace_(payload) {
+  const targetId = String(payload.participationId || payload.circleId || '').trim();
+  if (!targetId) {
+    return { ok: false, error: 'participationId atau circleId wajib dikirim.' };
+  }
+
+  const participations = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
+  const participation = participations.find(function (p) {
+    return String(p.participationId) === targetId || String(p.circleId) === targetId;
+  });
+
+  if (!participation) {
+    return { ok: false, error: 'Data Circle tidak ditemukan: ' + targetId };
+  }
+
+  // Prioritaskan lookup karyawan dari sheet "Personal Profile", fallback ke "Employees" jika ID lama
+  const masterResult = readMasterEmployees_();
+  const empMap = {};
+  readSheetObjects_(CONFIG.SHEETS.EMPLOYEES).forEach(function (e) {
+    empMap[String(e.employeeId)] = e;
+    if (e.nip) empMap[String(e.nip)] = e;
+  });
+  masterResult.employees.forEach(function (e) {
+    empMap[String(e.employeeId)] = e;
+    if (e.nip) empMap[String(e.nip)] = e;
+  });
+
+  const allMembers = readSheetObjects_(CONFIG.SHEETS.MEMBERS).filter(function (m) {
+    return String(m.participationId) === String(participation.participationId);
+  });
+
+  const membersWithEmployee = allMembers.map(function (m) {
+    const emp = empMap[String(m.employeeId)] || {
+      employeeId: String(m.employeeId),
+      nip: '-',
+      namaLengkap: 'Karyawan (' + m.employeeId + ')',
+      namaPanggilan: String(m.employeeId),
+      divisi: participation.divisi,
+      subDivisi: participation.subDivisi,
+      departemen: participation.departemen
+    };
+    return { member: m, employee: emp };
+  });
+
+  const projects = readSheetObjects_(CONFIG.SHEETS.PROJECTS);
+  const project = projects.find(function (pr) {
+    return String(pr.participationId) === String(participation.participationId) ||
+      String(pr.projectId) === String(participation.projectId);
+  }) || null;
+
+  const versions = readSheetObjects_(CONFIG.SHEETS.RISALAH_VERSIONS).filter(function (v) {
+    return String(v.participationId) === String(participation.participationId);
+  });
+
+  const reviews = readSheetObjects_(CONFIG.SHEETS.REVIEWS_APPROVALS).filter(function (r) {
+    return String(r.participationId) === String(participation.participationId);
+  });
+
+  return {
+    ok: true,
+    data: {
+      participation: {
+        ...participation,
+        classification: participation.classification || null,
+        registrationSequence: Number(participation.registrationSequence || 1)
+      },
+      leaderEmployee: empMap[String(participation.leaderEmployeeId)] || null,
+      facilitatorEmployee: empMap[String(participation.facilitatorEmployeeId)] || null,
+      members: membersWithEmployee,
+      project: project ? { ...project, currentStep: Number(project.currentStep || 1) } : null,
+      versionsCount: versions.length,
+      reviews: reviews
+    }
+  };
+}
+
+function handleUpdateProfile_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  if (!participationId) return { ok: false, error: 'participationId wajib diisi.' };
+
+  const ss = getSpreadsheet_();
+  const sheet = ss.getSheetByName(CONFIG.SHEETS.PARTICIPATIONS);
+  const rows = sheet.getDataRange().getValues();
+  const headers = rows[0];
+  const idxPid = headers.indexOf('participationId');
+  const now = new Date().toISOString();
+
+  const updatableFields = ['circleNameSnapshot', 'divisi', 'subDivisi', 'departemen'];
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][idxPid]) === participationId) {
+      updatableFields.forEach(function (field) {
+        if (payload[field] !== undefined) {
+          const colIdx = headers.indexOf(field);
+          if (colIdx >= 0) {
+            sheet.getRange(i + 1, colIdx + 1).setValue(String(payload[field]));
+          }
+        }
+      });
+      const idxUpdatedAt = headers.indexOf('updatedAt');
+      if (idxUpdatedAt >= 0) sheet.getRange(i + 1, idxUpdatedAt + 1).setValue(now);
+
+      appendAudit_(ss, participationId, '', 'PROFILE_UPDATED', payload.actorId || 'circle', payload.actorName || 'Circle', 'CIRCLE_LEADER', 'Profil Circle diperbarui.');
+      return { ok: true, data: { updatedAt: now } };
+    }
+  }
+
+  return { ok: false, error: 'Participation tidak ditemukan.' };
+}
+
+function handleAddMember_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  const employeeId = String(payload.employeeId || '').trim();
+  const addedBy = String(payload.addedBy || 'SYSTEM');
+
+  if (!participationId || !employeeId) {
+    return { ok: false, error: 'participationId dan employeeId wajib diisi.' };
+  }
+
+  const members = readSheetObjects_(CONFIG.SHEETS.MEMBERS);
+  const exists = members.some(function (m) {
+    return String(m.participationId) === participationId && String(m.employeeId) === employeeId;
+  });
+
+  if (exists) {
+    return { ok: false, error: 'Karyawan ini sudah terdaftar di Circle.' };
+  }
+
+  const now = new Date().toISOString();
+  const ss = getSpreadsheet_();
+  ss.getSheetByName(CONFIG.SHEETS.MEMBERS).appendRow([
+    participationId, employeeId, 'MEMBER', now, addedBy
+  ]);
+
+  appendAudit_(ss, participationId, '', 'MEMBER_ADDED', addedBy, addedBy, 'CIRCLE_LEADER', 'Menambahkan anggota ' + employeeId);
+  return { ok: true, data: { addedAt: now } };
+}
+
+function handleRemoveMember_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  const employeeId = String(payload.employeeId || '').trim();
+
+  const ss = getSpreadsheet_();
+  const sheet = ss.getSheetByName(CONFIG.SHEETS.MEMBERS);
+  const rows = sheet.getDataRange().getValues();
+  const headers = rows[0];
+  const idxPid = headers.indexOf('participationId');
+  const idxEmp = headers.indexOf('employeeId');
+  const idxRole = headers.indexOf('memberRole');
+
+  for (let i = rows.length - 1; i >= 1; i--) {
+    if (String(rows[i][idxPid]) === participationId && String(rows[i][idxEmp]) === employeeId) {
+      if (String(rows[i][idxRole]) === 'LEADER') {
+        return { ok: false, error: 'Circle Leader tidak dapat dihapus dari daftar anggota.' };
+      }
+      sheet.deleteRow(i + 1);
+      appendAudit_(ss, participationId, '', 'MEMBER_REMOVED', payload.removedBy || 'circle', 'Circle', 'CIRCLE_LEADER', 'Menghapus anggota ' + employeeId);
+      return { ok: true, data: { removed: true } };
+    }
+  }
+
+  return { ok: false, error: 'Anggota tidak ditemukan.' };
+}
+
+// ============================================================================
+// 5. RISALAH DIGITAL WORKFLOW & SNAPSHOT (GOOGLE DRIVE + SHEETS)
+// ============================================================================
+
+function handleLoadRisalah_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  const projectId = String(payload.projectId || 'new').trim();
+  if (!participationId) return { ok: false, error: 'participationId wajib diisi.' };
+
+  const folders = ensureStorageFolders_();
+  const fileName = 'workflow_' + participationId + '_' + projectId + '.json';
+  const file = findFileInFolder_(folders.snapshots, fileName);
+
+  if (!file) {
+    return {
+      ok: true,
+      data: {
+        found: false,
+        workflowState: null
+      }
+    };
+  }
+
+  const content = file.getBlob().getDataAsString('UTF-8');
+  const parsed = JSON.parse(content);
+
+  return {
+    ok: true,
+    data: {
+      found: true,
+      workflowState: parsed,
+      driveFileId: file.getId(),
+      driveFileUrl: file.getUrl(),
+      lastUpdated: file.getLastUpdated().toISOString()
+    }
+  };
+}
+
+function handleSyncRisalahWorkflow_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  const projectId = String(payload.projectId || 'new').trim();
+  const workflowState = payload.workflowState;
+
+  if (!participationId || !workflowState) {
+    return { ok: false, error: 'participationId dan workflowState wajib dikirim.' };
+  }
+
+  const folders = ensureStorageFolders_();
+  const ss = getSpreadsheet_();
+
+  // 1. Simpan state workflow aktif ke Google Drive (file utama)
+  const mainFileName = 'workflow_' + participationId + '_' + projectId + '.json';
+  const jsonString = JSON.stringify(workflowState, null, 2);
+  const mainFile = upsertJsonFile_(folders.snapshots, mainFileName, jsonString);
+
+  // 2. Sinkronisasi index versi ke Sheet Risalah_Versions & buat file immutable jika frozen
+  const verSheet = ss.getSheetByName(CONFIG.SHEETS.RISALAH_VERSIONS);
+  const existingVersions = readSheetObjects_(CONFIG.SHEETS.RISALAH_VERSIONS);
+  const existingMap = {};
+  existingVersions.forEach(function (v, idx) {
+    existingMap[String(v.versionId)] = idx + 2; // row number in sheet
+  });
+
+  const versionsObj = workflowState.versions || {};
+  Object.keys(versionsObj).forEach(function (verId) {
+    const ver = versionsObj[verId];
+    let verFileId = mainFile.getId();
+    let verFileUrl = mainFile.getUrl();
+
+    // Jika versi sudah frozen (SUBMITTED/APPROVED), simpan file snapshot immutable terpisah di Drive
+    if (ver.isFrozen) {
+      const snapName = 'snapshot_' + participationId + '_v' + ver.versionNumber + '_' + ver.versionId + '.json';
+      let snapFile = findFileInFolder_(folders.snapshots, snapName);
+      if (!snapFile) {
+        snapFile = folders.snapshots.createFile(snapName, JSON.stringify(ver, null, 2), MimeType.PLAIN_TEXT);
+      }
+      verFileId = snapFile.getId();
+      verFileUrl = snapFile.getUrl();
+    }
+
+    const rowValues = [
+      ver.versionId,
+      participationId,
+      projectId,
+      Number(ver.versionNumber || 1),
+      ver.status || 'DRAFT',
+      ver.isFrozen ? 'TRUE' : 'FALSE',
+      ver.contentHash || '',
+      ver.parentVersionId || '',
+      ver.previousApprovedVersionId || '',
+      verFileId,
+      verFileUrl,
+      ver.createdAt || '',
+      ver.updatedAt || '',
+      ver.submittedAt || '',
+      ver.approvedAt || '',
+      ver.frozenAt || ''
+    ];
+
+    if (existingMap[verId]) {
+      verSheet.getRange(existingMap[verId], 1, 1, rowValues.length).setValues([rowValues]);
+    } else {
+      verSheet.appendRow(rowValues);
+    }
+  });
+
+  // 3. Append review & approval baru yang belum tercatat di Sheet Reviews_Approvals
+  syncReviewsAndApprovals_(ss, participationId, workflowState);
+
+  // 4. Append audit log baru yang belum tercatat di Sheet Audit_Log
+  syncAuditLogs_(ss, participationId, workflowState);
+
+  return {
+    ok: true,
+    data: {
+      syncedAt: new Date().toISOString(),
+      driveFileId: mainFile.getId(),
+      driveFileUrl: mainFile.getUrl(),
+      workflowStatus: workflowState.status
+    }
+  };
+}
+
+function syncReviewsAndApprovals_(ss, participationId, workflowState) {
+  const sheet = ss.getSheetByName(CONFIG.SHEETS.REVIEWS_APPROVALS);
+  const existing = readSheetObjects_(CONFIG.SHEETS.REVIEWS_APPROVALS);
+  const existingIds = {};
+  existing.forEach(function (r) { existingIds[String(r.recordId)] = true; });
+
+  (workflowState.facilitatorReviews || []).forEach(function (rev) {
+    if (!existingIds[rev.reviewId]) {
+      sheet.appendRow([
+        rev.reviewId, 'FACILITATOR_REVIEW', rev.sequence, participationId,
+        rev.versionId, rev.decision, rev.reviewerId, rev.reviewerName,
+        rev.reviewerRole, '', rev.comment || '', rev.timestamp || ''
+      ]);
+      existingIds[rev.reviewId] = true;
+    }
+  });
+
+  (workflowState.deptHeadApprovals || []).forEach(function (app) {
+    if (!existingIds[app.approvalId]) {
+      sheet.appendRow([
+        app.approvalId, 'DEPT_HEAD_APPROVAL', app.sequence, participationId,
+        app.versionId, app.decision, app.approverId, app.approverName,
+        app.approverRole, app.facilitatorReviewId || '', app.comment || '', app.timestamp || ''
+      ]);
+      existingIds[app.approvalId] = true;
+    }
+  });
+}
+
+function syncAuditLogs_(ss, participationId, workflowState) {
+  const sheet = ss.getSheetByName(CONFIG.SHEETS.AUDIT_LOG);
+  const existing = readSheetObjects_(CONFIG.SHEETS.AUDIT_LOG);
+  const existingIds = {};
+  existing.forEach(function (a) { existingIds[String(a.auditId)] = true; });
+
+  (workflowState.auditLog || []).forEach(function (item) {
+    if (!existingIds[item.auditId]) {
+      sheet.appendRow([
+        item.auditId, item.timestamp || '', participationId, item.versionId || '',
+        item.action || '', item.actorId || '', item.actorName || '',
+        item.actorRole || '', item.detail || ''
+      ]);
+      existingIds[item.auditId] = true;
+    }
+  });
+}
+
+// ============================================================================
+// 6. GOOGLE DRIVE EVIDENCE UPLOAD HANDLERS
+// ============================================================================
+
+function handleUploadEvidence_(payload) {
+  const participationId = String(payload.participationId || 'GENERAL').trim();
+  const step = Number(payload.step || 0);
+  const label = String(payload.label || 'Evidence').trim();
+  const fileName = String(payload.fileName || 'evidence.bin').trim();
+  const mimeType = String(payload.mimeType || 'application/octet-stream');
+  const base64Data = String(payload.base64Data || '');
+  const uploadedBy = String(payload.uploadedBy || 'circle');
+
+  if (!base64Data) {
+    return { ok: false, error: 'Data file (base64Data) kosong.' };
+  }
+
+  // Batas aman upload via GAS Web App (~10 MB)
+  if (base64Data.length > 14 * 1024 * 1024) {
+    return { ok: false, error: 'Ukuran file melebihi batas 10 MB untuk upload langsung.' };
+  }
+
+  const folders = ensureStorageFolders_();
+  const circleFolder = getOrCreateSubFolder_(folders.evidence, participationId);
+
+  const bytes = Utilities.base64Decode(base64Data);
+  const safeName = 'Step' + step + '_' + new Date().getTime() + '_' + fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const blob = Utilities.newBlob(bytes, mimeType, safeName);
+  const file = circleFolder.createFile(blob);
+
+  // Set akses view agar link dapat dibuka oleh Fasilitator / Juri / Dept Head
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (shareErr) {
+    // Beberapa Google Workspace domain membatasi ANYONE_WITH_LINK; fallback ke DOMAIN_WITH_LINK
+    try {
+      file.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (e2) {
+      // Tetap lanjut dengan akses default folder
+    }
+  }
+
+  const evidenceId = 'EVD-' + new Date().getTime();
+  const now = new Date().toISOString();
+  const ss = getSpreadsheet_();
+
+  ss.getSheetByName(CONFIG.SHEETS.EVIDENCE_FILES).appendRow([
+    evidenceId, participationId, step, label, file.getName(),
+    mimeType, file.getSize(), file.getId(), file.getUrl(), uploadedBy, now
+  ]);
+
+  return {
+    ok: true,
+    data: {
+      evidenceId: evidenceId,
+      fileId: file.getId(),
+      fileName: file.getName(),
+      mimeType: mimeType,
+      sizeBytes: file.getSize(),
+      viewUrl: file.getUrl(),
+      uploadedAt: now
+    }
+  };
+}
+
+function handleListEvidence_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  const files = readSheetObjects_(CONFIG.SHEETS.EVIDENCE_FILES).filter(function (f) {
+    return !participationId || String(f.participationId) === participationId;
+  });
+  return { ok: true, data: { files: files } };
+}
+
+// ============================================================================
+// 7. INTERNAL UTILITIES
+// ============================================================================
+
+function getSpreadsheet_() {
+  const props = PropertiesService.getScriptProperties();
+  const savedId = props.getProperty('SPREADSHEET_ID');
+  if (savedId) {
+    return SpreadsheetApp.openById(savedId);
+  }
+  const active = SpreadsheetApp.getActiveSpreadsheet();
+  if (active) {
+    props.setProperty('SPREADSHEET_ID', active.getId());
+    return active;
+  }
+  throw new Error('Spreadsheet tidak ditemukan. Jalankan setupAiconDatabase() dari spreadsheet terikat.');
+}
+
+function ensureStorageFolders_() {
+  const props = PropertiesService.getScriptProperties();
+  let rootFolder = null;
+  const savedRootId = props.getProperty('ROOT_FOLDER_ID');
+
+  if (savedRootId) {
+    try {
+      rootFolder = DriveApp.getFolderById(savedRootId);
+    } catch (e) {
+      rootFolder = null;
+    }
+  }
+
+  if (!rootFolder) {
+    const it = DriveApp.getFoldersByName(CONFIG.ROOT_FOLDER_NAME);
+    rootFolder = it.hasNext() ? it.next() : DriveApp.createFolder(CONFIG.ROOT_FOLDER_NAME);
+    props.setProperty('ROOT_FOLDER_ID', rootFolder.getId());
+  }
+
+  const snapshots = getOrCreateSubFolder_(rootFolder, CONFIG.SNAPSHOTS_FOLDER_NAME);
+  const evidence = getOrCreateSubFolder_(rootFolder, CONFIG.EVIDENCE_FOLDER_NAME);
+
+  return { root: rootFolder, snapshots: snapshots, evidence: evidence };
+}
+
+function getOrCreateSubFolder_(parent, name) {
+  const it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+
+function findFileInFolder_(folder, fileName) {
+  const it = folder.getFilesByName(fileName);
+  return it.hasNext() ? it.next() : null;
+}
+
+function upsertJsonFile_(folder, fileName, jsonString) {
+  const existing = findFileInFolder_(folder, fileName);
+  if (existing) {
+    existing.setContent(jsonString);
+    return existing;
+  }
+  return folder.createFile(fileName, jsonString, MimeType.PLAIN_TEXT);
+}
+
+function readSheetObjects_(sheetName) {
+  const ss = getSpreadsheet_();
+  const sheet = ss.getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() <= 1) return [];
+
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0];
+  const result = [];
+
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    const obj = {};
+    let hasValue = false;
+    for (let j = 0; j < headers.length; j++) {
+      const val = row[j];
+      if (val !== '' && val !== null && val !== undefined) hasValue = true;
+      obj[headers[j]] = val instanceof Date ? val.toISOString() : val;
+    }
+    if (hasValue) result.push(obj);
+  }
+  return result;
+}
+
+function appendAudit_(ss, participationId, versionId, action, actorId, actorName, actorRole, detail) {
+  const sheet = ss.getSheetByName(CONFIG.SHEETS.AUDIT_LOG);
+  if (!sheet) return;
+  sheet.appendRow([
+    'AUD-' + new Date().getTime() + '-' + Math.floor(Math.random() * 1000),
+    new Date().toISOString(),
+    participationId || '',
+    versionId || '',
+    action,
+    actorId || '',
+    actorName || '',
+    actorRole || '',
+    detail || ''
+  ]);
+}
+
+function hashPassword_(plain) {
+  const rawBytes = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    CONFIG.PASSWORD_SALT + ':' + plain,
+    Utilities.Charset.UTF_8
+  );
+  return rawBytes.map(function (b) {
+    const v = (b < 0 ? b + 256 : b).toString(16);
+    return v.length === 1 ? '0' + v : v;
+  }).join('');
+}
+
+function jsonResponse_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}

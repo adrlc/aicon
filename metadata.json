@@ -1,0 +1,9 @@
+{
+  "name": "Remix AICON 2026 — Annual Innovation Convention",
+  "description": "Official public landing page and platform portal for AICON 2026 Quality Control Circle (QCC) Convention.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ],
+  "version": "1.3"
+}

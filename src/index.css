@@ -1,0 +1,367 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   AICON Visual System Foundation (Clean Corporate Editorial) — Task B2.0
+   ========================================================================== */
+
+@theme {
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  --font-weight-thin: 400;
+  --font-weight-extralight: 400;
+  --font-weight-light: 400;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-extrabold: 700;
+  --font-weight-black: 700;
+
+  /* Concentric iOS-friendly radius scale (Outer Rad = Inner Rad + Padding) */
+  --radius-xs: 0.25rem;    /* 4px */
+  --radius-sm: 0.375rem;   /* 6px */
+  --radius-md: 0.5rem;     /* 8px */
+  --radius-lg: 0.625rem;   /* 10px: inputs, selects, textareas, buttons */
+  --radius-xl: 0.875rem;   /* 14px: section cards, nested panels */
+  --radius-2xl: 1.125rem;  /* 18px: outer workspace cards, dialogs */
+  --radius-3xl: 1.375rem;  /* 22px: large sheet modals */
+}
+
+:root {
+  /* 03. Semantic Color System */
+  --color-primary: #008FA8;
+  --color-primary-soft: #E0F2FE;
+  --color-primary-dark: #007D93;
+  --color-background: #FFFFFF;
+  --color-background-soft: #F8FAFC;
+  --color-surface: #FFFFFF;
+  --color-text: #0F172A;
+  --color-text-muted: #475569;
+  --color-border: #E2E8F0;
+
+  /* Backward Compatibility Tokens */
+  --bg-ice: #F8FAFC;
+  --bg-white: #FFFFFF;
+  --navy-deep: #0F172A;
+  --navy-dark: #0A192F;
+  --brand-teal: #008FA8;
+  --brand-teal-hover: #007D93;
+  --ice-blue-tint: #E0F2FE;
+  --ice-blue-border: #BAE6FD;
+  --slate-muted: #475569;
+  --border-ice: #E2E8F0;
+
+  /* 04. Background System */
+  --bg-primary: #FFFFFF;
+  --bg-soft: #F8FAFC;
+  --bg-dark: #0A192F;
+
+  /* 05. Card & Radius System (Concentric iOS-friendly scale) */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+  --radius-3xl: 22px;
+  --radius-btn: 10px;
+
+  /* 06. Border System */
+  --border-subtle: #F1F5F9;
+  --border-default: #E2E8F0;
+
+  /* 07. Shadow System */
+  --shadow-none: none;
+  --shadow-subtle: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
+  --shadow-elevated: 0 10px 25px -5px rgba(15, 23, 42, 0.06), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
+
+  /* 09. Spacing Foundation */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+
+  /* 10. Grid & Container Foundation */
+  --container-max-width: 80rem;
+  --page-padding-x: 1.5rem;
+  --column-gap: 1.5rem;
+  --section-spacing: 6rem;
+}
+
+/* 02. Base Typography */
+body {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: var(--color-text);
+  background-color: var(--color-background-soft);
+  overflow-x: hidden;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+h1, h2, h3, h4, h5, h6, .font-heading {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+/* Navigasi (Navbar, links, tabs, breadcrumbs) */
+nav,
+nav a,
+nav button,
+header,
+header a,
+header button,
+[role="navigation"],
+[role="tab"],
+[role="tablist"] {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Buttons & Interactive Controls */
+button,
+[role="button"],
+input,
+select,
+textarea,
+input[type="submit"],
+input[type="button"] {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* 08. Button Foundation (Restrained default button classes) */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-primary);
+  color: #FFFFFF;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  padding: 0.75rem 1.5rem;
+  border-radius: var(--radius-btn);
+  transition: all 0.2s ease;
+}
+
+.btn-primary:hover {
+  background-color: var(--color-primary-dark);
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+  border: 1px solid #BAE6FD;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  padding: 0.75rem 1.5rem;
+  border-radius: var(--radius-btn);
+  transition: all 0.2s ease;
+}
+
+.btn-secondary:hover {
+  background-color: #BAE6FD;
+  color: var(--color-primary-dark);
+}
+
+/* Existing Button classes (preserved for compatibility with existing components) */
+.btn-pill-navy, .btn-pill-black, .btn-pill-teal {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #008FA8;
+  color: #FFFFFF;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  padding: 0.75rem 1.625rem;
+  border-radius: 9999px;
+  transition: all 0.2s ease;
+}
+
+.btn-pill-navy:hover, .btn-pill-black:hover, .btn-pill-teal:hover {
+  background-color: #007D93;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(0, 143, 168, 0.28);
+}
+
+.btn-pill-ice {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #E0F2FE;
+  color: #008FA8;
+  border: 1px solid #BAE6FD;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  padding: 0.75rem 1.625rem;
+  border-radius: 9999px;
+  transition: all 0.2s ease;
+}
+
+.btn-pill-ice:hover {
+  background-color: #BAE6FD;
+  color: #007D93;
+  transform: translateY(-1px);
+}
+
+/* Pill Tag for semantic categories, status, labels */
+.pill-tag {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem 1.25rem;
+  border-radius: 9999px;
+  border: 1px solid #E2E8F0;
+  background-color: #FFFFFF;
+  color: #0F172A;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.pill-tag:hover {
+  border-color: #008FA8;
+  color: #008FA8;
+  background-color: #F0F9FF;
+}
+
+/* Header Kecil (Kickers, Eyebrows, Badges, Table Headers, Labels) */
+.section-kicker,
+th,
+dt,
+label,
+[class*="tracking-wider"],
+[class*="tracking-widest"],
+[class*="uppercase"] {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Inter font-weight normalization to: Regular (400), Medium (500), Semibold (600), and Bold (700) */
+.font-black,
+.font-extrabold {
+  font-weight: 700 !important;
+}
+
+.font-light,
+.font-thin,
+.font-extralight {
+  font-weight: 400 !important;
+}
+
+/* Section Kicker styling */
+.section-kicker {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #008FA8;
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.section-kicker--center {
+  text-align: center;
+}
+
+.section-header {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: #0F172A;
+}
+
+@media (min-width: 768px) {
+  .section-header {
+    font-size: 2.75rem;
+  }
+}
+
+.section-header--center {
+  text-align: center;
+}
+
+.section-description {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: #475569;
+  max-width: 38rem;
+  margin-top: 0.75rem;
+}
+
+.section-description--center {
+  text-align: center;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Corporate Surface Cards (Foundation token integration) */
+.surface-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-2xl);
+  box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.04);
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.surface-card:hover {
+  border-color: #CBD5E1;
+  box-shadow: 0 12px 32px -8px rgba(0, 143, 168, 0.08);
+}
+
+/* Sunburst animation/graphic utility (Preserved) */
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-spin-slow {
+  animation: spin-slow 24s linear infinite;
+}
+
+/* Subtle Hero Floating Motion (B2.1) */
+@keyframes subtle-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-subtle-float {
+  animation: subtle-float 7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-subtle-float {
+    animation: none;
+  }
+}
+
+
+/* Risalah Step 1: adapt KPI table to the actual editor column width, not viewport width. */
+.kpi-layout-container {
+  container-type: inline-size;
+  min-width: 0;
+}
+.kpi-layout-container .kpi-cards { display: block; }
+.kpi-layout-container .kpi-table { display: none; }
+@container (min-width: 1040px) {
+  .kpi-layout-container .kpi-cards { display: none; }
+  .kpi-layout-container .kpi-table { display: block; }
+}

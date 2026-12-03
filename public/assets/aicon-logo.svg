@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 60" fill="none">
+  <g fill="currentColor">
+    <!-- Letter A (Iconic forward-leaning parallelogram + bottom-right wedge) -->
+    <path d="M0 60L38 0H56L18 60H0Z"/>
+    <path d="M36 60L56 28V60H36Z"/>
+    <!-- Letter I -->
+    <path d="M72 0H86V60H72V0Z"/>
+    <!-- Letter C -->
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M112 0H152V14H120C118.9 14 118 14.9 118 16V44C118 45.1 118.9 46 120 46H152V60H112C107.58 60 104 56.42 104 52V8C104 3.58 107.58 0 112 0Z"/>
+    <!-- Letter O -->
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M178 0H210C214.42 0 218 3.58 218 8V52C218 56.42 214.42 60 210 60H178C173.58 60 170 56.42 170 52V8C170 3.58 173.58 0 178 0ZM188 14H200C202.2 14 204 15.8 204 18V42C204 44.2 202.2 46 200 46H188C185.8 46 184 44.2 184 42V18C184 15.8 185.8 14 188 14Z"/>
+    <!-- Letter N -->
+    <path d="M236 0H250L274 42V0H288V60H274L250 18V60H236V0Z"/>
+  </g>
+</svg>

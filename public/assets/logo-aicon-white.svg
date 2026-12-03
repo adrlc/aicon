@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 296 64" fill="none">
+  <g fill="#FFFFFF">
+    <!-- Letter A (Iconic forward-leaning chevron + collinear right-angle triangle) -->
+    <path d="M0 64L56 0V18L16 64H0Z"/>
+    <path d="M26 64L56 30V64H26Z"/>
+    <!-- Letter I (Clean vertical pillar) -->
+    <path d="M74 0H88V64H74V0Z"/>
+    <!-- Letter C (Geometric squircle with right opening) -->
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M114 0H156V14H124C121.8 14 120 15.8 120 18V46C120 48.2 121.8 50 124 50H156V64H114C109.58 64 106 60.42 106 56V8C106 3.58 109.58 0 114 0Z"/>
+    <!-- Letter O (Geometric squircle) -->
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M182 0H216C220.42 0 224 3.58 224 8V56C224 60.42 220.42 64 216 64H182C177.58 64 174 60.42 174 56V8C174 3.58 177.58 0 182 0ZM192 14H206C208.2 14 210 15.8 210 18V46C210 48.2 208.2 50 206 50H192C189.8 50 188 48.2 188 46V18C188 15.8 189.8 14 192 14Z"/>
+    <!-- Letter N (Dual vertical pillars with diagonal bridge) -->
+    <path d="M242 0H256L282 45V0H296V64H282L256 19V64H242V0Z"/>
+  </g>
+</svg>
