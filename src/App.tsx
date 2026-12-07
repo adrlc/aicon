@@ -18,6 +18,7 @@ import { RegistrationGatewayModal } from './components/RegistrationGatewayModal'
 import { QcpRegistrationModal } from './components/qcp/QcpRegistrationModal';
 import { CircleDashboard } from './components/circle/CircleDashboard';
 import { ReviewerDashboard } from './components/reviewer/ReviewerDashboard';
+import { CommitteeDashboard } from './components/committee/CommitteeDashboard';
 import { CircleUser } from './types/circle';
 import { LayoutDashboard, ArrowRight, ShieldCheck } from 'lucide-react';
 
@@ -63,7 +64,14 @@ export default function App() {
   const [showDashboardView, setShowDashboardView] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname;
-      if (path === '/circle') return true;
+      if (
+        path === '/circle' ||
+        path === '/facilitator' ||
+        path === '/dept-head' ||
+        path === '/committee'
+      ) {
+        return true;
+      }
     }
     return false;
   });
@@ -82,7 +90,12 @@ export default function App() {
         setShowDashboardView(false);
         setIsRegistrationGatewayOpen(false);
         setIsQcpRegistrationOpen(false);
-      } else if (path === '/circle' || path === '/facilitator' || path === '/dept-head') {
+      } else if (
+        path === '/circle' ||
+        path === '/facilitator' ||
+        path === '/dept-head' ||
+        path === '/committee'
+      ) {
         if (currentCircleUser) {
           setShowDashboardView(true);
         } else {
@@ -147,7 +160,12 @@ export default function App() {
       console.error('Session clear error', e);
     }
     setShowDashboardView(false);
-    if (window.location.pathname === '/circle') {
+    if (
+      window.location.pathname === '/circle' ||
+      window.location.pathname === '/facilitator' ||
+      window.location.pathname === '/dept-head' ||
+      window.location.pathname === '/committee'
+    ) {
       window.history.pushState(null, '', '/');
     }
   };
@@ -171,7 +189,9 @@ export default function App() {
         ? '/facilitator'
         : currentCircleUser.role === 'DEPT_HEAD'
           ? '/dept-head'
-          : '/circle';
+          : currentCircleUser.role === 'COMMITTEE'
+            ? '/committee'
+            : '/circle';
     setShowDashboardView(true);
     if (window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath);
@@ -193,7 +213,9 @@ export default function App() {
         ? '/facilitator'
         : authenticatedUser.role === 'DEPT_HEAD'
           ? '/dept-head'
-          : '/circle';
+          : authenticatedUser.role === 'COMMITTEE'
+            ? '/committee'
+            : '/circle';
     if (window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath);
     }
@@ -268,6 +290,15 @@ export default function App() {
 
   // If user is authenticated and in dashboard view, render role-appropriate dashboard
   if (currentCircleUser && showDashboardView) {
+    if (currentCircleUser.role === 'COMMITTEE') {
+      return (
+        <CommitteeDashboard
+          user={currentCircleUser}
+          onSignOut={handleSignOut}
+          onGoToPublic={handleGoToPublic}
+        />
+      );
+    }
     if (currentCircleUser.role === 'FACILITATOR' || currentCircleUser.role === 'DEPT_HEAD') {
       return (
         <ReviewerDashboard
@@ -287,24 +318,24 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
+    <div className="min-h-screen flex flex-col bg-[#F8F5FC] text-[#211333]">
       {/* Optional top persistent bar when logged-in user is browsing landing page */}
       {currentCircleUser && (
-        <div className="bg-[#0A192F] text-white py-2 px-4 border-b border-white/10 text-xs">
+        <div className="bg-[#541A83] text-white py-2 px-4 border-b border-white/10 text-xs">
           <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-[#00C2E0]" />
+              <ShieldCheck className="h-4 w-4 text-[#F2E8FC]" />
               <span>
-                Prototype session: <strong className="text-white">{currentCircleUser.circleName}</strong> [{currentCircleUser.circleId}]
+                Sesi aktif: <strong className="text-white">{currentCircleUser.circleName}</strong> [{currentCircleUser.circleId}]
               </span>
             </div>
             <button
               type="button"
               onClick={handleGoToDashboard}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#008FA8] hover:bg-[#007D93] text-white px-3 py-1 font-semibold text-xs transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-[#F2E8FC] text-[#541A83] px-3.5 py-1 font-semibold text-xs transition-colors"
             >
               <LayoutDashboard className="h-3.5 w-3.5" />
-              <span>Open Circle Dashboard</span>
+              <span>Buka Workspace</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -338,54 +369,35 @@ export default function App() {
             onOpenLogin={openLogin}
           />
         ) : (
-          <>
-            {/* 01 — AICON LANDING PAGE HERO */}
+          <div className="flex flex-col justify-center">
+            {/* 01 — AICON 2027 LANDING PAGE HERO (100% Mockup Match) */}
             <Hero
-              onExplorePrograms={() => handleNavigateSection('programs')}
+              onExplorePrograms={handleSelectQcc}
               onLogin={openLogin}
+              onRegisterCircle={openSignup}
             />
 
-            {/* 02 — EVENT SNAPSHOT */}
-            <StatsBar />
-
-            {/* 03 — WHAT IS AICON? */}
-            <AboutSection onLearnMore={() => handleNavigateSection('programs')} />
-
-            {/* 04 — PROGRAM AICON */}
+            {/* 02 — PROGRAM AICON (QCC & QCP) */}
             <ProgramsSection
               onSelectQcc={handleSelectQcc}
               onSelectQcp={handleSelectQcp}
+              onRegisterQcc={openSignup}
+              onRegisterQcp={openQcpRegistration}
             />
-
-            {/* 05 — QCC VS QCP */}
-            <ComparisonSection />
-
-            {/* 06 — AICON JOURNEY */}
-            <JourneySection />
-
-            {/* 07 — ANNOUNCEMENTS */}
-            <AnnouncementsSection />
-
-            {/* 08 — FAQ */}
-            <FAQSection />
-
-            {/* 09 — FINAL CTA */}
-            <FinalCtaSection
-              onSelectQcc={handleSelectQcc}
-              onSelectQcp={handleSelectQcp}
-            />
-          </>
+          </div>
         )}
       </main>
 
-      {/* 10 — FOOTER */}
-      <Footer
-        onOpenLogin={openLogin}
-        onOpenSignup={openRegistrationGateway}
-        onSelectQcc={handleSelectQcc}
-        onSelectQcp={handleSelectQcp}
-        onNavigateSection={handleNavigateSection}
-      />
+      {/* Footer only shown on detail pages (/qcc, /qcp), omitted on minimal Homepage */}
+      {appRoute !== 'landing' && (
+        <Footer
+          onOpenLogin={openLogin}
+          onOpenSignup={openRegistrationGateway}
+          onSelectQcc={handleSelectQcc}
+          onSelectQcp={handleSelectQcp}
+          onNavigateSection={handleNavigateSection}
+        />
+      )}
 
       {/* Registration Gateway Modal */}
       <RegistrationGatewayModal

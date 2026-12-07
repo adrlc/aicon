@@ -5,11 +5,11 @@ export const StatsBar: React.FC = () => {
   return (
     <section
       id="event-snapshot"
-      className="relative z-20 -mt-12 sm:-mt-16 lg:-mt-20 -mb-8 sm:-mb-12 lg:-mb-16"
+      className="relative bg-[#F8F5FC] pb-14 sm:pb-16"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {/* Floating Transition Card: One shared editorial surface overlapping Hero and About */}
-        <div className="rounded-[22px] bg-[var(--color-surface)] border border-[var(--color-border)] p-6 sm:p-8 lg:p-10 shadow-sm">
+        {/* Flat Enterprise Event Snapshot Card */}
+        <div className="rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] p-6 sm:p-8 lg:p-10">
           <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
             {/* Left Column: Dominant Event Identity (~5 cols) */}
             <div className="lg:col-span-5 flex flex-col items-start text-left">

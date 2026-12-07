@@ -1,28 +1,47 @@
 // src/components/reviewer/ReviewerDashboard.tsx
-// Unified Workspace Dashboard for Facilitator QCC & Department Head QCC.
-// Lists all assigned Circles from Google Sheets, previews uploaded PDF/PPT Risalah Step 1-8
-// from Google Drive, and submits Review / Approval decisions directly to Reviews_Approvals.
+// Unified Workspace Dashboard for Facilitator QCC & Department Head QCC (AICON 2027 Ube Purple Enterprise).
+// Features Overview (KPIs, Circle table, Progress Donut, Coaching Agenda, Recent Reviews) and
+// Data Circle (Risalah Step 1-8 PDF/PPT preview from Google Drive & Review/Approval submission).
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Calendar,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardCheck,
   Clock,
   ExternalLink,
   Eye,
   FileText,
   FolderOpen,
+  Globe,
+  Home,
+  Layers,
+  LayoutGrid,
+  List,
   Loader2,
   LogOut,
+  Menu,
   MessageSquare,
   Presentation,
   RefreshCw,
+  Search,
   Send,
   ShieldCheck,
   Users,
   X
 } from 'lucide-react';
 import { AiconLogo } from '../AiconLogo';
+import { UbeLoadingState } from '../common/UbeLoadingState';
+import { UbeSelect } from '../common/UbeSelect';
 import { CircleUser } from '../../types/circle';
 import {
   gasGetReviewerCircles,
@@ -37,6 +56,9 @@ interface ReviewerDashboardProps {
   onSignOut: () => void;
   onGoToPublic: () => void;
 }
+
+type ReviewerTab = 'overview' | 'data-circle';
+type CircleHealthStatus = 'SELESAI' | 'ON_TRACK' | 'PERLU_PERHATIAN' | 'TERLAMBAT';
 
 const STEP_TITLES: Record<number, string> = {
   1: 'Menentukan Tema',
@@ -64,23 +86,126 @@ function getLatestReviewByType(reviews: GasReviewRecord[], type: string): GasRev
   return list.length > 0 ? list[list.length - 1] : null;
 }
 
-function getStatusBadge(circle: GasReviewerCircleItem): { label: string; cls: string } {
+function countUploadedSteps(files: GasEvidenceFile[]): number {
+  const set = new Set<number>();
+  files.forEach(f => {
+    const s = Number(f.step || 1);
+    if (s >= 1 && s <= 8) set.add(s);
+  });
+  return set.size;
+}
+
+function getHighestUploadedStep(files: GasEvidenceFile[]): number {
+  let maxStep = 0;
+  files.forEach(f => {
+    const s = Number(f.step || 0);
+    if (s >= 1 && s <= 8 && s > maxStep) maxStep = s;
+  });
+  return maxStep;
+}
+
+function getCircleHealth(circle: GasReviewerCircleItem): {
+  status: CircleHealthStatus;
+  label: string;
+  badgeCls: string;
+  stepsDone: number;
+  progressPct: number;
+} {
+  const stepsDone = countUploadedSteps(circle.files);
+  const progressPct = Math.round((stepsDone / 8) * 100);
+  const latestDh = getLatestReviewByType(circle.reviews, 'DEPT_HEAD_APPROVAL');
+  const latestFac = getLatestReviewByType(circle.reviews, 'FACILITATOR_REVIEW');
+
+  if (latestDh?.decision === 'APPROVED' || stepsDone >= 8) {
+    return {
+      status: 'SELESAI',
+      label: 'Selesai',
+      badgeCls: 'bg-[#F2E8FC] text-[#6A1B9A] border-[#DFC7F7]',
+      stepsDone,
+      progressPct
+    };
+  }
+
+  if (
+    latestDh?.decision === 'PERLU_REVISI' ||
+    latestDh?.decision === 'REJECTED' ||
+    latestFac?.decision === 'PERLU_REVISI'
+  ) {
+    return {
+      status: 'PERLU_PERHATIAN',
+      label: 'Perlu Perhatian',
+      badgeCls: 'bg-[#FEF5E7] text-[#B45309] border-[#FDE68A]',
+      stepsDone,
+      progressPct
+    };
+  }
+
+  if (stepsDone === 0) {
+    return {
+      status: 'TERLAMBAT',
+      label: 'Terlambat',
+      badgeCls: 'bg-[#FDECEF] text-[#BE123C] border-[#FECDD3]',
+      stepsDone,
+      progressPct
+    };
+  }
+
+  return {
+    status: 'ON_TRACK',
+    label: 'On Track',
+    badgeCls: 'bg-[#E8F8F0] text-[#15803D] border-[#BBF7D0]',
+    stepsDone,
+    progressPct
+  };
+}
+
+function getDecisionStatusBadge(circle: GasReviewerCircleItem): { label: string; cls: string } {
   const latestDh = getLatestReviewByType(circle.reviews, 'DEPT_HEAD_APPROVAL');
   const latestFac = getLatestReviewByType(circle.reviews, 'FACILITATOR_REVIEW');
 
   if (latestDh?.decision === 'APPROVED') {
-    return { label: 'Disetujui Dept Head', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+    return { label: 'Disetujui Dept Head', cls: 'bg-[#E8F8F0] text-[#15803D] border-[#BBF7D0]' };
   }
   if (latestDh?.decision === 'PERLU_REVISI' || latestDh?.decision === 'REJECTED') {
-    return { label: 'Revisi (Dept Head)', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
+    return { label: 'Revisi (Dept Head)', cls: 'bg-[#FDECEF] text-[#BE123C] border-[#FECDD3]' };
   }
   if (latestFac?.decision === 'LULUS_REVIEW') {
-    return { label: 'Lulus Review Fasilitator', cls: 'bg-teal-50 text-teal-700 border-teal-200' };
+    return { label: 'Lulus Review Fasilitator', cls: 'bg-[#F2E8FC] text-[#6A1B9A] border-[#DFC7F7]' };
   }
   if (latestFac?.decision === 'PERLU_REVISI') {
-    return { label: 'Perlu Revisi', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+    return { label: 'Perlu Revisi', cls: 'bg-[#FEF5E7] text-[#B45309] border-[#FDE68A]' };
   }
-  return { label: 'Menunggu Review', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+  return { label: 'Menunggu Review', cls: 'bg-[#F8F5FC] text-[#746A80] border-[#E8E0EF]' };
+}
+
+function formatPctId(numerator: number, denominator: number): string {
+  if (!denominator) return '0%';
+  const raw = (numerator / denominator) * 100;
+  const formatted = Number.isInteger(raw) ? String(raw) : raw.toFixed(1).replace('.', ',');
+  return `${formatted}%`;
+}
+
+function getInitials(name: string): string {
+  const parts = String(name || 'US')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'US';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+function formatReviewTime(iso?: string): string {
+  if (!iso) return 'Baru saja';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso);
+  return date.toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
 }
 
 export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
@@ -90,17 +215,32 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 }) => {
   const role: 'FACILITATOR' | 'DEPT_HEAD' =
     user.role === 'DEPT_HEAD' ? 'DEPT_HEAD' : 'FACILITATOR';
-  const roleTitle = role === 'DEPT_HEAD' ? 'Department Head QCC' : 'Facilitator QCC';
+  const roleShortLabel = role === 'DEPT_HEAD' ? 'Dept Head' : 'Fasilitator';
+  const roleTitle = role === 'DEPT_HEAD' ? 'Department Head' : 'Fasilitator';
+  const displayName = user.circleName || user.username;
+  const initials = getInitials(displayName);
+
+  const [activeTab, setActiveTab] = useState<ReviewerTab>('overview');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
   const [circles, setCircles] = useState<GasReviewerCircleItem[]>([]);
   const [selectedPid, setSelectedPid] = useState<string | null>(null);
+  const [detailPid, setDetailPid] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | CircleHealthStatus>('ALL');
+  const [sortBy, setSortBy] = useState<'progress_desc' | 'progress_asc' | 'name_asc' | 'id_asc'>('progress_desc');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const PAGE_SIZE = 8;
+
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Decision form state
-  const [stepScope, setStepScope] = useState<string>('Risalah 8-Step');
-  const [comment, setComment] = useState<string>('');
+  // Per-step review/approval comment state (only used inside filled Risalah step cards)
+  const [stepComments, setStepComments] = useState<Record<number, string>>({});
   const [submitting, setSubmitting] = useState(false);
 
   // Inline Drive preview modal
@@ -144,23 +284,228 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     [circles, selectedPid]
   );
 
-  const handleDecision = async (decision: 'LULUS_REVIEW' | 'PERLU_REVISI' | 'APPROVED') => {
+  const availableDepartments = useMemo(() => {
+    const set = new Set<string>();
+    circles.forEach(c => {
+      const dept = String(c.participation.departemen || '').trim();
+      if (dept) set.add(dept);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [circles]);
+
+  const filteredCircles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = circles.filter(item => {
+      const p = item.participation;
+      if (departmentFilter !== 'ALL' && String(p.departemen || '').trim() !== departmentFilter) {
+        return false;
+      }
+      if (statusFilter !== 'ALL') {
+        const health = getCircleHealth(item);
+        if (health.status !== statusFilter) return false;
+      }
+      if (!q) return true;
+      return (
+        String(p.circleNameSnapshot || '').toLowerCase().includes(q) ||
+        String(p.circleId || '').toLowerCase().includes(q) ||
+        String(p.departemen || '').toLowerCase().includes(q) ||
+        String(item.leaderEmployee?.namaLengkap || '').toLowerCase().includes(q)
+      );
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'progress_desc') {
+        return getCircleHealth(b).progressPct - getCircleHealth(a).progressPct;
+      }
+      if (sortBy === 'progress_asc') {
+        return getCircleHealth(a).progressPct - getCircleHealth(b).progressPct;
+      }
+      if (sortBy === 'name_asc') {
+        return String(a.participation.circleNameSnapshot || '').localeCompare(
+          String(b.participation.circleNameSnapshot || '')
+        );
+      }
+      return String(a.participation.circleId || '').localeCompare(
+        String(b.participation.circleId || '')
+      );
+    });
+  }, [circles, searchQuery, departmentFilter, statusFilter, sortBy]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, departmentFilter, statusFilter, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredCircles.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedCircles = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredCircles.slice(start, start + PAGE_SIZE);
+  }, [filteredCircles, safePage]);
+
+  // Overview analytics computed from live circles
+  const overviewStats = useMemo(() => {
+    const total = circles.length;
+    let selesai = 0;
+    let onTrack = 0;
+    let perluPerhatian = 0;
+    let terlambat = 0;
+    let totalPct = 0;
+
+    circles.forEach(c => {
+      const h = getCircleHealth(c);
+      totalPct += h.progressPct;
+      if (h.status === 'SELESAI') selesai += 1;
+      else if (h.status === 'ON_TRACK') onTrack += 1;
+      else if (h.status === 'PERLU_PERHATIAN') perluPerhatian += 1;
+      else terlambat += 1;
+    });
+
+    const avgProgress = total > 0 ? Math.round(totalPct / total) : 0;
+    const healthyCount = onTrack + selesai;
+
+    return {
+      total,
+      selesai,
+      onTrack,
+      healthyCount,
+      perluPerhatian,
+      terlambat,
+      avgProgress
+    };
+  }, [circles]);
+
+  // Recent reviews across all circles (sorted newest first)
+  const recentReviews = useMemo(() => {
+    const items: Array<{
+      record: GasReviewRecord;
+      circleName: string;
+      participationId: string;
+    }> = [];
+
+    circles.forEach(c => {
+      c.reviews.forEach(r => {
+        items.push({
+          record: r,
+          circleName: c.participation.circleNameSnapshot,
+          participationId: c.participation.participationId
+        });
+      });
+    });
+
+    items.sort((a, b) => {
+      const ta = a.record.timestamp ? new Date(a.record.timestamp).getTime() : 0;
+      const tb = b.record.timestamp ? new Date(b.record.timestamp).getTime() : 0;
+      return tb - ta;
+    });
+
+    return items.slice(0, 3);
+  }, [circles]);
+
+  // Dynamic Coaching / Review Agenda derived from real circles
+  const agendaItems = useMemo(() => {
+    const list: Array<{
+      participationId: string;
+      badgeTop: string;
+      badgeBottom: string;
+      title: string;
+      circleName: string;
+      detail: string;
+      priority: number;
+    }> = [];
+
+    circles.forEach(c => {
+      const health = getCircleHealth(c);
+      const highestStep = getHighestUploadedStep(c.files);
+      const nextStep = Math.min(8, Math.max(1, highestStep + 1));
+
+      if (health.status === 'PERLU_PERHATIAN') {
+        list.push({
+          participationId: c.participation.participationId,
+          badgeTop: 'REV',
+          badgeBottom: `S${Math.max(1, highestStep)}`,
+          title: `Follow-up Revisi — Step ${Math.max(1, highestStep)}`,
+          circleName: c.participation.circleNameSnapshot,
+          detail: c.participation.departemen || 'Perlu arahan ulang',
+          priority: 1
+        });
+      } else if (health.status === 'TERLAMBAT') {
+        list.push({
+          participationId: c.participation.participationId,
+          badgeTop: 'S1',
+          badgeBottom: 'NEW',
+          title: 'Coaching Awal — Menentukan Tema',
+          circleName: c.participation.circleNameSnapshot,
+          detail: 'Belum ada risalah diunggah',
+          priority: 2
+        });
+      } else if (health.status === 'ON_TRACK') {
+        list.push({
+          participationId: c.participation.participationId,
+          badgeTop: `S${highestStep}`,
+          badgeBottom: 'REV',
+          title: `Review Step ${highestStep} — ${STEP_TITLES[highestStep] || 'Risalah'}`,
+          circleName: c.participation.circleNameSnapshot,
+          detail: `Lanjut ke Step ${nextStep}`,
+          priority: 3
+        });
+      } else {
+        list.push({
+          participationId: c.participation.participationId,
+          badgeTop: 'S8',
+          badgeBottom: 'OK',
+          title: 'Review Final — Verifikasi Hasil',
+          circleName: c.participation.circleNameSnapshot,
+          detail: `${health.stepsDone}/8 Step lengkap`,
+          priority: 4
+        });
+      }
+    });
+
+    return list.sort((a, b) => a.priority - b.priority).slice(0, 3);
+  }, [circles]);
+
+  const openCircleDetail = (pid: string) => {
+    setSelectedPid(pid);
+    setDetailPid(pid);
+    setActiveTab('data-circle');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openDataCircleDirectory = () => {
+    setDetailPid(null);
+    setActiveTab('data-circle');
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDecision = async (
+    decision: 'LULUS_REVIEW' | 'PERLU_REVISI' | 'APPROVED',
+    stepNum: number
+  ) => {
     if (!selectedCircle) return;
-    if (decision === 'PERLU_REVISI' && !comment.trim()) {
-      setNotice('Harap isi catatan revisi agar Circle mengetahui bagian yang perlu diperbaiki.');
+    const note = String(stepComments[stepNum] || '').trim();
+    if (decision === 'PERLU_REVISI' && !note) {
+      setNotice(
+        `Harap isi catatan revisi pada Step ${stepNum} agar Circle mengetahui bagian yang perlu diperbaiki.`
+      );
       return;
     }
 
+    const stepLabel = `Step ${stepNum} - ${STEP_TITLES[stepNum]}`;
     setSubmitting(true);
     setNotice(null);
     const res = await gasSubmitReviewerDecision({
       participationId: selectedCircle.participation.participationId,
       role,
       decision,
-      comment: comment.trim() || (decision === 'APPROVED' ? 'Disetujui oleh Department Head.' : 'Lulus review Facilitator.'),
+      comment:
+        note ||
+        (decision === 'APPROVED'
+          ? `Step ${stepNum} disetujui oleh Department Head.`
+          : `Step ${stepNum} lulus review Fasilitator.`),
       actorId: user.leaderEmployeeId || user.username,
-      actorName: user.circleName || user.username,
-      stepLabel: stepScope
+      actorName: displayName,
+      stepLabel
     });
     setSubmitting(false);
 
@@ -177,462 +522,1642 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
           : c
       )
     );
-    setComment('');
+    setStepComments(prev => ({ ...prev, [stepNum]: '' }));
     setNotice(
-      `Keputusan "${decision}" untuk ${selectedCircle.participation.circleNameSnapshot} berhasil disimpan ke Google Sheets.`
+      `Keputusan "${decision}" untuk ${selectedCircle.participation.circleNameSnapshot} (${stepLabel}) berhasil disimpan ke Google Sheets.`
     );
   };
 
-  const countUploadedSteps = (files: GasEvidenceFile[]): number => {
-    const set = new Set<number>();
-    files.forEach(f => {
-      const s = Number(f.step || 1);
-      if (s >= 1 && s <= 8) set.add(s);
-    });
-    return set.size;
-  };
+  // Donut chart geometry
+  const donutRadius = 46;
+  const donutCircumference = 2 * Math.PI * donutRadius;
+  const donutDashOffset =
+    donutCircumference - (overviewStats.avgProgress / 100) * donutCircumference;
 
-  return (
-    <div className="min-h-screen flex flex-col bg-[#F3F6FA] text-[#0F172A]">
-      {/* Top Header */}
-      <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto max-w-[1500px] px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <AiconLogo height={24} />
-            <span className="h-5 w-px bg-[#E2E8F0] hidden sm:block" />
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold border ${
-                role === 'DEPT_HEAD'
-                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                  : 'bg-[#E0F2FE] text-[#008FA8] border-[#BAE6FD]'
-              }`}
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>{roleTitle}</span>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="hidden md:block text-right">
-              <div className="text-xs font-bold text-[#0F172A]">{user.circleName || user.username}</div>
-              <div className="text-[11px] text-[#64748B] font-mono">NIP: {user.username}</div>
-            </div>
-            <button
-              type="button"
-              onClick={() => void loadCircles()}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
-            <button
-              type="button"
-              onClick={onGoToPublic}
-              className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
-            >
-              Website
-            </button>
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-50 border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Keluar</span>
-            </button>
+  const renderSidebarContent = (isMobile = false) => (
+    <div
+      className="relative flex flex-col h-full text-white overflow-hidden select-none"
+      style={{
+        background: 'linear-gradient(180deg, #4B1A74 0%, #3E1263 58%, #340D55 100%)'
+      }}
+    >
+      {/* Top Brand */}
+      <div className="px-5 pt-6 pb-5 flex items-center justify-between">
+        <div>
+          <AiconLogo variant="light" height={22} showYear />
+          <div className="text-[11px] font-medium text-white/75 mt-1.5 tracking-wide">
+            ADR Innovation Convention
           </div>
         </div>
-      </header>
+        {isMobile && (
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="p-1.5 rounded-lg text-white/75 hover:bg-white/10 hover:text-white"
+            aria-label="Tutup menu"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        )}
+      </div>
 
-      {/* Global Notice */}
-      {notice && (
-        <div className="bg-[#F0F9FF] border-b border-[#BAE6FD] px-4 sm:px-6 lg:px-8 py-2.5 text-xs text-[#0369A1]">
-          <div className="mx-auto max-w-[1500px] flex items-center justify-between gap-3">
-            <span className="font-medium">{notice}</span>
-            <button type="button" onClick={() => setNotice(null)} className="p-1 hover:text-[#0C4A6E]">
-              <X className="h-4 w-4" />
-            </button>
+      {/* User Profile Block */}
+      <div className="px-4 pb-5">
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setProfileMenuOpen(prev => !prev)}
+            className="w-full flex items-center gap-3 rounded-xl px-2.5 py-2.5 hover:bg-white/10 transition-colors text-left"
+          >
+            <div className="h-10 w-10 rounded-full bg-white/15 border border-white/25 flex items-center justify-center text-sm font-bold text-white shrink-0">
+              {initials}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-bold text-white truncate">{displayName}</div>
+              <span className="inline-flex items-center rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold text-white/95 mt-0.5">
+                {roleShortLabel}
+              </span>
+            </div>
+            <ChevronDown
+              className={`h-4 w-4 text-white/70 shrink-0 transition-transform ${
+                profileMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {profileMenuOpen && (
+            <div className="mt-1.5 rounded-xl bg-[#2E0B4B] border border-white/15 p-1.5 shadow-xl space-y-1">
+              <div className="px-2.5 py-1.5 text-[11px] text-white/65 font-mono border-b border-white/10">
+                NIP: {user.username}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  onGoToPublic();
+                }}
+                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-white/90 hover:bg-white/10"
+              >
+                <Globe className="h-3.5 w-3.5 text-[#D8B4FE]" />
+                <span>Kembali ke Website</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  onSignOut();
+                }}
+                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-200 hover:bg-rose-500/20"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Keluar Akun</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Navigation */}
+      <nav className="px-3 space-y-1.5 relative z-10">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('overview');
+            setMobileMenuOpen(false);
+          }}
+          className={`w-full flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-all ${
+            activeTab === 'overview'
+              ? 'bg-[#8B35C9] text-white shadow-md shadow-black/20'
+              : 'text-white/80 hover:bg-white/10 hover:text-white'
+          }`}
+        >
+          <Home className="h-[18px] w-[18px] shrink-0" />
+          <span>Overview</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={openDataCircleDirectory}
+          className={`w-full flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-all ${
+            activeTab === 'data-circle'
+              ? 'bg-[#8B35C9] text-white shadow-md shadow-black/20'
+              : 'text-white/80 hover:bg-white/10 hover:text-white'
+          }`}
+        >
+          <span className="flex items-center gap-3">
+            <Layers className="h-[18px] w-[18px] shrink-0" />
+            <span>Data Circle</span>
+          </span>
+          {circles.length > 0 && (
+            <span
+              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                activeTab === 'data-circle'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-white/10 text-white/85'
+              }`}
+            >
+              {circles.length}
+            </span>
+          )}
+        </button>
+      </nav>
+
+      {/* Spacer + Bottom Neon Geometric Accent & Tagline */}
+      <div className="mt-auto relative pt-24 pb-6 px-5">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 240 180"
+          className="pointer-events-none absolute inset-x-0 bottom-0 w-full h-44 opacity-90"
+          fill="none"
+        >
+          <defs>
+            <linearGradient id="sidebarNeonGlow" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#E879F9" stopOpacity="0.95" />
+              <stop offset="55%" stopColor="#A855F7" stopOpacity="0.55" />
+              <stop offset="100%" stopColor="#6B21A8" stopOpacity="0" />
+            </linearGradient>
+            <filter id="neonBlur" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="4" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <path
+            d="M 18 180 L 118 46 L 240 46"
+            stroke="url(#sidebarNeonGlow)"
+            strokeWidth="2.5"
+            filter="url(#neonBlur)"
+          />
+          <path
+            d="M 66 180 L 154 68 L 240 68"
+            stroke="#C084FC"
+            strokeOpacity="0.28"
+            strokeWidth="1.5"
+          />
+          <polygon points="18,180 118,46 240,46 240,180" fill="#7E22CE" fillOpacity="0.16" />
+        </svg>
+
+        <div className="relative z-10 text-[13px] leading-snug font-medium text-white/85">
+          Driving improvement,
+          <br />
+          creating impact.
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-[#F8F5FC] text-[#211333]">
+      {/* Desktop Fixed Left Sidebar */}
+      <aside className="hidden lg:block w-[236px] shrink-0 sticky top-0 h-screen z-30 shadow-lg shadow-[#4B1A74]/15">
+        {renderSidebarContent(false)}
+      </aside>
+
+      {/* Mobile Drawer Sidebar */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="fixed inset-0 bg-[#211333]/50 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <div className="relative w-[264px] max-w-[82vw] h-full shadow-2xl">
+            {renderSidebarContent(true)}
           </div>
         </div>
       )}
 
-      {/* Main Content */}
-      <main className="flex-1 mx-auto max-w-[1500px] w-full p-4 sm:p-6 lg:p-8">
-        {loading ? (
-          <div className="py-20 flex flex-col items-center justify-center gap-3">
-            <Loader2 className="h-8 w-8 animate-spin text-[#008FA8]" />
-            <div className="text-sm font-bold text-[#0F172A]">Memuat daftar Circle dari Google Sheets...</div>
+      {/* Right Main Area */}
+      <div className="flex-1 min-w-0 flex flex-col pb-20 lg:pb-0">
+        {/* Topbar */}
+        <header className="sticky top-0 z-20 h-[68px] bg-white/95 backdrop-blur-xs border-b border-[#E8E0EF] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden p-2 rounded-xl border border-[#E8E0EF] bg-[#F8F5FC] text-[#541A83] hover:bg-[#F2E8FC]"
+              aria-label="Buka menu navigasi"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+
+            <div className="h-10 w-10 rounded-xl bg-[#F2E8FC] text-[#7626A8] flex items-center justify-center shrink-0">
+              {activeTab === 'overview' ? (
+                <LayoutGrid className="h-5 w-5" />
+              ) : (
+                <Layers className="h-5 w-5" />
+              )}
+            </div>
+
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold text-[#211333] leading-tight truncate">
+                {activeTab === 'overview'
+                  ? `Overview ${roleTitle}`
+                  : detailPid && selectedCircle
+                  ? `Data Circle · ${selectedCircle.participation.circleNameSnapshot}`
+                  : 'Data Circle'}
+              </h1>
+              <p className="text-[11px] sm:text-xs text-[#746A80] truncate">
+                {activeTab === 'overview'
+                  ? role === 'DEPT_HEAD'
+                    ? 'Monitoring dan approval Circle departemen ADR Innovation Convention 2027'
+                    : 'Monitoring dan pendampingan Circle ADR Innovation Convention 2027'
+                  : role === 'DEPT_HEAD'
+                  ? 'Daftar Circle departemen dan akses approval workspace'
+                  : 'Daftar Circle pendampingan dan akses workspace'}
+              </p>
+            </div>
           </div>
-        ) : errorMsg ? (
-          <div className="max-w-lg mx-auto rounded-2xl border border-rose-200 bg-white p-6 text-center space-y-3">
-            <AlertCircle className="h-8 w-8 text-rose-600 mx-auto" />
-            <div className="text-sm font-bold text-rose-800">{errorMsg}</div>
+
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => void loadCircles()}
-              className="rounded-xl bg-[#008FA8] text-white px-4 py-2 text-xs font-semibold"
+              disabled={loading}
+              title="Refresh data dari Google Sheets"
+              className="h-9 w-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E0EF] bg-[#F8F5FC] hover:bg-[#F2E8FC] text-[#541A83] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
             >
-              Coba Lagi
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              <span className="hidden md:inline">Refresh</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onGoToPublic}
+              title="Kembali ke Website AICON 2027"
+              className="h-9 w-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E0EF] bg-[#F8F5FC] hover:bg-[#F2E8FC] text-[#541A83] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
+            >
+              <Globe className="h-4 w-4" />
+              <span className="hidden md:inline">Website</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onSignOut}
+              title="Keluar"
+              className="h-9 px-3 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Keluar</span>
             </button>
           </div>
-        ) : circles.length === 0 ? (
-          <div className="max-w-lg mx-auto rounded-2xl border border-[#E2E8F0] bg-white p-8 text-center space-y-2">
-            <FolderOpen className="h-10 w-10 text-[#94A3B8] mx-auto" />
-            <h2 className="text-base font-bold text-[#0F172A]">
-              Belum Ada Circle Terdaftar di Bawah {roleTitle} Ini
-            </h2>
-            <p className="text-xs text-[#64748B] leading-relaxed">
-              Circle yang memilih NIP <code className="font-mono font-bold text-[#008FA8]">{user.username}</code> sebagai{' '}
-              {role === 'DEPT_HEAD' ? 'Department Head' : 'Facilitator'} akan otomatis muncul di halaman ini.
-            </p>
+        </header>
+
+        {/* Global Notice */}
+        {notice && (
+          <div className="bg-[#F2E8FC] border-b border-[#DFC7F7] px-4 sm:px-6 lg:px-8 py-2.5 text-xs text-[#541A83]">
+            <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
+              <span className="font-semibold">{notice}</span>
+              <button
+                type="button"
+                onClick={() => setNotice(null)}
+                className="p-1 rounded-lg hover:bg-white/60 text-[#541A83]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-6 items-start">
-            {/* LEFT: Assigned Circles List */}
-            <aside className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-2xs space-y-3">
-              <div className="flex items-center justify-between px-1 pb-2 border-b border-[#F1F5F9]">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
-                  {role === 'DEPT_HEAD' ? 'Circle Departemen Anda' : 'Circle Bimbingan Anda'}
-                </span>
-                <span className="rounded-full bg-[#E0F2FE] px-2.5 py-0.5 text-[11px] font-bold text-[#008FA8]">
-                  {circles.length} Circle
-                </span>
+        )}
+
+        {/* Detached Full-Screen Freeze Loading Overlay */}
+        {loading && (
+          <UbeLoadingState
+            variant="overlay"
+            title={
+              role === 'DEPT_HEAD'
+                ? 'Memuat Dashboard Department Head...'
+                : 'Memuat Dashboard Pendampingan...'
+            }
+            subtitle="Mengambil data Circle dan progres Risalah 8-Step dari Google Sheets"
+          />
+        )}
+
+        {/* Main Workspace Container */}
+        <main className="flex-1 w-full max-w-[1440px] mx-auto p-4 sm:p-6 lg:p-7 space-y-5">
+          {errorMsg ? (
+            <div className="max-w-lg mx-auto rounded-2xl border border-[#FECDD3] bg-white p-8 text-center space-y-3 shadow-2xs">
+              <div className="h-12 w-12 rounded-2xl bg-[#FDECEF] text-[#DC4C5A] flex items-center justify-center mx-auto">
+                <AlertCircle className="h-6 w-6" />
               </div>
-
-              <div className="space-y-2">
-                {circles.map(item => {
-                  const pid = item.participation.participationId;
-                  const active = pid === selectedPid;
-                  const badge = getStatusBadge(item);
-                  const stepsDone = countUploadedSteps(item.files);
-
-                  return (
-                    <button
-                      key={pid}
-                      type="button"
-                      onClick={() => setSelectedPid(pid)}
-                      className={`w-full text-left rounded-xl p-3.5 border transition-all ${
-                        active
-                          ? 'bg-[#E6F6FA] border-[#008FA8]/40 shadow-2xs'
-                          : 'bg-white border-[#E2E8F0] hover:bg-[#F8FAFC]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-[#0F172A] truncate">
-                          {item.participation.circleNameSnapshot}
-                        </span>
-                        <span className="text-[10px] font-mono font-bold text-[#008FA8] shrink-0">
-                          {item.participation.circleId}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-[#64748B] truncate mt-0.5">
-                        {item.participation.departemen}
-                      </div>
-                      <div className="mt-2.5 flex items-center justify-between gap-2 flex-wrap">
-                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${badge.cls}`}>
-                          {badge.label}
-                        </span>
-                        <span className="text-[11px] font-semibold text-[#475569]">
-                          {stepsDone}/8 Step
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </aside>
-
-            {/* RIGHT: Selected Circle Details, Files & Review Panel */}
-            {selectedCircle && (
-              <div className="space-y-5 min-w-0">
-                {/* Circle Summary Card */}
-                <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-6 shadow-2xs space-y-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="text-xs font-mono font-bold text-[#008FA8]">
-                        {selectedCircle.participation.circleId} · {selectedCircle.participation.participationId}
-                      </div>
-                      <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] font-heading mt-0.5">
-                        {selectedCircle.participation.circleNameSnapshot}
-                      </h1>
-                      <p className="text-xs text-[#64748B] mt-0.5">
-                        {selectedCircle.participation.divisi} · {selectedCircle.participation.subDivisi} ·{' '}
-                        <strong>{selectedCircle.participation.departemen}</strong>
-                      </p>
-                    </div>
-                    <span
-                      className={`rounded-full border px-3 py-1 text-xs font-bold ${
-                        getStatusBadge(selectedCircle).cls
-                      }`}
-                    >
-                      {getStatusBadge(selectedCircle).label}
-                    </span>
+              <div className="text-sm font-bold text-[#211333]">{errorMsg}</div>
+              <button
+                type="button"
+                onClick={() => void loadCircles()}
+                className="rounded-xl bg-[#7626A8] hover:bg-[#5E1D87] text-white px-5 py-2.5 text-xs font-bold transition-colors"
+              >
+                Coba Lagi
+              </button>
+            </div>
+          ) : activeTab === 'overview' ? (
+            /* ======================== TAB 1: OVERVIEW ======================== */
+            <div className="space-y-5">
+              {/* Hero Banner */}
+              <section className="relative rounded-2xl overflow-hidden shadow-md shadow-[#4B1A74]/15 min-h-[168px] sm:min-h-[192px] flex items-center bg-[#4C1A74]">
+                <img
+                  src="/assets/hero-aicon-2027-desktop.jpg"
+                  alt="ADR Innovation Convention 2027 Team"
+                  className="absolute inset-0 w-full h-full object-cover object-right-top"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0"
+                  style={{
+                    background:
+                      'linear-gradient(108deg, #4C1A74 0%, #4C1A74 44%, rgba(76, 26, 116, 0.90) 56%, rgba(92, 33, 140, 0.32) 70%, rgba(92, 33, 140, 0.0) 84%)'
+                  }}
+                />
+                <div className="relative z-10 px-6 sm:px-8 py-6 sm:py-7 max-w-xl space-y-2">
+                  <div className="inline-flex items-center gap-2.5 text-[11px] font-bold tracking-[0.16em] text-white/85 uppercase">
+                    <span className="h-[2px] w-6 bg-white/80 rounded-full" />
+                    <span>ADR INNOVATION CONVENTION 2027</span>
                   </div>
+                  <h2 className="text-2xl sm:text-[32px] font-extrabold text-white tracking-tight leading-tight">
+                    Dashboard {roleTitle}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-white/90 leading-relaxed max-w-md">
+                    {role === 'DEPT_HEAD'
+                      ? 'Monitor progres, tinjau risalah 8-Step, dan berikan approval untuk memastikan setiap Circle di departemen Anda mencapai hasil terbaik.'
+                      : 'Monitor progres, lakukan review, dan berikan pendampingan untuk memastikan setiap Circle mencapai hasil terbaik.'}
+                  </p>
+                </div>
+              </section>
 
-                  {/* Team Info Grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#F1F5F9] text-xs">
-                    <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-3">
-                      <div className="text-[10px] font-bold uppercase text-[#64748B]">Circle Leader</div>
-                      <div className="font-bold text-[#0F172A] mt-0.5">
-                        {selectedCircle.leaderEmployee?.namaLengkap || selectedCircle.participation.leaderEmployeeId}
-                      </div>
-                      <div className="text-[11px] text-[#64748B] font-mono">
-                        NIP: {selectedCircle.leaderEmployee?.nip || '-'}
-                      </div>
+              {/* 4 KPI Stat Cards */}
+              <section className="grid grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
+                {/* KPI 1: Total Circle */}
+                <div className="rounded-2xl border border-[#E8E0EF] bg-white p-4 sm:p-5 shadow-2xs flex items-center gap-3.5">
+                  <div className="h-12 w-12 rounded-2xl bg-[#F2E8FC] text-[#7626A8] flex items-center justify-center shrink-0">
+                    <Users className="h-6 w-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#746A80] leading-snug">
+                      {role === 'DEPT_HEAD'
+                        ? 'Total Circle Departemen'
+                        : 'Total Circle Pendampingan'}
                     </div>
-                    <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-3">
-                      <div className="text-[10px] font-bold uppercase text-[#64748B]">Facilitator</div>
-                      <div className="font-bold text-[#0F172A] mt-0.5">
-                        {selectedCircle.facilitatorEmployee?.namaLengkap ||
-                          selectedCircle.participation.facilitatorEmployeeId ||
-                          '-'}
-                      </div>
-                      <div className="text-[11px] text-[#64748B] font-mono">
-                        NIP: {selectedCircle.facilitatorEmployee?.nip || '-'}
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-3">
-                      <div className="text-[10px] font-bold uppercase text-[#64748B] flex items-center gap-1">
-                        <Users className="h-3 w-3" />
-                        <span>Total Personel Tim</span>
-                      </div>
-                      <div className="font-bold text-[#0F172A] mt-0.5">
-                        {selectedCircle.members.length} orang
-                      </div>
-                      <div className="text-[11px] text-[#64748B] truncate">
-                        {selectedCircle.members.map(m => m.employee.namaPanggilan || m.employee.namaLengkap).join(', ')}
-                      </div>
+                    <div className="text-2xl sm:text-3xl font-extrabold text-[#211333] mt-0.5 leading-none">
+                      {overviewStats.total}
                     </div>
                   </div>
                 </div>
 
-                {/* Risalah 8-Step Uploaded PDF/PPT Grid */}
-                <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-6 shadow-2xs space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-base font-bold text-[#0F172A]">
-                        Dokumen Risalah 8-Step (PDF / PPT)
-                      </h2>
-                      <p className="text-xs text-[#64748B]">
-                        Klik <strong>Preview</strong> untuk melihat langsung dokumen yang diunggah Circle di Google Drive.
-                      </p>
+                {/* KPI 2: Circle On Track */}
+                <div className="rounded-2xl border border-[#E8E0EF] bg-white p-4 sm:p-5 shadow-2xs flex items-center gap-3.5">
+                  <div className="h-12 w-12 rounded-2xl bg-[#E8F8F0] text-[#16A36A] flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="h-6 w-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#746A80] leading-snug">
+                      Circle On Track
                     </div>
-                    <span className="rounded-full bg-[#E0F2FE] px-3 py-1 text-xs font-bold text-[#008FA8]">
-                      {countUploadedSteps(selectedCircle.files)}/8 Step Terisi
-                    </span>
+                    <div className="flex items-center gap-2 mt-1 flex-wrap">
+                      <span className="text-2xl sm:text-3xl font-extrabold text-[#211333] leading-none">
+                        {overviewStats.healthyCount}
+                      </span>
+                      <span className="inline-flex items-center rounded-full bg-[#E8F8F0] text-[#15803D] px-2 py-0.5 text-[11px] font-bold">
+                        {formatPctId(overviewStats.healthyCount, overviewStats.total)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* KPI 3: Perlu Perhatian */}
+                <div className="rounded-2xl border border-[#E8E0EF] bg-white p-4 sm:p-5 shadow-2xs flex items-center gap-3.5">
+                  <div className="h-12 w-12 rounded-2xl bg-[#FEF5E7] text-[#D9820B] flex items-center justify-center shrink-0">
+                    <Clock className="h-6 w-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#746A80] leading-snug">
+                      Perlu Perhatian
+                    </div>
+                    <div className="flex items-center gap-2 mt-1 flex-wrap">
+                      <span className="text-2xl sm:text-3xl font-extrabold text-[#211333] leading-none">
+                        {overviewStats.perluPerhatian}
+                      </span>
+                      <span className="inline-flex items-center rounded-full bg-[#FEF5E7] text-[#B45309] px-2 py-0.5 text-[11px] font-bold">
+                        {formatPctId(overviewStats.perluPerhatian, overviewStats.total)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* KPI 4: Terlambat */}
+                <div className="rounded-2xl border border-[#E8E0EF] bg-white p-4 sm:p-5 shadow-2xs flex items-center gap-3.5">
+                  <div className="h-12 w-12 rounded-2xl bg-[#FDECEF] text-[#DC4C5A] flex items-center justify-center shrink-0">
+                    <AlertTriangle className="h-6 w-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#746A80] leading-snug">
+                      Terlambat
+                    </div>
+                    <div className="flex items-center gap-2 mt-1 flex-wrap">
+                      <span className="text-2xl sm:text-3xl font-extrabold text-[#211333] leading-none">
+                        {overviewStats.terlambat}
+                      </span>
+                      <span className="inline-flex items-center rounded-full bg-[#FDECEF] text-[#BE123C] px-2 py-0.5 text-[11px] font-bold">
+                        {formatPctId(overviewStats.terlambat, overviewStats.total)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Empty State if no circles assigned */}
+              {circles.length === 0 ? (
+                <div className="rounded-2xl border border-[#E8E0EF] bg-white p-10 text-center space-y-2.5 shadow-2xs">
+                  <div className="h-12 w-12 rounded-2xl bg-[#F2E8FC] text-[#7626A8] flex items-center justify-center mx-auto">
+                    <FolderOpen className="h-6 w-6" />
+                  </div>
+                  <h3 className="text-base font-bold text-[#211333]">
+                    Belum Ada Circle Terdaftar di Bawah {roleTitle} Ini
+                  </h3>
+                  <p className="text-xs text-[#746A80] max-w-md mx-auto leading-relaxed">
+                    Circle yang memilih NIP{' '}
+                    <code className="font-mono font-bold text-[#7626A8]">{user.username}</code>{' '}
+                    sebagai {roleTitle} akan otomatis tampil di dashboard ini.
+                  </p>
+                </div>
+              ) : (
+                /* Main 2-Column Content Grid */
+                <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.45fr)_minmax(310px,0.75fr)] gap-5 items-start">
+                  {/* LEFT COLUMN: Daftar Circle Pendampingan + Review Terbaru */}
+                  <div className="space-y-5 min-w-0">
+                    {/* Daftar Circle Pendampingan Table */}
+                    <section className="rounded-2xl border border-[#E8E0EF] bg-white shadow-2xs overflow-hidden">
+                      <div className="px-5 py-4 flex items-center justify-between gap-3 border-b border-[#F2EBF8]">
+                        <div className="flex items-center gap-2.5">
+                          <Users className="h-5 w-5 text-[#7626A8]" />
+                          <h3 className="text-[15px] font-extrabold text-[#211333]">
+                            {role === 'DEPT_HEAD'
+                              ? 'Daftar Circle Departemen'
+                              : 'Daftar Circle Pendampingan'}
+                          </h3>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={openDataCircleDirectory}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-[#7626A8] hover:text-[#541A83] transition-colors"
+                        >
+                          <span>Lihat Semua</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="bg-[#F8F5FC] text-[11px] font-bold text-[#541A83] border-b border-[#EFE5FB]">
+                              <th className="py-3 pl-5 pr-2 w-12">No.</th>
+                              <th className="py-3 px-3">Nama Circle</th>
+                              <th className="py-3 px-3">Departemen</th>
+                              <th className="py-3 px-3 min-w-[165px]">Progres 8-Step</th>
+                              <th className="py-3 pl-3 pr-5 text-right">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#F2EBF8] text-xs">
+                            {circles.map((item, idx) => {
+                              const health = getCircleHealth(item);
+                              return (
+                                <tr
+                                  key={item.participation.participationId}
+                                  onClick={() => openCircleDetail(item.participation.participationId)}
+                                  className="hover:bg-[#FAF7FE] cursor-pointer transition-colors group"
+                                >
+                                  <td className="py-3.5 pl-5 pr-2 font-semibold text-[#746A80]">
+                                    {idx + 1}
+                                  </td>
+                                  <td className="py-3.5 px-3">
+                                    <div className="font-bold text-[#211333] group-hover:text-[#7626A8] transition-colors">
+                                      {item.participation.circleNameSnapshot}
+                                    </div>
+                                    <div className="text-[10px] font-mono text-[#746A80]">
+                                      {item.participation.circleId}
+                                    </div>
+                                  </td>
+                                  <td className="py-3.5 px-3 text-[#4B4256] font-medium">
+                                    {item.participation.departemen || '-'}
+                                  </td>
+                                  <td className="py-3.5 px-3">
+                                    <div className="flex items-center gap-3">
+                                      <div className="flex-1 h-2.5 rounded-full bg-[#EFE5FB] overflow-hidden">
+                                        <div
+                                          className="h-full rounded-full transition-all duration-500"
+                                          style={{
+                                            width: `${Math.max(health.progressPct, health.progressPct > 0 ? 6 : 0)}%`,
+                                            background: 'linear-gradient(90deg, #7626A8 0%, #A855F7 100%)'
+                                          }}
+                                        />
+                                      </div>
+                                      <span className="w-9 text-right font-bold text-[#211333] tabular-nums">
+                                        {health.progressPct}%
+                                      </span>
+                                    </div>
+                                  </td>
+                                  <td className="py-3.5 pl-3 pr-5 text-right">
+                                    <span
+                                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap ${health.badgeCls}`}
+                                    >
+                                      {health.status === 'SELESAI' && <Check className="h-3 w-3" />}
+                                      {health.status === 'ON_TRACK' && (
+                                        <CheckCircle2 className="h-3 w-3" />
+                                      )}
+                                      {health.status === 'PERLU_PERHATIAN' && (
+                                        <Clock className="h-3 w-3" />
+                                      )}
+                                      {health.status === 'TERLAMBAT' && (
+                                        <AlertTriangle className="h-3 w-3" />
+                                      )}
+                                      <span>{health.label}</span>
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+
+                    {/* Review Terbaru Card */}
+                    <section className="rounded-2xl border border-[#E8E0EF] bg-white p-5 shadow-2xs space-y-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <ClipboardCheck className="h-5 w-5 text-[#7626A8]" />
+                          <h3 className="text-[15px] font-extrabold text-[#211333]">
+                            Review Terbaru
+                          </h3>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={openDataCircleDirectory}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-[#7626A8] hover:text-[#541A83]"
+                        >
+                          <span>Lihat Semua</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      {recentReviews.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-[#E8E0EF] bg-[#FAF7FE] p-5 text-center text-xs text-[#746A80]">
+                          Belum ada riwayat review. Klik salah satu Circle di atas untuk mulai
+                          melakukan review Risalah 8-Step.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                          {recentReviews.map(({ record, circleName, participationId }) => {
+                            const isPositive =
+                              record.decision === 'APPROVED' || record.decision === 'LULUS_REVIEW';
+                            return (
+                              <button
+                                key={record.recordId}
+                                type="button"
+                                onClick={() => openCircleDetail(participationId)}
+                                className="text-left rounded-xl border border-[#E8E0EF] bg-[#FCFAFF] hover:border-[#A34BE0] hover:bg-[#F8F5FC] p-3.5 transition-all flex items-start gap-2.5 group"
+                              >
+                                <div
+                                  className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                                    isPositive
+                                      ? 'bg-[#E8F8F0] text-[#16A36A]'
+                                      : 'bg-[#FEF5E7] text-[#D9820B]'
+                                  }`}
+                                >
+                                  {isPositive ? (
+                                    <CheckCircle2 className="h-4 w-4" />
+                                  ) : (
+                                    <Clock className="h-4 w-4" />
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-xs font-extrabold text-[#211333] truncate group-hover:text-[#7626A8]">
+                                    {circleName}
+                                  </div>
+                                  <div className="text-[11px] font-medium text-[#541A83] truncate mt-0.5">
+                                    {record.versionId || 'Risalah 8-Step'}
+                                  </div>
+                                  <div className="text-[10px] text-[#746A80] mt-1">
+                                    {formatReviewTime(record.timestamp)}
+                                  </div>
+                                </div>
+                                <ChevronRight className="h-4 w-4 text-[#A79BB5] group-hover:text-[#7626A8] shrink-0 self-center" />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {[1, 2, 3, 4, 5, 6, 7, 8].map(stepNum => {
-                      const stepFiles = selectedCircle.files.filter(f => Number(f.step || 1) === stepNum);
-                      const latest = stepFiles.length > 0 ? stepFiles[stepFiles.length - 1] : null;
-                      const fileId = latest ? String(latest.driveFileId || latest.fileId || '') : '';
-                      const viewUrl = latest ? String(latest.driveViewUrl || latest.viewUrl || '') : '';
+                  {/* RIGHT COLUMN: Progres Keseluruhan Donut + Agenda Pendampingan */}
+                  <div className="space-y-5 min-w-0">
+                    {/* Progres Keseluruhan */}
+                    <section className="rounded-2xl border border-[#E8E0EF] bg-white p-5 shadow-2xs space-y-4">
+                      <div className="flex items-center gap-2.5">
+                        <Clock className="h-5 w-5 text-[#7626A8]" />
+                        <h3 className="text-[15px] font-extrabold text-[#211333]">
+                          Progres Keseluruhan
+                        </h3>
+                      </div>
 
-                      return (
-                        <div
-                          key={stepNum}
-                          className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 ${
-                            latest
-                              ? 'border-emerald-200 bg-emerald-50/30'
-                              : 'border-[#E2E8F0] bg-[#F8FAFC]'
-                          }`}
-                        >
-                          <div className="flex items-start gap-2.5 min-w-0">
-                            <span
-                              className={`h-6 w-6 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${
-                                latest ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'
-                              }`}
-                            >
-                              {stepNum}
+                      <div className="flex items-center justify-between gap-4 flex-wrap sm:flex-nowrap">
+                        {/* SVG Donut */}
+                        <div className="relative h-32 w-32 shrink-0 mx-auto sm:mx-0">
+                          <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
+                            <defs>
+                              <linearGradient id="ubeDonutGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stopColor="#7626A8" />
+                                <stop offset="100%" stopColor="#A855F7" />
+                              </linearGradient>
+                            </defs>
+                            <circle
+                              cx="60"
+                              cy="60"
+                              r={donutRadius}
+                              fill="none"
+                              stroke="#EFE5FB"
+                              strokeWidth="14"
+                            />
+                            <circle
+                              cx="60"
+                              cy="60"
+                              r={donutRadius}
+                              fill="none"
+                              stroke="url(#ubeDonutGrad)"
+                              strokeWidth="14"
+                              strokeLinecap="round"
+                              strokeDasharray={donutCircumference}
+                              strokeDashoffset={donutDashOffset}
+                              className="transition-all duration-700"
+                            />
+                          </svg>
+                          <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                            <span className="text-2xl font-extrabold text-[#211333] leading-none">
+                              {overviewStats.avgProgress}%
                             </span>
+                            <span className="text-[10px] font-semibold text-[#746A80] mt-1 leading-tight">
+                              Rata-rata
+                              <br />
+                              Progres
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Legend */}
+                        <div className="flex-1 min-w-[148px] space-y-2.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-2 font-semibold text-[#4B4256]">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[#8B35C9]" />
+                              <span>Selesai</span>
+                            </span>
+                            <span className="font-bold text-[#211333] tabular-nums">
+                              {formatPctId(overviewStats.selesai, overviewStats.total)} ({overviewStats.selesai})
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-2 font-semibold text-[#4B4256]">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[#16A36A]" />
+                              <span>On Track</span>
+                            </span>
+                            <span className="font-bold text-[#211333] tabular-nums">
+                              {formatPctId(overviewStats.onTrack, overviewStats.total)} ({overviewStats.onTrack})
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-2 font-semibold text-[#4B4256]">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[#E6A323]" />
+                              <span>Perlu Perhatian</span>
+                            </span>
+                            <span className="font-bold text-[#211333] tabular-nums">
+                              {formatPctId(overviewStats.perluPerhatian, overviewStats.total)} (
+                              {overviewStats.perluPerhatian})
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-2 font-semibold text-[#4B4256]">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[#DC4C5A]" />
+                              <span>Terlambat</span>
+                            </span>
+                            <span className="font-bold text-[#211333] tabular-nums">
+                              {formatPctId(overviewStats.terlambat, overviewStats.total)} (
+                              {overviewStats.terlambat})
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+
+                    {/* Agenda Pendampingan */}
+                    <section className="rounded-2xl border border-[#E8E0EF] bg-white p-5 shadow-2xs space-y-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <Calendar className="h-5 w-5 text-[#7626A8]" />
+                          <h3 className="text-[15px] font-extrabold text-[#211333]">
+                            {role === 'DEPT_HEAD' ? 'Agenda Approval' : 'Agenda Pendampingan'}
+                          </h3>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={openDataCircleDirectory}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-[#7626A8] hover:text-[#541A83]"
+                        >
+                          <span>Lihat Semua</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {agendaItems.map(item => (
+                          <button
+                            key={item.participationId}
+                            type="button"
+                            onClick={() => openCircleDetail(item.participationId)}
+                            className="w-full text-left rounded-xl border border-[#F2EBF8] bg-[#FCFAFF] hover:border-[#C084FC] hover:bg-[#F8F5FC] p-3 flex items-center gap-3 transition-all group"
+                          >
+                            <div className="h-12 w-12 rounded-xl bg-[#F2E8FC] text-[#541A83] flex flex-col items-center justify-center shrink-0">
+                              <span className="text-xs font-extrabold leading-none">
+                                {item.badgeTop}
+                              </span>
+                              <span className="text-[10px] font-semibold text-[#7626A8] mt-0.5">
+                                {item.badgeBottom}
+                              </span>
+                            </div>
                             <div className="min-w-0 flex-1">
-                              <div className="text-xs font-bold text-[#0F172A]">{STEP_TITLES[stepNum]}</div>
-                              {latest ? (
-                                <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#334155]">
-                                  {isPptFile(latest.fileName, latest.mimeType) ? (
-                                    <Presentation className="h-3.5 w-3.5 text-orange-600 shrink-0" />
-                                  ) : (
-                                    <FileText className="h-3.5 w-3.5 text-rose-600 shrink-0" />
-                                  )}
-                                  <span className="truncate font-medium">{latest.fileName}</span>
+                              <div className="text-xs font-extrabold text-[#211333] truncate group-hover:text-[#7626A8]">
+                                {item.title}
+                              </div>
+                              <div className="text-[11px] text-[#746A80] truncate mt-0.5">
+                                {item.circleName} · {item.detail}
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* ======================== TAB 2: DATA CIRCLE (DIRECTORY + REVIEW WORKSPACE) ======================== */
+            <div className="space-y-5">
+              {!detailPid ? (
+                <>
+                  {/* Hero Banner — Data Circle Pendampingan */}
+                  <section className="relative rounded-2xl overflow-hidden shadow-md shadow-[#4B1A74]/15 min-h-[168px] sm:min-h-[188px] flex items-center bg-[#4C1A74]">
+                    <img
+                      src="/assets/hero-aicon-2027-desktop.jpg"
+                      alt="Data Circle Pendampingan AICON 2027"
+                      className="absolute inset-0 w-full h-full object-cover object-right-top"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0"
+                      style={{
+                        background:
+                          'linear-gradient(108deg, #4C1A74 0%, #4C1A74 44%, rgba(76, 26, 116, 0.90) 56%, rgba(92, 33, 140, 0.32) 70%, rgba(92, 33, 140, 0.0) 84%)'
+                      }}
+                    />
+                    <div className="relative z-10 px-6 sm:px-8 py-6 sm:py-7 max-w-xl space-y-2">
+                      <div className="inline-flex items-center gap-2.5 text-[11px] font-bold tracking-[0.16em] text-white/85 uppercase">
+                        <span className="h-[2px] w-6 bg-white/80 rounded-full" />
+                        <span>ADR INNOVATION CONVENTION 2027</span>
+                      </div>
+                      <h2 className="text-2xl sm:text-[32px] font-extrabold text-white tracking-tight leading-tight">
+                        {role === 'DEPT_HEAD'
+                          ? 'Data Circle Departemen'
+                          : 'Data Circle Pendampingan'}
+                      </h2>
+                      <p className="text-xs sm:text-sm text-white/90 leading-relaxed max-w-md">
+                        {role === 'DEPT_HEAD'
+                          ? 'Pilih Circle di departemen Anda untuk melihat detail, memonitor progres 8-Step, meninjau risalah, dan memberikan approval.'
+                          : 'Pilih Circle untuk melihat detail, memonitor progres 8-Step, melakukan review, dan memberikan feedback.'}
+                      </p>
+                    </div>
+                  </section>
+
+                  {/* Filter, Sort & View Mode Controls Bar */}
+                  <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(190px,1.35fr)_minmax(145px,1fr)_minmax(130px,0.85fr)_minmax(180px,1.15fr)_auto] gap-2.5 sm:gap-3 items-center">
+                    {/* Search Input */}
+                    <div className="relative w-full sm:col-span-2 lg:col-span-1">
+                      <Search className="h-4 w-4 text-[#746A80] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={e => setSearchQuery(e.target.value)}
+                        placeholder="Cari nama Circle atau ID Circle..."
+                        className="w-full h-11 rounded-xl border border-[#E8E0EF] bg-white pl-10 pr-3.5 text-xs sm:text-[13px] text-[#211333] placeholder:text-[#9A8FA8] shadow-2xs focus:border-[#7626A8] focus:outline-hidden"
+                      />
+                    </div>
+
+                    {/* Department Filter */}
+                    <UbeSelect
+                      value={departmentFilter}
+                      onChange={setDepartmentFilter}
+                      ariaLabel="Filter Departemen"
+                      className="w-full"
+                      options={[
+                        { value: 'ALL', label: 'Semua Departemen' },
+                        ...availableDepartments.map(dept => ({ value: dept, label: dept }))
+                      ]}
+                    />
+
+                    {/* Status Filter */}
+                    <UbeSelect
+                      value={statusFilter}
+                      onChange={val => setStatusFilter(val as 'ALL' | CircleHealthStatus)}
+                      ariaLabel="Filter Status"
+                      className="w-full"
+                      options={[
+                        { value: 'ALL', label: 'Semua Status' },
+                        { value: 'ON_TRACK', label: 'On Track' },
+                        { value: 'PERLU_PERHATIAN', label: 'Perlu Revisi' },
+                        { value: 'SELESAI', label: 'Selesai' },
+                        { value: 'TERLAMBAT', label: 'Terlambat' }
+                      ]}
+                    />
+
+                    {/* Sort Select */}
+                    <UbeSelect
+                      value={sortBy}
+                      onChange={val =>
+                        setSortBy(
+                          val as 'progress_desc' | 'progress_asc' | 'name_asc' | 'id_asc'
+                        )
+                      }
+                      ariaLabel="Urutkan Circle"
+                      className="w-full"
+                      options={[
+                        { value: 'progress_desc', label: 'Urutkan: Progres (Tertinggi)' },
+                        { value: 'progress_asc', label: 'Urutkan: Progres (Terendah)' },
+                        { value: 'name_asc', label: 'Urutkan: Nama Circle (A-Z)' },
+                        { value: 'id_asc', label: 'Urutkan: ID Circle' }
+                      ]}
+                    />
+
+                    {/* Grid / List View Toggle */}
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('grid')}
+                        title="Tampilan Grid"
+                        className={`h-11 w-11 rounded-xl flex items-center justify-center border transition-all shrink-0 ${
+                          viewMode === 'grid'
+                            ? 'bg-[#8B35C9] border-[#8B35C9] text-white shadow-xs'
+                            : 'bg-white border-[#E8E0EF] text-[#746A80] hover:bg-[#F8F5FC]'
+                        }`}
+                      >
+                        <LayoutGrid className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('list')}
+                        title="Tampilan List"
+                        className={`h-11 w-11 rounded-xl flex items-center justify-center border transition-all shrink-0 ${
+                          viewMode === 'list'
+                            ? 'bg-[#8B35C9] border-[#8B35C9] text-white shadow-xs'
+                            : 'bg-white border-[#E8E0EF] text-[#746A80] hover:bg-[#F8F5FC]'
+                        }`}
+                      >
+                        <List className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </section>
+
+                  {/* Directory Empty / Cards / List */}
+                  {circles.length === 0 ? (
+                    <div className="rounded-2xl border border-[#E8E0EF] bg-white p-10 text-center space-y-2.5 shadow-2xs">
+                      <div className="h-12 w-12 rounded-2xl bg-[#F2E8FC] text-[#7626A8] flex items-center justify-center mx-auto">
+                        <FolderOpen className="h-6 w-6" />
+                      </div>
+                      <h2 className="text-base font-bold text-[#211333]">
+                        Belum Ada Circle Terdaftar di Bawah {roleTitle} Ini
+                      </h2>
+                      <p className="text-xs text-[#746A80] max-w-md mx-auto leading-relaxed">
+                        Circle yang memilih NIP{' '}
+                        <code className="font-mono font-bold text-[#7626A8]">{user.username}</code>{' '}
+                        sebagai {roleTitle} akan otomatis muncul di halaman ini.
+                      </p>
+                    </div>
+                  ) : filteredCircles.length === 0 ? (
+                    <div className="rounded-2xl border border-[#E8E0EF] bg-white p-10 text-center space-y-2.5 shadow-2xs">
+                      <div className="h-12 w-12 rounded-2xl bg-[#F2E8FC] text-[#7626A8] flex items-center justify-center mx-auto">
+                        <Search className="h-5 w-5" />
+                      </div>
+                      <h3 className="text-sm font-bold text-[#211333]">
+                        Tidak Ada Circle yang Cocok dengan Filter
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setDepartmentFilter('ALL');
+                          setStatusFilter('ALL');
+                        }}
+                        className="rounded-xl bg-[#F2E8FC] hover:bg-[#E7D3FA] text-[#7626A8] px-4 py-2 text-xs font-bold transition-colors"
+                      >
+                        Reset Filter
+                      </button>
+                    </div>
+                  ) : viewMode === 'grid' ? (
+                    /* 4-Column Card Grid Matching Mockup */
+                    <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                      {paginatedCircles.map(item => {
+                        const health = getCircleHealth(item);
+                        const cardStatusLabel =
+                          health.status === 'PERLU_PERHATIAN' ? 'Perlu Revisi' : health.label;
+                        const leaderName =
+                          item.leaderEmployee?.namaLengkap ||
+                          item.participation.leaderEmployeeId ||
+                          '-';
+
+                        return (
+                          <div
+                            key={item.participation.participationId}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => openCircleDetail(item.participation.participationId)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                openCircleDetail(item.participation.participationId);
+                              }
+                            }}
+                            className="group rounded-2xl border border-[#E8E0EF] bg-white p-4 sm:p-5 shadow-2xs hover:border-[#A34BE0] hover:shadow-md hover:shadow-[#7626A8]/10 transition-all cursor-pointer flex flex-col justify-between gap-4"
+                          >
+                            {/* Top Row: Circle Name + Status Pill */}
+                            <div className="flex items-start justify-between gap-2">
+                              <h3 className="text-[15px] font-extrabold text-[#3B0F63] group-hover:text-[#7626A8] transition-colors truncate">
+                                {item.participation.circleNameSnapshot}
+                              </h3>
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold shrink-0 ${health.badgeCls}`}
+                              >
+                                {health.status === 'SELESAI' && <Check className="h-3 w-3" />}
+                                {health.status === 'ON_TRACK' && (
+                                  <CheckCircle2 className="h-3 w-3" />
+                                )}
+                                {health.status === 'PERLU_PERHATIAN' && (
+                                  <Clock className="h-3 w-3" />
+                                )}
+                                {health.status === 'TERLAMBAT' && (
+                                  <AlertTriangle className="h-3 w-3" />
+                                )}
+                                <span>{cardStatusLabel}</span>
+                              </span>
+                            </div>
+
+                            {/* Metadata Rows */}
+                            <div className="space-y-3">
+                              <div className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-2">
+                                <div className="min-w-0">
+                                  <div className="text-[11px] font-medium text-[#746A80]">
+                                    ID Circle
+                                  </div>
+                                  <div className="text-xs font-extrabold text-[#211333] mt-0.5 truncate">
+                                    {item.participation.circleId}
+                                  </div>
                                 </div>
-                              ) : (
-                                <div className="mt-1 text-[11px] text-[#94A3B8]">Belum ada file diunggah</div>
-                              )}
+                                <div className="min-w-0">
+                                  <div className="text-[11px] font-medium text-[#746A80]">
+                                    Departemen
+                                  </div>
+                                  <div className="text-xs font-extrabold text-[#211333] mt-0.5 truncate">
+                                    {item.participation.departemen || '-'}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-end justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-[11px] font-medium text-[#746A80]">
+                                    Circle Leader
+                                  </div>
+                                  <div className="text-xs font-extrabold text-[#211333] mt-0.5 truncate">
+                                    {leaderName}
+                                  </div>
+                                </div>
+                                <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E0EF] bg-[#FAF7FE] px-2.5 py-1.5 text-[11px] font-bold text-[#211333] shrink-0">
+                                  <Users className="h-3.5 w-3.5 text-[#541A83]" />
+                                  <span>{item.members.length} Anggota</span>
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Bottom Row: Progres 8-Step Bar + % + Arrow Button */}
+                            <div className="pt-1">
+                              <div className="text-[11px] font-medium text-[#746A80] mb-1.5">
+                                Progres 8-Step
+                              </div>
+                              <div className="flex items-center gap-2.5">
+                                <div className="flex-1 h-2.5 rounded-full bg-[#EFE5FB] overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full transition-all duration-500"
+                                    style={{
+                                      width: `${Math.max(
+                                        health.progressPct,
+                                        health.progressPct > 0 ? 8 : 0
+                                      )}%`,
+                                      background:
+                                        'linear-gradient(90deg, #7626A8 0%, #A855F7 100%)'
+                                    }}
+                                  />
+                                </div>
+                                <span className="text-xs font-extrabold text-[#211333] tabular-nums shrink-0">
+                                  {health.progressPct}%
+                                </span>
+                                <span className="h-7 w-7 rounded-full border border-[#211333] text-[#211333] group-hover:bg-[#7626A8] group-hover:border-[#7626A8] group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
+                                  <ArrowUpRight className="h-3.5 w-3.5" />
+                                </span>
+                              </div>
                             </div>
                           </div>
-
-                          {latest && (
-                            <div className="flex items-center justify-end gap-2 pt-1 border-t border-emerald-100">
-                              {fileId && (
-                                <button
-                                  type="button"
+                        );
+                      })}
+                    </section>
+                  ) : (
+                    /* List View Mode */
+                    <section className="rounded-2xl border border-[#E8E0EF] bg-white shadow-2xs overflow-hidden">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="bg-[#F8F5FC] text-[11px] font-bold text-[#541A83] border-b border-[#EFE5FB]">
+                              <th className="py-3 pl-5 pr-3">Nama Circle</th>
+                              <th className="py-3 px-3">ID Circle</th>
+                              <th className="py-3 px-3">Departemen</th>
+                              <th className="py-3 px-3">Circle Leader</th>
+                              <th className="py-3 px-3">Anggota</th>
+                              <th className="py-3 px-3 min-w-[155px]">Progres 8-Step</th>
+                              <th className="py-3 px-3">Status</th>
+                              <th className="py-3 pl-3 pr-5 text-right">Aksi</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#F2EBF8] text-xs">
+                            {paginatedCircles.map(item => {
+                              const health = getCircleHealth(item);
+                              const cardStatusLabel =
+                                health.status === 'PERLU_PERHATIAN'
+                                  ? 'Perlu Revisi'
+                                  : health.label;
+                              return (
+                                <tr
+                                  key={item.participation.participationId}
                                   onClick={() =>
-                                    setPreviewFile({
-                                      fileId,
-                                      fileName: latest.fileName,
-                                      viewUrl,
-                                      step: stepNum
-                                    })
+                                    openCircleDetail(item.participation.participationId)
                                   }
-                                  className="inline-flex items-center gap-1 rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#334155] hover:bg-[#F1F5F9]"
+                                  className="hover:bg-[#FAF7FE] cursor-pointer transition-colors group"
                                 >
-                                  <Eye className="h-3 w-3" />
-                                  <span>Preview</span>
-                                </button>
-                              )}
-                              {viewUrl && (
-                                <a
-                                  href={viewUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 rounded-lg bg-[#F0F9FF] border border-[#BAE6FD] px-2.5 py-1 text-[11px] font-semibold text-[#008FA8] hover:bg-[#E0F2FE]"
-                                >
-                                  <span>Buka Drive</span>
-                                  <ExternalLink className="h-3 w-3" />
-                                </a>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
+                                  <td className="py-3.5 pl-5 pr-3 font-extrabold text-[#3B0F63] group-hover:text-[#7626A8]">
+                                    {item.participation.circleNameSnapshot}
+                                  </td>
+                                  <td className="py-3.5 px-3 font-mono font-bold text-[#541A83]">
+                                    {item.participation.circleId}
+                                  </td>
+                                  <td className="py-3.5 px-3 text-[#4B4256] font-medium">
+                                    {item.participation.departemen || '-'}
+                                  </td>
+                                  <td className="py-3.5 px-3 font-semibold text-[#211333]">
+                                    {item.leaderEmployee?.namaLengkap ||
+                                      item.participation.leaderEmployeeId ||
+                                      '-'}
+                                  </td>
+                                  <td className="py-3.5 px-3 text-[#4B4256] font-semibold">
+                                    {item.members.length} Anggota
+                                  </td>
+                                  <td className="py-3.5 px-3">
+                                    <div className="flex items-center gap-2.5">
+                                      <div className="flex-1 h-2 rounded-full bg-[#EFE5FB] overflow-hidden">
+                                        <div
+                                          className="h-full rounded-full"
+                                          style={{
+                                            width: `${Math.max(
+                                              health.progressPct,
+                                              health.progressPct > 0 ? 8 : 0
+                                            )}%`,
+                                            background:
+                                              'linear-gradient(90deg, #7626A8 0%, #A855F7 100%)'
+                                          }}
+                                        />
+                                      </div>
+                                      <span className="font-bold text-[#211333] tabular-nums w-9 text-right">
+                                        {health.progressPct}%
+                                      </span>
+                                    </div>
+                                  </td>
+                                  <td className="py-3.5 px-3">
+                                    <span
+                                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${health.badgeCls}`}
+                                    >
+                                      <span>{cardStatusLabel}</span>
+                                    </span>
+                                  </td>
+                                  <td className="py-3.5 pl-3 pr-5 text-right">
+                                    <span className="inline-flex h-7 w-7 rounded-full border border-[#211333] text-[#211333] group-hover:bg-[#7626A8] group-hover:border-[#7626A8] group-hover:text-white items-center justify-center transition-colors">
+                                      <ArrowUpRight className="h-3.5 w-3.5" />
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  )}
 
-                {/* Review / Approval Action Card */}
-                <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-6 shadow-2xs space-y-4">
-                  <div className="flex items-center gap-2">
-                    <MessageSquare className="h-4 w-4 text-[#008FA8]" />
-                    <h2 className="text-base font-bold text-[#0F172A]">
-                      {role === 'DEPT_HEAD' ? 'Keputusan Approval Department Head' : 'Berikan Review & Feedback Facilitator'}
-                    </h2>
-                  </div>
+                  {/* Pagination Footer */}
+                  {filteredCircles.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                      <div className="text-xs font-medium text-[#4B4256]">
+                        Menampilkan {(safePage - 1) * PAGE_SIZE + 1} –{' '}
+                        {Math.min(safePage * PAGE_SIZE, filteredCircles.length)} dari{' '}
+                        {filteredCircles.length} Circle
+                      </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
-                        Step Terkait
-                      </label>
-                      <select
-                        value={stepScope}
-                        onChange={e => setStepScope(e.target.value)}
-                        className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A] focus:border-[#008FA8] focus:outline-hidden"
-                      >
-                        <option value="Risalah 8-Step">Semua Step (Risalah 8-Step)</option>
-                        {[1, 2, 3, 4, 5, 6, 7, 8].map(n => (
-                          <option key={n} value={`Step ${n} - ${STEP_TITLES[n]}`}>
-                            Step {n} — {STEP_TITLES[n]}
-                          </option>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={safePage <= 1}
+                          onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                          className="h-9 w-9 rounded-xl border border-[#E8E0EF] bg-white text-[#541A83] hover:bg-[#F2E8FC] disabled:opacity-40 flex items-center justify-center transition-colors"
+                          aria-label="Halaman sebelumnya"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </button>
+
+                        {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
+                          <button
+                            key={page}
+                            type="button"
+                            onClick={() => setCurrentPage(page)}
+                            className={`h-9 min-w-9 px-2.5 rounded-xl border text-xs font-bold transition-colors ${
+                              page === safePage
+                                ? 'border-[#7626A8] bg-white text-[#7626A8] shadow-2xs'
+                                : 'border-[#E8E0EF] bg-white text-[#746A80] hover:bg-[#F8F5FC]'
+                            }`}
+                          >
+                            {page}
+                          </button>
                         ))}
-                      </select>
+
+                        <button
+                          type="button"
+                          disabled={safePage >= totalPages}
+                          onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                          className="h-9 w-9 rounded-xl border border-[#E8E0EF] bg-white text-[#541A83] hover:bg-[#F2E8FC] disabled:opacity-40 flex items-center justify-center transition-colors"
+                          aria-label="Halaman berikutnya"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
-                        Catatan Evaluasi / Arahan untuk Circle
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={comment}
-                        onChange={e => setComment(e.target.value)}
-                        placeholder="Tuliskan catatan perbaikan atau apresiasi untuk tim Circle..."
-                        className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A] focus:border-[#008FA8] focus:outline-hidden"
+                  )}
+                </>
+              ) : (
+                /* ======================== CIRCLE DETAIL & REVIEW WORKSPACE ======================== */
+                <div className="space-y-5">
+                  {/* Top Back Bar + Quick Circle Switcher */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setDetailPid(null)}
+                      className="inline-flex items-center gap-2 rounded-xl border border-[#E8E0EF] bg-white hover:bg-[#F2E8FC] hover:border-[#DFC7F7] px-3.5 py-2 text-xs font-bold text-[#541A83] shadow-2xs transition-colors"
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                      <span>Kembali ke Daftar Data Circle</span>
+                    </button>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-[#746A80] hidden sm:inline">
+                        Ganti Circle:
+                      </span>
+                      <UbeSelect
+                        value={selectedPid || ''}
+                        onChange={val => {
+                          setSelectedPid(val);
+                          setDetailPid(val);
+                        }}
+                        ariaLabel="Ganti Circle"
+                        alignMenu="right"
+                        className="min-w-[180px]"
+                        buttonClassName="!h-9 !text-xs !font-bold"
+                        options={circles.map(c => ({
+                          value: c.participation.participationId,
+                          label: `${c.participation.circleId} — ${c.participation.circleNameSnapshot}`
+                        }))}
                       />
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-end gap-2.5">
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => void handleDecision('PERLU_REVISI')}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 px-4 py-2 text-xs font-bold disabled:opacity-50"
-                    >
-                      <Clock className="h-3.5 w-3.5" />
-                      <span>Perlu Revisi</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() =>
-                        void handleDecision(role === 'DEPT_HEAD' ? 'APPROVED' : 'LULUS_REVIEW')
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 text-xs font-bold disabled:opacity-50 shadow-xs"
-                    >
-                      {submitting ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Send className="h-3.5 w-3.5" />
-                      )}
-                      <span>
-                        {role === 'DEPT_HEAD' ? 'Approve (Setujui Circle)' : 'Lulus Review Facilitator'}
-                      </span>
-                    </button>
-                  </div>
-
-                  {/* Review History */}
-                  {selectedCircle.reviews.length > 0 && (
-                    <div className="pt-4 border-t border-[#F1F5F9] space-y-2">
-                      <div className="text-xs font-bold text-[#475569]">
-                        Riwayat Review & Approval ({selectedCircle.reviews.length})
-                      </div>
-                      <div className="space-y-2">
-                        {[...selectedCircle.reviews].reverse().map(rev => (
-                          <div
-                            key={rev.recordId}
-                            className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs flex flex-col gap-1"
-                          >
-                            <div className="flex items-center justify-between gap-2 flex-wrap">
-                              <div className="flex items-center gap-2">
-                                <span className="font-bold text-[#0F172A]">{rev.actorName}</span>
-                                <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
-                                  {rev.actorRole}
-                                </span>
-                                <span
-                                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                    rev.decision === 'APPROVED' || rev.decision === 'LULUS_REVIEW'
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : 'bg-amber-100 text-amber-800'
-                                  }`}
-                                >
-                                  {rev.decision}
-                                </span>
-                              </div>
-                              <span className="text-[11px] text-[#64748B]">
-                                {rev.timestamp ? new Date(rev.timestamp).toLocaleString('id-ID') : ''}
+                  {/* Selected Circle Details, Risalah 8-Step & Review Panel */}
+                  {selectedCircle && (
+                    <div className="space-y-5 min-w-0">
+                      {/* Circle Summary Card */}
+                      <div className="rounded-2xl border border-[#E8E0EF] bg-white p-5 sm:p-6 shadow-2xs space-y-4">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <div className="inline-flex items-center gap-2 text-xs font-mono font-bold text-[#7626A8]">
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                              <span>
+                                {selectedCircle.participation.circleId} ·{' '}
+                                {selectedCircle.participation.participationId}
                               </span>
                             </div>
-                            <div className="text-[11px] text-[#008FA8] font-medium">{rev.versionId}</div>
-                            {rev.comment && <p className="text-[#334155] leading-relaxed">{rev.comment}</p>}
+                            <h2 className="text-xl sm:text-2xl font-extrabold text-[#211333] mt-0.5">
+                              {selectedCircle.participation.circleNameSnapshot}
+                            </h2>
+                            <p className="text-xs text-[#746A80] mt-0.5">
+                              {selectedCircle.participation.divisi} ·{' '}
+                              {selectedCircle.participation.subDivisi} ·{' '}
+                              <strong className="text-[#211333]">
+                                {selectedCircle.participation.departemen}
+                              </strong>
+                            </p>
                           </div>
-                        ))}
+                          <span
+                            className={`rounded-full border px-3 py-1 text-xs font-bold ${
+                              getDecisionStatusBadge(selectedCircle).cls
+                            }`}
+                          >
+                            {getDecisionStatusBadge(selectedCircle).label}
+                          </span>
+                        </div>
+
+                        {/* Team Info Grid */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#F2EBF8] text-xs">
+                          <div className="rounded-xl bg-[#FAF7FE] border border-[#E8E0EF] p-3">
+                            <div className="text-[10px] font-bold uppercase text-[#7626A8]">
+                              Circle Leader
+                            </div>
+                            <div className="font-bold text-[#211333] mt-0.5">
+                              {selectedCircle.leaderEmployee?.namaLengkap ||
+                                selectedCircle.participation.leaderEmployeeId}
+                            </div>
+                            <div className="text-[11px] text-[#746A80] font-mono">
+                              NIP: {selectedCircle.leaderEmployee?.nip || '-'}
+                            </div>
+                          </div>
+                          <div className="rounded-xl bg-[#FAF7FE] border border-[#E8E0EF] p-3">
+                            <div className="text-[10px] font-bold uppercase text-[#7626A8]">
+                              Facilitator
+                            </div>
+                            <div className="font-bold text-[#211333] mt-0.5">
+                              {selectedCircle.facilitatorEmployee?.namaLengkap ||
+                                selectedCircle.participation.facilitatorEmployeeId ||
+                                '-'}
+                            </div>
+                            <div className="text-[11px] text-[#746A80] font-mono">
+                              NIP: {selectedCircle.facilitatorEmployee?.nip || '-'}
+                            </div>
+                          </div>
+                          <div className="rounded-xl bg-[#FAF7FE] border border-[#E8E0EF] p-3">
+                            <div className="text-[10px] font-bold uppercase text-[#7626A8] flex items-center gap-1">
+                              <Users className="h-3 w-3" />
+                              <span>Total Personel Tim</span>
+                            </div>
+                            <div className="font-bold text-[#211333] mt-0.5">
+                              {selectedCircle.members.length} orang
+                            </div>
+                            <div className="text-[11px] text-[#746A80] truncate">
+                              {selectedCircle.members
+                                .map(m => m.employee.namaPanggilan || m.employee.namaLengkap)
+                                .join(', ')}
+                            </div>
+                          </div>
+                        </div>
                       </div>
+
+                      {/* Detached Freeze Overlay while submitting Review/Approval */}
+                      {submitting && (
+                        <UbeLoadingState
+                          variant="overlay"
+                          title={
+                            role === 'DEPT_HEAD'
+                              ? 'Menyimpan Keputusan Approval...'
+                              : 'Menyimpan Keputusan Review...'
+                          }
+                          subtitle="Mengirim catatan evaluasi ke Google Sheets"
+                        />
+                      )}
+
+                      {/* Risalah 8-Step Uploaded PDF/PPT Grid (with Inline Review/Approval when filled) */}
+                      <div className="rounded-2xl border border-[#E8E0EF] bg-white p-5 sm:p-6 shadow-2xs space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h3 className="text-base font-extrabold text-[#211333]">
+                              Dokumen Risalah 8-Step (PDF / PPT)
+                            </h3>
+                            <p className="text-xs text-[#746A80]">
+                              Klik <strong>Preview</strong> untuk melihat dokumen di Google Drive.
+                              Kolom{' '}
+                              <strong>
+                                {role === 'DEPT_HEAD'
+                                  ? 'Approval Department Head'
+                                  : 'Review & Feedback Fasilitator'}
+                              </strong>{' '}
+                              otomatis muncul pada setiap Step yang sudah terisi.
+                            </p>
+                          </div>
+                          <span className="rounded-full bg-[#F2E8FC] px-3 py-1 text-xs font-bold text-[#7626A8]">
+                            {countUploadedSteps(selectedCircle.files)}/8 Step Terisi
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                          {[1, 2, 3, 4, 5, 6, 7, 8].map(stepNum => {
+                            const stepFiles = selectedCircle.files.filter(
+                              f => Number(f.step || 1) === stepNum
+                            );
+                            const latest =
+                              stepFiles.length > 0 ? stepFiles[stepFiles.length - 1] : null;
+                            const fileId = latest
+                              ? String(latest.driveFileId || latest.fileId || '')
+                              : '';
+                            const viewUrl = latest
+                              ? String(latest.driveViewUrl || latest.viewUrl || '')
+                              : '';
+
+                            const targetRecordType =
+                              role === 'DEPT_HEAD' ? 'DEPT_HEAD_APPROVAL' : 'FACILITATOR_REVIEW';
+                            const stepReviews = selectedCircle.reviews.filter(
+                              r =>
+                                String(r.recordType) === targetRecordType &&
+                                String(r.versionId || '').startsWith(`Step ${stepNum}`)
+                            );
+                            const latestStepReview =
+                              stepReviews.length > 0 ? stepReviews[stepReviews.length - 1] : null;
+                            const stepReviewPositive =
+                              latestStepReview?.decision === 'APPROVED' ||
+                              latestStepReview?.decision === 'LULUS_REVIEW';
+
+                            return (
+                              <div
+                                key={stepNum}
+                                className={`rounded-xl border p-4 flex flex-col justify-between gap-3 transition-colors ${
+                                  latest
+                                    ? 'border-[#D8B4FE] bg-[#FAF5FF]'
+                                    : 'border-[#E8E0EF] bg-[#FAF8FC]'
+                                }`}
+                              >
+                                <div className="flex items-start gap-2.5 min-w-0">
+                                  <span
+                                    className={`h-6 w-6 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${
+                                      latest
+                                        ? 'bg-[#7626A8] text-white'
+                                        : 'bg-[#E8E0EF] text-[#746A80]'
+                                    }`}
+                                  >
+                                    {stepNum}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                      <div className="text-xs font-extrabold text-[#211333]">
+                                        {STEP_TITLES[stepNum]}
+                                      </div>
+                                      {latest && latestStepReview && (
+                                        <span
+                                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                            stepReviewPositive
+                                              ? 'bg-[#E8F8F0] text-[#15803D]'
+                                              : 'bg-[#FEF5E7] text-[#B45309]'
+                                          }`}
+                                        >
+                                          {latestStepReview.decision === 'APPROVED'
+                                            ? 'Approved'
+                                            : latestStepReview.decision === 'LULUS_REVIEW'
+                                            ? 'Lulus Review'
+                                            : 'Perlu Revisi'}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {latest ? (
+                                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#4B4256]">
+                                        {isPptFile(latest.fileName, latest.mimeType) ? (
+                                          <Presentation className="h-3.5 w-3.5 text-orange-600 shrink-0" />
+                                        ) : (
+                                          <FileText className="h-3.5 w-3.5 text-rose-600 shrink-0" />
+                                        )}
+                                        <span className="truncate font-medium">
+                                          {latest.fileName}
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <div className="mt-1 text-[11px] text-[#9A8FA8]">
+                                        Belum ada file diunggah
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {latest && (
+                                  <div className="space-y-3 pt-2.5 border-t border-[#EBD8FA]">
+                                    {/* File Action Buttons */}
+                                    <div className="flex items-center justify-end gap-2">
+                                      {fileId && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setPreviewFile({
+                                              fileId,
+                                              fileName: latest.fileName,
+                                              viewUrl,
+                                              step: stepNum
+                                            })
+                                          }
+                                          className="inline-flex items-center gap-1 rounded-lg border border-[#E8E0EF] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#541A83] hover:bg-[#F2E8FC]"
+                                        >
+                                          <Eye className="h-3 w-3" />
+                                          <span>Preview</span>
+                                        </button>
+                                      )}
+                                      {viewUrl && (
+                                        <a
+                                          href={viewUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1 rounded-lg bg-[#F2E8FC] border border-[#DFC7F7] px-2.5 py-1 text-[11px] font-semibold text-[#7626A8] hover:bg-[#E7D3FA]"
+                                        >
+                                          <span>Buka Drive</span>
+                                          <ExternalLink className="h-3 w-3" />
+                                        </a>
+                                      )}
+                                    </div>
+
+                                    {/* Inline Review / Approval Form Inside Filled Step Card */}
+                                    <div className="rounded-xl border border-[#E8E0EF] bg-white p-3 space-y-2.5">
+                                      <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-[#541A83]">
+                                        <MessageSquare className="h-3.5 w-3.5 text-[#7626A8]" />
+                                        <span>
+                                          {role === 'DEPT_HEAD'
+                                            ? `Approval Dept Head — Step ${stepNum}`
+                                            : `Review & Feedback — Step ${stepNum}`}
+                                        </span>
+                                      </div>
+
+                                      <textarea
+                                        rows={2}
+                                        value={stepComments[stepNum] || ''}
+                                        onChange={e =>
+                                          setStepComments(prev => ({
+                                            ...prev,
+                                            [stepNum]: e.target.value
+                                          }))
+                                        }
+                                        placeholder={`Tuliskan catatan evaluasi atau arahan untuk Step ${stepNum}...`}
+                                        className="w-full rounded-lg border border-[#E8E0EF] bg-[#FAF7FE] px-2.5 py-2 text-xs text-[#211333] placeholder:text-[#9A8FA8] focus:border-[#7626A8] focus:bg-white focus:outline-hidden"
+                                      />
+
+                                      <div className="flex flex-wrap items-center justify-end gap-2">
+                                        <button
+                                          type="button"
+                                          disabled={submitting}
+                                          onClick={() => void handleDecision('PERLU_REVISI', stepNum)}
+                                          className="inline-flex items-center gap-1 rounded-lg border border-[#FDE68A] bg-[#FEF5E7] hover:bg-[#FDEBC8] text-[#B45309] px-3 py-1.5 text-[11px] font-bold disabled:opacity-50 transition-colors"
+                                        >
+                                          <Clock className="h-3 w-3" />
+                                          <span>Perlu Revisi</span>
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          disabled={submitting}
+                                          onClick={() =>
+                                            void handleDecision(
+                                              role === 'DEPT_HEAD' ? 'APPROVED' : 'LULUS_REVIEW',
+                                              stepNum
+                                            )
+                                          }
+                                          className="inline-flex items-center gap-1 rounded-lg bg-[#7626A8] hover:bg-[#5E1D87] text-white px-3.5 py-1.5 text-[11px] font-bold disabled:opacity-50 shadow-2xs transition-colors"
+                                        >
+                                          {submitting ? (
+                                            <Loader2 className="h-3 w-3 animate-spin" />
+                                          ) : (
+                                            <Send className="h-3 w-3" />
+                                          )}
+                                          <span>
+                                            {role === 'DEPT_HEAD'
+                                              ? 'Approve Step'
+                                              : 'Lulus Review'}
+                                          </span>
+                                        </button>
+                                      </div>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Review History Card (Shown when reviews exist) */}
+                      {selectedCircle.reviews.length > 0 && (
+                        <div className="rounded-2xl border border-[#E8E0EF] bg-white p-5 sm:p-6 shadow-2xs space-y-3">
+                          <div className="flex items-center gap-2">
+                            <ClipboardCheck className="h-4 w-4 text-[#7626A8]" />
+                            <h3 className="text-sm font-extrabold text-[#211333]">
+                              Riwayat Review & Approval ({selectedCircle.reviews.length})
+                            </h3>
+                          </div>
+                          <div className="space-y-2">
+                            {[...selectedCircle.reviews].reverse().map(rev => {
+                              const isPositive =
+                                rev.decision === 'APPROVED' || rev.decision === 'LULUS_REVIEW';
+                              return (
+                                <div
+                                  key={rev.recordId}
+                                  className="rounded-xl border border-[#E8E0EF] bg-[#FAF7FE] p-3 text-xs flex flex-col gap-1"
+                                >
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="font-bold text-[#211333]">
+                                        {rev.actorName}
+                                      </span>
+                                      <span className="rounded-full bg-[#F2E8FC] px-2 py-0.5 text-[10px] font-bold text-[#6A1B9A]">
+                                        {rev.actorRole}
+                                      </span>
+                                      <span
+                                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                          isPositive
+                                            ? 'bg-[#E8F8F0] text-[#15803D]'
+                                            : 'bg-[#FEF5E7] text-[#B45309]'
+                                        }`}
+                                      >
+                                        {rev.decision}
+                                      </span>
+                                    </div>
+                                    <span className="text-[11px] text-[#746A80]">
+                                      {rev.timestamp
+                                        ? new Date(rev.timestamp).toLocaleString('id-ID')
+                                        : ''}
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-[#7626A8] font-semibold">
+                                    {rev.versionId}
+                                  </div>
+                                  {rev.comment && (
+                                    <p className="text-[#4B4256] leading-relaxed">{rev.comment}</p>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
-              </div>
-            )}
-          </div>
-        )}
-      </main>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-xs border-t border-[#E8E0EF] px-4 py-2 flex items-center justify-around shadow-lg">
+        <button
+          type="button"
+          onClick={() => setActiveTab('overview')}
+          className={`flex flex-col items-center gap-1 px-5 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
+            activeTab === 'overview'
+              ? 'text-[#7626A8] bg-[#F2E8FC]'
+              : 'text-[#746A80] hover:text-[#541A83]'
+          }`}
+        >
+          <Home className="h-4 w-4" />
+          <span>Overview</span>
+        </button>
+        <button
+          type="button"
+          onClick={openDataCircleDirectory}
+          className={`flex flex-col items-center gap-1 px-5 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
+            activeTab === 'data-circle'
+              ? 'text-[#7626A8] bg-[#F2E8FC]'
+              : 'text-[#746A80] hover:text-[#541A83]'
+          }`}
+        >
+          <Layers className="h-4 w-4" />
+          <span>Data Circle ({circles.length})</span>
+        </button>
+      </nav>
 
       {/* Inline Drive Preview Modal */}
       {previewFile && (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#211333]/75 backdrop-blur-xs p-4"
           onClick={() => setPreviewFile(null)}
         >
           <div
-            className="w-full max-w-5xl h-[85vh] rounded-2xl bg-white shadow-2xl overflow-hidden flex flex-col"
+            className="w-full max-w-5xl h-[85vh] rounded-2xl bg-white shadow-2xl overflow-hidden flex flex-col border border-[#E8E0EF]"
             onClick={e => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50">
-              <div className="text-sm font-bold text-slate-900 truncate">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[#E8E0EF] bg-[#FAF7FE]">
+              <div className="text-sm font-bold text-[#211333] truncate">
                 Step {previewFile.step} · {previewFile.fileName}
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -640,7 +2165,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   href={previewFile.viewUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#008FA8] hover:bg-slate-50"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#DFC7F7] bg-[#F2E8FC] px-2.5 py-1.5 text-xs font-semibold text-[#7626A8] hover:bg-[#E7D3FA]"
                 >
                   <span>Tab Baru</span>
                   <ExternalLink className="h-3.5 w-3.5" />
@@ -648,7 +2173,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setPreviewFile(null)}
-                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-900"
+                  className="p-1.5 rounded-lg text-[#746A80] hover:bg-[#EFE5FB] hover:text-[#211333]"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -657,7 +2182,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
             <iframe
               title={previewFile.fileName}
               src={`https://drive.google.com/file/d/${previewFile.fileId}/preview`}
-              className="flex-1 w-full border-0 bg-slate-100"
+              className="flex-1 w-full border-0 bg-[#F8F5FC]"
               allow="autoplay"
             />
           </div>

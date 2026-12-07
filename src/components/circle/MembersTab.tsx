@@ -1,15 +1,13 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Users,
-  UserPlus,
+  Plus,
   Trash2,
-  Building2,
   AlertCircle,
-  CheckCircle2,
   Info,
-  Compass,
   Lock,
-  User,
+  Search,
+  ExternalLink,
   X
 } from 'lucide-react';
 import { CircleMember, Employee, CircleParticipation } from '../../types/circle';
@@ -24,8 +22,17 @@ interface MembersTabProps {
   mockConfig: WorkspaceMockConfig;
   onAddMember: (employee: Employee) => { success: boolean; message: string };
   onRemoveMember: (employeeId: string) => { success: boolean; message: string };
+  onNavigateProfile?: () => void;
   onShowNotice: (msg: string) => void;
 }
+
+const getInitials = (name?: string, nickname?: string): string => {
+  if (nickname && nickname.trim().length >= 2) return nickname.trim().substring(0, 2).toUpperCase();
+  const clean = (name || 'AN').trim();
+  const parts = clean.split(/\s+/);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return clean.substring(0, 2).toUpperCase();
+};
 
 export const MembersTab: React.FC<MembersTabProps> = ({
   participation,
@@ -35,24 +42,36 @@ export const MembersTab: React.FC<MembersTabProps> = ({
   mockConfig,
   onAddMember,
   onRemoveMember,
-  onShowNotice
+  onNavigateProfile,
 }) => {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [pendingRemovalMember, setPendingRemovalMember] = useState<{ id: string; name: string } | null>(null);
   const [feedbackToast, setFeedbackToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Roster remains editable until the final Risalah submission is completed.
   const isLocked = !mockConfig.circleDataEditableUntilFinalSubmission;
 
-  // Separate Leader from additional members
+  // Separate Leader from additional members (Existing business rules preserved 100%)
   const leaderId = leaderEmployee?.employeeId || participation.leaderEmployeeId;
   const facilitatorId = facilitatorEmployee?.employeeId || participation.facilitatorEmployeeId;
 
-  // Additional members list (excluding leader)
   const additionalMembers = members.filter(m => m.employee.employeeId !== leaderId);
   const totalMemberCount = 1 + additionalMembers.length; // 1 Leader + additional
 
-  // Employee IDs to exclude in search modal
+  const filteredAdditionalMembers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return additionalMembers;
+    return additionalMembers.filter(({ employee }) => {
+      return (
+        employee.namaLengkap.toLowerCase().includes(q) ||
+        employee.nip.toLowerCase().includes(q) ||
+        (employee.jabatan || '').toLowerCase().includes(q) ||
+        employee.departemen.toLowerCase().includes(q)
+      );
+    });
+  }, [additionalMembers, searchQuery]);
+
   const excludedEmployeeIds = [
     leaderId,
     facilitatorId,
@@ -62,11 +81,10 @@ export const MembersTab: React.FC<MembersTabProps> = ({
   const handleSelectEmployee = (emp: Employee) => {
     setIsAddModalOpen(false);
 
-    // Guard duplicate or leader selection
     if (emp.employeeId === leaderId) {
       setFeedbackToast({
         type: 'error',
-        message: 'The Circle Leader is already part of the circle and cannot be added again.'
+        message: 'Circle Leader sudah termasuk dalam anggota Circle dan tidak dapat ditambahkan kembali.'
       });
       return;
     }
@@ -74,7 +92,7 @@ export const MembersTab: React.FC<MembersTabProps> = ({
     if (emp.employeeId === facilitatorId) {
       setFeedbackToast({
         type: 'error',
-        message: 'The Facilitator serves an advisory role and is kept strictly separate from circle membership.'
+        message: 'Facilitator berperan sebagai pembimbing (advisory) dan dipisahkan dari keanggotaan Circle.'
       });
       return;
     }
@@ -97,27 +115,29 @@ export const MembersTab: React.FC<MembersTabProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner: Member Quota & Status */}
-      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 sm:p-8 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#F1F5F9] pb-5">
-          <div>
-            <div className="flex items-center gap-2">
-              <Users className="h-5 w-5 text-[#008FA8]" />
-              <h2 className="text-xl sm:text-2xl font-black text-[#0F172A] font-heading">
+    <div className="space-y-5 text-[#211333]">
+      {/* Main Unified Members Card */}
+      <div className="rounded-2xl border border-[#E8E0EF] bg-white p-5 sm:p-7">
+        {/* Card Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#EFEBF5]">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="h-11 w-11 rounded-xl bg-[#F2E8FC] text-[#541A83] flex items-center justify-center shrink-0">
+              <Users className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-2xl font-bold text-[#211333] font-heading truncate">
                 Circle Members Management
               </h2>
+              <p className="mt-0.5 text-xs text-[#746A80]">
+                Kelola anggota Circle, tetapkan peran, dan pantau kelengkapan data.
+              </p>
             </div>
-            <p className="mt-1 text-xs text-[#475569]">
-              Manage circle roster. Circle Leader is designated in registration. Facilitator serves as separate advisory.
-            </p>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="flex items-center gap-2 rounded-full border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-1.5 text-xs font-bold text-[#0F172A]">
-              <span>Circle Roster:</span>
-              <span className="font-mono text-[#008FA8] font-black">{totalMemberCount} Active</span>
-            </div>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span className="inline-flex items-center rounded-full border border-[#E8E0EF] bg-[#FAF8FC] px-3.5 py-1.5 text-xs font-bold text-[#211333]">
+              Total Anggota: {totalMemberCount}
+            </span>
 
             {!isLocked ? (
               <button
@@ -126,178 +146,275 @@ export const MembersTab: React.FC<MembersTabProps> = ({
                   setFeedbackToast(null);
                   setIsAddModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#008FA8] hover:bg-[#007D93] text-white py-2 px-3.5 text-xs font-semibold transition-colors shadow-xs"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#6A1B9A] hover:bg-[#541A83] text-white py-2 px-4 text-xs font-semibold transition-colors"
               >
-                <UserPlus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5" />
                 <span>Add Member</span>
               </button>
             ) : (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-xs font-medium text-[#64748B]">
-                <Lock className="h-3.5 w-3.5 text-[#94A3B8]" />
-                <span>Roster Locked</span>
-              </div>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F8F5FC] border border-[#E8E0EF] text-xs font-semibold text-[#746A80]">
+                <Lock className="h-3.5 w-3.5 text-[#7626A8]" />
+                <span>Roster Terkunci</span>
+              </span>
             )}
           </div>
         </div>
 
-        {/* Lock explanation if locked */}
-        {isLocked && (
-          <div className="mt-4 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] p-3.5 flex items-start gap-2.5 text-xs text-[#475569]">
-            <Lock className="h-4 w-4 text-[#008FA8] shrink-0 mt-0.5" />
-            <p className="leading-relaxed">
-              <strong className="font-semibold text-[#0F172A]">Final Submission Completed:</strong> Member changes are locked in this prototype after the final Risalah submission. Post-final changes must follow the Committee process defined for production.
-            </p>
-          </div>
-        )}
-
-        {!isLocked && (
-          <div className="mt-4 rounded-xl bg-sky-50 border border-sky-200 p-3.5 flex items-start gap-2.5 text-xs text-sky-900">
-            <Info className="h-4 w-4 text-sky-700 shrink-0 mt-0.5" />
-            <p className="leading-relaxed">
-              <strong className="font-semibold">Roster Editable:</strong> You may add or remove Circle members until the final Risalah submission is completed. Changes in this prototype remain in memory only and are not saved permanently.
-            </p>
-          </div>
-        )}
+        {/* Governance Note Banner (Ube Purple) */}
+        <div className="mt-4 rounded-xl bg-[#F8F2FD] border border-[#E8E0EF] p-3.5 flex items-start gap-2.5 text-xs text-[#541A83]">
+          {isLocked ? (
+            <Lock className="h-4 w-4 text-[#7626A8] shrink-0 mt-0.5" />
+          ) : (
+            <Info className="h-4 w-4 text-[#7626A8] shrink-0 mt-0.5" />
+          )}
+          <p className="leading-relaxed">
+            {isLocked ? (
+              <>
+                <strong>Final Submission Selesai:</strong> Perubahan anggota Circle kini terkunci. Perubahan pasca-final dilakukan melalui Komite AICON.
+              </>
+            ) : (
+              <>
+                <strong>Catatan:</strong> Circle Leader, Facilitator, dan Department Head dikelola pada Circle Profile. Anggota Circle mencakup seluruh member selain ketiga peran tersebut.
+              </>
+            )}
+          </p>
+        </div>
 
         {/* Feedback Toast */}
         {feedbackToast && (
-          <div className={`mt-4 rounded-xl p-3 flex items-start justify-between gap-2 text-xs border ${
-            feedbackToast.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
-          }`}>
-            <span>{feedbackToast.message}</span>
+          <div
+            className={`mt-4 rounded-xl p-3 flex items-start justify-between gap-2 text-xs border ${
+              feedbackToast.type === 'success'
+                ? 'bg-[#E6F8EE] border-[#C6F0D8] text-[#14532D]'
+                : 'bg-[#FDECEF] border-[#F5C6CB] text-[#DC4C5A]'
+            }`}
+          >
+            <span className="font-medium">{feedbackToast.message}</span>
             <button
               type="button"
               onClick={() => setFeedbackToast(null)}
-              className="text-xs font-bold hover:opacity-80"
+              className="text-xs font-bold hover:opacity-80 shrink-0"
+              aria-label="Tutup pesan"
             >
-              ✕
+              <X className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        {/* Facilitator Advisory Banner (Distinctly Separate) */}
-        <div className="mt-6 p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="h-9 w-9 rounded-full bg-slate-200 border border-slate-300 flex items-center justify-center text-[#475569] shrink-0 text-xs font-bold">
-              <Compass className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-[#0F172A]">
-                  {facilitatorEmployee?.namaLengkap || 'Bambang Wibowo'}
-                </span>
-                <span className="text-[10px] font-semibold bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded">
-                  Facilitator QCC (Advisory)
-                </span>
+        {/* Designated Leadership Roles (Facilitator & Circle Leader — Managed in Circle Profile) */}
+        <div className="mt-5 space-y-2.5">
+          {/* Facilitator Card */}
+          <div className="p-3.5 sm:p-4 rounded-xl border border-[#E8E0EF] bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-10 w-10 rounded-full bg-[#EFE5FB] text-[#541A83] flex items-center justify-center text-xs font-bold shrink-0">
+                {getInitials(facilitatorEmployee?.namaLengkap, facilitatorEmployee?.namaPanggilan)}
               </div>
-              <div className="text-[11px] text-[#64748B] mt-0.5">
-                NIP: {facilitatorEmployee?.nip || '101004'} · {facilitatorEmployee?.jabatan || 'QA Specialist'} · {facilitatorEmployee?.departemen || 'Quality Management'}
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs sm:text-sm font-bold text-[#211333] uppercase truncate">
+                    {facilitatorEmployee?.namaLengkap || 'Belum ditetapkan'}
+                  </span>
+                  <span className="rounded-full bg-[#F2E8FC] text-[#541A83] px-2.5 py-0.5 text-[10.5px] font-semibold">
+                    Facilitator
+                  </span>
+                </div>
+                <div className="text-[11px] text-[#746A80] mt-0.5 truncate">
+                  <span className="font-mono">NIP: {facilitatorEmployee?.nip || '-'}</span>
+                  <span className="mx-1.5 text-[#D8CCE6]">|</span>
+                  <span className="uppercase">{facilitatorEmployee?.jabatan || 'Facilitator QCC'}</span>
+                </div>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={onNavigateProfile}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#746A80] hover:text-[#541A83] transition-colors shrink-0 self-end sm:self-center"
+            >
+              <span>Dikelola di Circle Profile</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </button>
           </div>
-          <span className="text-[11px] text-[#64748B] sm:text-right shrink-0">
-            Advisory Guide · Separate from Circle Membership
-          </span>
+
+          {/* Circle Leader Card */}
+          <div className="p-3.5 sm:p-4 rounded-xl border border-[#E8E0EF] bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-10 w-10 rounded-full bg-[#EFE5FB] text-[#541A83] flex items-center justify-center text-xs font-bold shrink-0">
+                {getInitials(leaderEmployee?.namaLengkap, leaderEmployee?.namaPanggilan)}
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs sm:text-sm font-bold text-[#211333] uppercase truncate">
+                    {leaderEmployee?.namaLengkap || 'Belum ditetapkan'}
+                  </span>
+                  <span className="rounded-full bg-[#F2E8FC] text-[#7626A8] px-2.5 py-0.5 text-[10.5px] font-semibold">
+                    Circle Leader
+                  </span>
+                </div>
+                <div className="text-[11px] text-[#746A80] mt-0.5 truncate">
+                  <span className="font-mono">NIP: {leaderEmployee?.nip || '-'}</span>
+                  <span className="mx-1.5 text-[#D8CCE6]">|</span>
+                  <span className="uppercase">{leaderEmployee?.jabatan || 'Circle Leader'}</span>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onNavigateProfile}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#746A80] hover:text-[#541A83] transition-colors shrink-0 self-end sm:self-center"
+            >
+              <span>Dikelola di Circle Profile</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
-        {/* Circle Leader Designation Card (Non-Removable) */}
-        <div className="mt-4 p-4 rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="h-9 w-9 rounded-full bg-white border border-[#BAE6FD] flex items-center justify-center text-[#008FA8] shrink-0 text-xs font-bold shadow-2xs">
-              <User className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-[#0F172A]">
-                  {leaderEmployee?.namaLengkap || 'Andri Suseno'}
-                </span>
-                <span className="text-[10px] font-semibold bg-white border border-[#BAE6FD] text-[#008FA8] px-2 py-0.5 rounded">
-                  Circle Leader [1]
-                </span>
-              </div>
-              <div className="text-[11px] text-[#475569] mt-0.5">
-                NIP: {leaderEmployee?.nip || '104821'} · {leaderEmployee?.jabatan || 'Line Leader'} · {leaderEmployee?.departemen || participation.departemen}
-              </div>
-            </div>
-          </div>
-          <span className="text-[11px] text-[#008FA8] font-medium shrink-0">
-            Counted in Circle Membership · Primary Lead
-          </span>
-        </div>
-
-        {/* Additional Circle Members List */}
-        <div className="mt-6 space-y-3">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-[#64748B] uppercase tracking-wider">
+        {/* Additional Circle Members Header + Search */}
+        <div className="mt-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5">
+            <h3 className="text-sm font-bold text-[#211333] font-heading">
               Additional Circle Members ({additionalMembers.length})
-            </span>
-            <span className="text-[#64748B]">All registered employees</span>
+            </h3>
+
+            {additionalMembers.length > 0 && (
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#9B90A8]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari anggota..."
+                  className="w-full rounded-xl border border-[#E8E0EF] bg-[#FAF8FC] py-2 pl-9 pr-3 text-xs text-[#211333] placeholder-[#9B90A8] focus:border-[#7626A8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#A34BE0]/20"
+                />
+              </div>
+            )}
           </div>
 
           {additionalMembers.length === 0 ? (
-            <div className="text-center p-8 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC]">
-              <Users className="h-8 w-8 text-[#94A3B8] mx-auto mb-2" />
-              <p className="text-xs font-semibold text-[#0F172A]">No additional members added yet</p>
-              <p className="text-[11px] text-[#64748B] mt-0.5 mb-3">
-                Circles require active team members to drive 8-step continuous improvement.
+            <div className="text-center p-8 rounded-xl border border-dashed border-[#D8CCE6] bg-[#FAF8FC]">
+              <Users className="h-8 w-8 text-[#9B90A8] mx-auto mb-2" />
+              <p className="text-xs font-bold text-[#211333]">Belum ada anggota tambahan</p>
+              <p className="text-[11.5px] text-[#746A80] mt-0.5 mb-3">
+                Tambahkan rekan kerja satu departemen untuk melengkapi roster Circle Anda.
               </p>
               {!isLocked && (
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#008FA8] text-white py-1.5 px-3 text-xs font-semibold"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#6A1B9A] hover:bg-[#541A83] text-white py-2 px-4 text-xs font-semibold transition-colors"
                 >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  <span>Select Employee</span>
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Pilih Karyawan</span>
                 </button>
               )}
             </div>
+          ) : filteredAdditionalMembers.length === 0 ? (
+            <div className="text-center p-6 rounded-xl border border-[#E8E0EF] bg-[#FAF8FC] text-xs text-[#746A80]">
+              Tidak ada anggota yang cocok dengan kata kunci &ldquo;{searchQuery}&rdquo;.
+            </div>
           ) : (
-            <div className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-xl overflow-hidden bg-white">
-              {additionalMembers.map(({ employee, member }, index) => (
-                <div
-                  key={employee.employeeId}
-                  className="p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] transition-colors"
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <span className="text-xs font-mono text-[#94A3B8] w-5 text-center mt-0.5">
-                      {index + 2}.
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-bold text-[#0F172A] truncate">
-                          {employee.namaLengkap}
-                        </span>
-                        <span className="text-[10px] font-mono text-[#64748B] bg-[#F1F5F9] px-1.5 py-0.5 rounded border border-[#E2E8F0]">
+            <>
+              {/* Desktop Table View (matching AICON 2027 Members Mockup) */}
+              <div className="hidden md:block overflow-x-auto rounded-xl border border-[#E8E0EF]">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-[#F8F5FC] border-b border-[#E8E0EF] text-[11.5px] font-bold text-[#746A80]">
+                      <th className="py-3 px-4 w-14">No.</th>
+                      <th className="py-3 px-4">Nama Anggota</th>
+                      <th className="py-3 px-4">NIP</th>
+                      <th className="py-3 px-4">Unit Organisasi</th>
+                      {!isLocked && <th className="py-3 px-4 text-right w-20">Aksi</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#EFEBF5] text-xs bg-white">
+                    {filteredAdditionalMembers.map(({ employee }, index) => (
+                      <tr key={employee.employeeId} className="hover:bg-[#FCF9FE] transition-colors">
+                        <td className="py-3.5 px-4 font-mono text-[#746A80]">{index + 1}.</td>
+                        <td className="py-3.5 px-4">
+                          <div className="flex items-center gap-3">
+                            <div className="h-8 w-8 rounded-full bg-[#EFE5FB] text-[#541A83] flex items-center justify-center text-[11px] font-bold shrink-0">
+                              {getInitials(employee.namaLengkap, employee.namaPanggilan)}
+                            </div>
+                            <span className="font-bold text-[#211333] uppercase">
+                              {employee.namaLengkap}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-[#746A80]">
                           NIP: {employee.nip}
-                        </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-[#746A80] uppercase">
+                          <span>{employee.jabatan || 'ANGGOTA'}</span>
+                          <span className="mx-1.5 text-[#D8CCE6]">|</span>
+                          <span className="font-medium text-[#211333]">{employee.departemen}</span>
+                        </td>
+                        {!isLocked && (
+                          <td className="py-3.5 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPendingRemovalMember({
+                                  id: employee.employeeId,
+                                  name: employee.namaLengkap
+                                })
+                              }
+                              className="inline-flex items-center justify-center p-1.5 rounded-lg text-[#DC4C5A] hover:bg-[#FDECEF] transition-colors"
+                              title={`Hapus ${employee.namaLengkap}`}
+                              aria-label={`Hapus ${employee.namaLengkap}`}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Card List View (matching Mobile App Members Mockup) */}
+              <div className="md:hidden space-y-2.5">
+                {filteredAdditionalMembers.map(({ employee }) => (
+                  <div
+                    key={employee.employeeId}
+                    className="p-3.5 rounded-xl border border-[#E8E0EF] bg-white flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="h-10 w-10 rounded-full bg-[#EFE5FB] text-[#541A83] flex items-center justify-center text-xs font-bold shrink-0">
+                        {getInitials(employee.namaLengkap, employee.namaPanggilan)}
                       </div>
-                      <div className="flex items-center gap-2 text-[11px] text-[#475569] mt-0.5 truncate">
-                        <span>{employee.jabatan || 'Member'}</span>
-                        <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
-                        <span>{employee.departemen}</span>
-                        <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
-                        <span className="text-[#64748B]">{employee.divisi}</span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#211333] uppercase truncate">
+                          {employee.namaLengkap}
+                        </p>
+                        <p className="text-[11px] font-mono text-[#746A80] mt-0.5">
+                          NIP: {employee.nip}
+                        </p>
+                        <p className="text-[10.5px] text-[#746A80] uppercase truncate mt-0.5">
+                          {employee.jabatan || 'Anggota'} · {employee.departemen}
+                        </p>
                       </div>
                     </div>
-                  </div>
 
-                  {!isLocked && (
-                    <button
-                      type="button"
-                      onClick={() => setPendingRemovalMember({ id: employee.employeeId, name: employee.namaLengkap })}
-                      className="p-1.5 rounded-lg text-[#94A3B8] hover:text-red-600 hover:bg-red-50 transition-colors shrink-0"
-                      title={`Remove ${employee.namaLengkap}`}
-                      aria-label={`Remove ${employee.namaLengkap}`}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
+                    {!isLocked && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPendingRemovalMember({
+                            id: employee.employeeId,
+                            name: employee.namaLengkap
+                          })
+                        }
+                        className="p-2 rounded-lg text-[#DC4C5A] hover:bg-[#FDECEF] transition-colors shrink-0"
+                        title={`Hapus ${employee.namaLengkap}`}
+                        aria-label={`Hapus ${employee.namaLengkap}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -305,8 +422,10 @@ export const MembersTab: React.FC<MembersTabProps> = ({
       {/* Search & Add Employee Modal */}
       <EmployeeSearchModal
         isOpen={isAddModalOpen}
-        title="Add Circle Member"
-        subtitle="Search ADR employee directory. Circle Leader and Facilitator are excluded automatically."
+        title="Tambah Anggota Circle"
+        subtitle="Pilih karyawan dari master SDM. Circle Leader dan Facilitator otomatis dikecualikan."
+        departmentFilter={participation.departemen}
+        roleTarget="member"
         excludeEmployeeIds={excludedEmployeeIds}
         onSelect={handleSelectEmployee}
         onClose={() => setIsAddModalOpen(false)}
@@ -317,41 +436,41 @@ export const MembersTab: React.FC<MembersTabProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A192F]/60 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#211333]/55"
         >
-          <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between pb-3 border-b border-[#F1F5F9]">
-              <div className="flex items-center gap-2 text-red-600 font-bold text-base">
+          <div className="w-full max-w-md rounded-2xl border border-[#E8E0EF] bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between pb-3 border-b border-[#EFEBF5]">
+              <div className="flex items-center gap-2 text-[#DC4C5A] font-bold text-base">
                 <AlertCircle className="h-5 w-5" />
-                <span>Remove Circle Member</span>
+                <span>Hapus Anggota Circle</span>
               </div>
               <button
                 type="button"
                 onClick={() => setPendingRemovalMember(null)}
-                className="text-[#94A3B8] hover:text-[#0F172A]"
+                className="text-[#746A80] hover:text-[#211333]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <p className="mt-4 text-xs sm:text-sm text-[#475569] leading-relaxed">
-              Are you sure you want to remove <strong>{pendingRemovalMember.name}</strong> from the Circle member list?
+            <p className="mt-4 text-xs sm:text-sm text-[#746A80] leading-relaxed">
+              Apakah Anda yakin ingin menghapus <strong className="text-[#211333]">{pendingRemovalMember.name}</strong> dari daftar anggota Circle?
             </p>
 
             <div className="mt-6 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => setPendingRemovalMember(null)}
-                className="px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#F1F5F9] rounded-xl"
+                className="px-4 py-2 text-xs font-semibold text-[#541A83] border border-[#D8CCE6] hover:bg-[#F8F5FC] rounded-xl"
               >
-                Cancel
+                Batal
               </button>
               <button
                 type="button"
                 onClick={handleConfirmRemoval}
-                className="px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl shadow-xs"
+                className="px-4 py-2 text-xs font-semibold text-white bg-[#DC4C5A] hover:bg-[#C13947] rounded-xl"
               >
-                Confirm Remove
+                Konfirmasi Hapus
               </button>
             </div>
           </div>
@@ -360,3 +479,5 @@ export const MembersTab: React.FC<MembersTabProps> = ({
     </div>
   );
 };
+
+export default MembersTab;

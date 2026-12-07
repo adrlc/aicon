@@ -30,52 +30,68 @@
 }
 
 :root {
-  /* 03. Semantic Color System */
-  --color-primary: #008FA8;
-  --color-primary-soft: #E0F2FE;
-  --color-primary-dark: #007D93;
+  /* AICON 2027 — Modern Flat Enterprise Design Tokens */
+  --aicon-purple-primary: #541A83;
+  --aicon-purple-secondary: #7626A8;
+  --aicon-purple-accent: #A34BE0;
+  --aicon-purple-light: #F2E8FC;
+  --aicon-bg-soft: #F8F5FC;
+  --aicon-surface: #FFFFFF;
+  --aicon-text-primary: #211333;
+  --aicon-text-secondary: #746A80;
+  --aicon-border: #E8E0EF;
+  --aicon-success: #16A36A;
+  --aicon-warning: #E6A323;
+  --aicon-danger: #DC4C5A;
+  --aicon-info: #2599AD;
+
+  /* 03. Semantic Color System (Mapped to AICON 2027) */
+  --color-primary: #7626A8;
+  --color-primary-soft: #F2E8FC;
+  --color-primary-dark: #541A83;
+  --color-primary-accent: #A34BE0;
   --color-background: #FFFFFF;
-  --color-background-soft: #F8FAFC;
+  --color-background-soft: #F8F5FC;
   --color-surface: #FFFFFF;
-  --color-text: #0F172A;
-  --color-text-muted: #475569;
-  --color-border: #E2E8F0;
+  --color-text: #211333;
+  --color-text-muted: #746A80;
+  --color-border: #E8E0EF;
 
   /* Backward Compatibility Tokens */
-  --bg-ice: #F8FAFC;
+  --bg-ice: #F8F5FC;
   --bg-white: #FFFFFF;
-  --navy-deep: #0F172A;
-  --navy-dark: #0A192F;
-  --brand-teal: #008FA8;
-  --brand-teal-hover: #007D93;
-  --ice-blue-tint: #E0F2FE;
-  --ice-blue-border: #BAE6FD;
-  --slate-muted: #475569;
-  --border-ice: #E2E8F0;
+  --navy-deep: #211333;
+  --navy-dark: #541A83;
+  --brand-teal: #7626A8;
+  --brand-teal-hover: #541A83;
+  --ice-blue-tint: #F2E8FC;
+  --ice-blue-border: #E8E0EF;
+  --slate-muted: #746A80;
+  --border-ice: #E8E0EF;
 
   /* 04. Background System */
   --bg-primary: #FFFFFF;
-  --bg-soft: #F8FAFC;
-  --bg-dark: #0A192F;
+  --bg-soft: #F8F5FC;
+  --bg-dark: #541A83;
 
-  /* 05. Card & Radius System (Concentric iOS-friendly scale) */
+  /* 05. Card & Radius System (Concentric flat enterprise scale) */
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 10px;
   --radius-xl: 14px;
-  --radius-2xl: 18px;
-  --radius-3xl: 22px;
+  --radius-2xl: 16px;
+  --radius-3xl: 20px;
   --radius-btn: 10px;
 
   /* 06. Border System */
-  --border-subtle: #F1F5F9;
-  --border-default: #E2E8F0;
+  --border-subtle: #F2E8FC;
+  --border-default: #E8E0EF;
 
-  /* 07. Shadow System */
+  /* 07. Shadow System (Flat-first) */
   --shadow-none: none;
-  --shadow-subtle: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
-  --shadow-elevated: 0 10px 25px -5px rgba(15, 23, 42, 0.06), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
+  --shadow-subtle: 0 1px 2px 0 rgba(33, 19, 51, 0.04);
+  --shadow-elevated: 0 12px 32px -8px rgba(33, 19, 51, 0.12);
 
   /* 09. Spacing Foundation */
   --space-1: 4px;
@@ -159,9 +175,9 @@ input[type="button"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--color-primary-soft);
-  color: var(--color-primary);
-  border: 1px solid #BAE6FD;
+  background-color: var(--aicon-purple-light);
+  color: var(--aicon-purple-primary);
+  border: 1px solid var(--aicon-border);
   font-weight: 600;
   font-size: 0.9375rem;
   padding: 0.75rem 1.5rem;
@@ -170,29 +186,27 @@ input[type="button"] {
 }
 
 .btn-secondary:hover {
-  background-color: #BAE6FD;
-  color: var(--color-primary-dark);
+  background-color: #E7D5FA;
+  color: var(--aicon-purple-primary);
 }
 
-/* Existing Button classes (preserved for compatibility with existing components) */
+/* Existing Button classes (mapped to AICON 2027 Ube Purple) */
 .btn-pill-navy, .btn-pill-black, .btn-pill-teal {
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: #008FA8;
+  background-color: var(--aicon-purple-secondary);
   color: #FFFFFF;
   font-weight: 600;
   font-size: 0.9375rem;
   padding: 0.75rem 1.625rem;
   border-radius: 9999px;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease;
 }
 
 .btn-pill-navy:hover, .btn-pill-black:hover, .btn-pill-teal:hover {
-  background-color: #007D93;
-  transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(0, 143, 168, 0.28);
+  background-color: var(--aicon-purple-primary);
 }
 
 .btn-pill-ice {
@@ -200,20 +214,19 @@ input[type="button"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: #E0F2FE;
-  color: #008FA8;
-  border: 1px solid #BAE6FD;
+  background-color: var(--aicon-purple-light);
+  color: var(--aicon-purple-primary);
+  border: 1px solid var(--aicon-border);
   font-weight: 600;
   font-size: 0.9375rem;
   padding: 0.75rem 1.625rem;
   border-radius: 9999px;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease;
 }
 
 .btn-pill-ice:hover {
-  background-color: #BAE6FD;
-  color: #007D93;
-  transform: translateY(-1px);
+  background-color: #E7D5FA;
+  color: var(--aicon-purple-primary);
 }
 
 /* Pill Tag for semantic categories, status, labels */
@@ -224,18 +237,18 @@ input[type="button"] {
   gap: 0.625rem;
   padding: 0.625rem 1.25rem;
   border-radius: 9999px;
-  border: 1px solid #E2E8F0;
+  border: 1px solid var(--aicon-border);
   background-color: #FFFFFF;
-  color: #0F172A;
+  color: var(--aicon-text-primary);
   font-size: 0.9375rem;
   font-weight: 600;
   transition: all 0.2s ease;
 }
 
 .pill-tag:hover {
-  border-color: #008FA8;
-  color: #008FA8;
-  background-color: #F0F9FF;
+  border-color: var(--aicon-purple-secondary);
+  color: var(--aicon-purple-primary);
+  background-color: var(--aicon-purple-light);
 }
 
 /* Header Kecil (Kickers, Eyebrows, Badges, Table Headers, Labels) */
@@ -267,7 +280,7 @@ label,
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #008FA8;
+  color: var(--aicon-purple-secondary);
   display: block;
   margin-bottom: 0.5rem;
 }
@@ -278,16 +291,16 @@ label,
 
 .section-header {
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  font-size: 2.25rem;
+  font-size: 1.75rem;
   font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.03em;
-  color: #0F172A;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  color: var(--aicon-text-primary);
 }
 
 @media (min-width: 768px) {
   .section-header {
-    font-size: 2.75rem;
+    font-size: 2.25rem;
   }
 }
 
@@ -296,9 +309,9 @@ label,
 }
 
 .section-description {
-  font-size: 1.0625rem;
+  font-size: 0.9375rem;
   line-height: 1.6;
-  color: #475569;
+  color: var(--aicon-text-secondary);
   max-width: 38rem;
   margin-top: 0.75rem;
 }
@@ -309,18 +322,17 @@ label,
   margin-right: auto;
 }
 
-/* Corporate Surface Cards (Foundation token integration) */
+/* Corporate Surface Cards (Flat Enterprise) */
 .surface-card {
-  background-color: var(--color-surface);
-  border: 1px solid var(--border-default);
+  background-color: var(--aicon-surface);
+  border: 1px solid var(--aicon-border);
   border-radius: var(--radius-2xl);
-  box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.04);
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: none;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .surface-card:hover {
-  border-color: #CBD5E1;
-  box-shadow: 0 12px 32px -8px rgba(0, 143, 168, 0.08);
+  border-color: #D2BBE8;
 }
 
 /* Sunburst animation/graphic utility (Preserved) */

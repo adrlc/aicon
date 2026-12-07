@@ -429,6 +429,28 @@ function handleChangePassword_(payload) {
 // 4. MASTER (PERSONAL PROFILE) & CIRCLE WORKSPACE HANDLERS
 // ============================================================================
 
+const SS_LOKASI_TO_PIC_UNIT = {
+  'SS-E/T': 'SSF ELEMENT',
+  'SS-P5': 'SSF P5',
+  'SS-TGR': 'SSF SPIN ON'
+};
+
+function resolvePicUnit_(lokasiRaw, subDivisiRaw) {
+  const loc = String(lokasiRaw || '').trim().toUpperCase();
+  if (loc && SS_LOKASI_TO_PIC_UNIT[loc]) {
+    return SS_LOKASI_TO_PIC_UNIT[loc];
+  }
+  const sub = String(subDivisiRaw || '').trim();
+  const subUpper = sub.toUpperCase();
+  if (!sub || subUpper === 'ALL' || subUpper === 'SEMUA UNIT' || subUpper === 'SEMUA UNIT QCC') {
+    return '';
+  }
+  if (SS_LOKASI_TO_PIC_UNIT[subUpper]) {
+    return SS_LOKASI_TO_PIC_UNIT[subUpper];
+  }
+  return sub;
+}
+
 function normalizeLevelJabatan_(pangkat) {
   const upper = String(pangkat || '').trim().toUpperCase();
   if (!upper) return 'Operator';
@@ -469,6 +491,7 @@ function readMasterEmployees_() {
     const idxDept = findCol(['Departemen', 'departemen', 'Department']);
     const idxJabatan = findCol(['Jabatan', 'jabatan']);
     const idxPangkat = findCol(['Pangkat', 'levelJabatan', 'Level Jabatan']);
+    const idxLokasi = findCol(['Lokasi', 'LOKASI', 'lokasi', 'Location', 'Lokasi Kerja']);
 
     const list = [];
     for (let i = 1; i < values.length; i++) {
@@ -480,6 +503,9 @@ function readMasterEmployees_() {
       const panggilanRaw = idxPanggilan >= 0 ? String(row[idxPanggilan] || '').trim() : '';
       const panggilan = panggilanRaw || (nama ? nama.split(/\s+/)[0] : '');
       const pangkat = idxPangkat >= 0 ? String(row[idxPangkat] || '').trim() : '';
+      const lokasi = idxLokasi >= 0 ? String(row[idxLokasi] || '').trim() : '';
+
+      const subDivisiVal = idxSubDivisi >= 0 ? String(row[idxSubDivisi] || '').trim() : '';
 
       list.push({
         employeeId: 'EMP-' + nip,
@@ -487,10 +513,12 @@ function readMasterEmployees_() {
         namaLengkap: nama,
         namaPanggilan: panggilan,
         divisi: idxDivisi >= 0 ? String(row[idxDivisi] || '').trim() : '',
-        subDivisi: idxSubDivisi >= 0 ? String(row[idxSubDivisi] || '').trim() : '',
+        subDivisi: subDivisiVal,
         departemen: idxDept >= 0 ? String(row[idxDept] || '').trim() : '',
         jabatan: idxJabatan >= 0 ? String(row[idxJabatan] || '').trim() : '',
-        levelJabatan: normalizeLevelJabatan_(pangkat)
+        levelJabatan: normalizeLevelJabatan_(pangkat),
+        lokasi: lokasi,
+        picUnit: resolvePicUnit_(lokasi, subDivisiVal)
       });
     }
     return { source: CONFIG.SHEETS.PERSONAL_PROFILE, employees: list };
@@ -743,11 +771,116 @@ function syncExistingReviewerAccounts() {
   return { createdCount: createdCount };
 }
 
+/**
+ * Utilitas 1-klik: jalankan 1x dari editor Apps Script untuk otomatis membuatkan
+ * seluruh akun Komite QCC per PIC Unit di sheet Users:
+ * - 1 akun Super Komite (committee_qcc -> Semua Unit)
+ * - 3 akun khusus SS (SSF ELEMENT, SSF P5, SSF SPIN ON)
+ * - 1 akun per Sub Divisi unik yang ada di sheet "Personal Profile"
+ * Password default: aicon2026 (aman dijalankan ulang, tidak membuat duplikat).
+ */
+function syncCommitteePicAccounts() {
+  const ss = getSpreadsheet_();
+  const usersSheet = ss.getSheetByName(CONFIG.SHEETS.USERS);
+  const now = new Date().toISOString();
+  const existingUsers = readSheetObjects_(CONFIG.SHEETS.USERS);
+
+  const hasAccount = function (uname) {
+    const target = String(uname || '').trim().toLowerCase();
+    return existingUsers.some(function (u) {
+      return (
+        String(u.username || '').trim().toLowerCase() === target &&
+        String(u.role || '').trim().toUpperCase() === 'COMMITTEE'
+      );
+    });
+  };
+
+  const slugify = function (text) {
+    return String(text || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+  };
+
+  const created = [];
+
+  // 1. Pastikan akun Super Komite (semua unit) tersedia
+  if (!hasAccount('committee_qcc')) {
+    usersSheet.appendRow([
+      'USR-COM-ALL',
+      'committee_qcc',
+      'aicon2026',
+      'COMMITTEE',
+      '',
+      '',
+      '',
+      'committee.aicon@adr-group.com',
+      'Komite QCC (Semua Unit)',
+      'TRUE',
+      now
+    ]);
+    created.push({ username: 'committee_qcc', unit: 'ALL' });
+  }
+
+  // 2. Kumpulkan seluruh Unit PIC unik: 3 khusus SS + seluruh Sub Divisi dari Personal Profile
+  const unitSet = {};
+  ['SSF ELEMENT', 'SSF P5', 'SSF SPIN ON'].forEach(function (u) {
+    unitSet[u.toUpperCase()] = u;
+  });
+
+  const master = readMasterEmployees_();
+  master.employees.forEach(function (emp) {
+    const unit = resolvePicUnit_(emp.lokasi, emp.subDivisi);
+    const upper = String(unit || '').trim().toUpperCase();
+    if (!upper || upper === 'SUB DIVISI' || upper === 'SUB_DIVISI' || upper === '-') return;
+    if (!unitSet[upper]) {
+      unitSet[upper] = unit;
+    }
+  });
+
+  // 3. Buat akun PIC untuk setiap unit unik
+  Object.keys(unitSet)
+    .sort()
+    .forEach(function (key, idx) {
+      const unitName = unitSet[key];
+      const slug = slugify(unitName);
+      if (!slug) return;
+      const username = 'com_' + slug;
+      if (hasAccount(username)) return;
+
+      const userId = 'USR-COM-' + String(idx + 1).padStart(3, '0');
+      usersSheet.appendRow([
+        userId,
+        username,
+        'aicon2026',
+        'COMMITTEE',
+        unitName,
+        '',
+        '',
+        '',
+        'Komite QCC — ' + unitName,
+        'TRUE',
+        now
+      ]);
+      created.push({ username: username, unit: unitName });
+    });
+
+  Logger.log('=== AKUN KOMITE QCC BARU DIBUAT (' + created.length + ') ===');
+  created.forEach(function (item) {
+    Logger.log('Username: ' + item.username + ' | Password: aicon2026 | Unit PIC: ' + item.unit);
+  });
+  return { createdCount: created.length, accounts: created };
+}
+
 function handleReviewerGetCircles_(payload) {
   const employeeId = String(payload.employeeId || '').trim();
   const role = String(payload.role || '').trim().toUpperCase();
-  if (!employeeId || (role !== 'FACILITATOR' && role !== 'DEPT_HEAD')) {
-    return { ok: false, error: 'employeeId dan role (FACILITATOR / DEPT_HEAD) wajib dikirim.' };
+  if (role !== 'FACILITATOR' && role !== 'DEPT_HEAD' && role !== 'COMMITTEE') {
+    return { ok: false, error: 'role (FACILITATOR / DEPT_HEAD / COMMITTEE) wajib dikirim.' };
+  }
+  if (role !== 'COMMITTEE' && !employeeId) {
+    return { ok: false, error: 'employeeId wajib dikirim untuk role ' + role + '.' };
   }
 
   const targetNip = employeeId.replace(/^EMP-/i, '').trim();
@@ -758,6 +891,7 @@ function handleReviewerGetCircles_(payload) {
   };
 
   const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS).filter(function (p) {
+    if (role === 'COMMITTEE') return true;
     if (role === 'FACILITATOR') return matchesEmp(p.facilitatorEmployeeId);
     return matchesEmp(p.deptHeadEmployeeId);
   });
@@ -777,7 +911,33 @@ function handleReviewerGetCircles_(payload) {
   const allFiles = readSheetObjects_(CONFIG.SHEETS.EVIDENCE_FILES);
   const allReviews = readSheetObjects_(CONFIG.SHEETS.REVIEWS_APPROVALS);
 
-  const circles = parts.map(function (p) {
+  // Resolve assigned PIC Unit for COMMITTEE users (from Users sheet or Personal Profile Lokasi)
+  let assignedPicUnit = '';
+  if (role === 'COMMITTEE') {
+    const users = readSheetObjects_(CONFIG.SHEETS.USERS);
+    const committeeUser = users.find(function (u) {
+      if (String(u.role || '').toUpperCase() !== 'COMMITTEE') return false;
+      return (
+        matchesEmp(u.username) ||
+        matchesEmp(u.leaderEmployeeId) ||
+        String(u.username || '').trim().toLowerCase() === employeeId.toLowerCase()
+      );
+    });
+    const explicitUnit =
+      committeeUser &&
+      (resolvePicUnit_(committeeUser.circleId, committeeUser.circleId) ||
+        resolvePicUnit_(committeeUser.participationId, committeeUser.participationId));
+    if (explicitUnit) {
+      assignedPicUnit = explicitUnit;
+    } else {
+      const picEmp = empMap[employeeId] || empMap[targetNip] || null;
+      if (picEmp) {
+        assignedPicUnit = resolvePicUnit_(picEmp.lokasi, picEmp.subDivisi);
+      }
+    }
+  }
+
+  let circles = parts.map(function (p) {
     const pid = String(p.participationId);
     const circleMembers = allMembers
       .filter(function (m) { return String(m.participationId) === pid; })
@@ -797,26 +957,54 @@ function handleReviewerGetCircles_(payload) {
     const files = allFiles.filter(function (f) { return String(f.participationId) === pid; });
     const reviews = allReviews.filter(function (r) { return String(r.participationId) === pid; });
 
+    const leaderEmp =
+      empMap[String(p.leaderEmployeeId)] ||
+      empMap[String(p.leaderEmployeeId).replace(/^EMP-/i, '')] ||
+      null;
+    const memberWithLokasi = circleMembers.find(function (cm) {
+      return cm.employee && cm.employee.lokasi;
+    });
+    const circleLokasi =
+      (leaderEmp && leaderEmp.lokasi) ||
+      (memberWithLokasi && memberWithLokasi.employee.lokasi) ||
+      '';
+    const circleSubDivisi =
+      String(p.subDivisi || '').trim() ||
+      (leaderEmp && leaderEmp.subDivisi) ||
+      (memberWithLokasi && memberWithLokasi.employee.subDivisi) ||
+      '';
+    const circlePicUnit = resolvePicUnit_(circleLokasi, circleSubDivisi);
+
     return {
       participation: {
         ...p,
         classification: p.classification || null,
         registrationSequence: Number(p.registrationSequence || 1)
       },
-      leaderEmployee: empMap[String(p.leaderEmployeeId)] || empMap[String(p.leaderEmployeeId).replace(/^EMP-/i, '')] || null,
+      leaderEmployee: leaderEmp,
       facilitatorEmployee: empMap[String(p.facilitatorEmployeeId)] || empMap[String(p.facilitatorEmployeeId).replace(/^EMP-/i, '')] || null,
       deptHeadEmployee: empMap[String(p.deptHeadEmployeeId)] || empMap[String(p.deptHeadEmployeeId).replace(/^EMP-/i, '')] || null,
       members: circleMembers,
       files: files,
-      reviews: reviews
+      reviews: reviews,
+      lokasi: circleLokasi,
+      picUnit: circlePicUnit
     };
   });
+
+  // Auto-filter Circles for unit-bound PIC Committee accounts
+  if (role === 'COMMITTEE' && assignedPicUnit) {
+    circles = circles.filter(function (c) {
+      return String(c.picUnit || '').toUpperCase() === assignedPicUnit.toUpperCase();
+    });
+  }
 
   return {
     ok: true,
     data: {
       role: role,
       employeeId: employeeId,
+      assignedPicUnit: assignedPicUnit || 'ALL',
       circles: circles
     }
   };
@@ -835,13 +1023,20 @@ function handleReviewerSubmitDecision_(payload) {
     return { ok: false, error: 'participationId, role, dan decision wajib diisi.' };
   }
 
-  const recordType = role === 'FACILITATOR' ? 'FACILITATOR_REVIEW' : 'DEPT_HEAD_APPROVAL';
+  const recordType =
+    role === 'FACILITATOR'
+      ? 'FACILITATOR_REVIEW'
+      : role === 'COMMITTEE'
+        ? 'COMMITTEE_REVIEW'
+        : 'DEPT_HEAD_APPROVAL';
   const existing = readSheetObjects_(CONFIG.SHEETS.REVIEWS_APPROVALS).filter(function (r) {
     return String(r.participationId) === participationId && String(r.recordType) === recordType;
   });
 
   const now = new Date().toISOString();
-  const recordId = (role === 'FACILITATOR' ? 'REV-' : 'APP-') + new Date().getTime();
+  const recordId =
+    (role === 'FACILITATOR' ? 'REV-' : role === 'COMMITTEE' ? 'COM-' : 'APP-') +
+    new Date().getTime();
   const sequence = existing.length + 1;
   const ss = getSpreadsheet_();
 
@@ -959,6 +1154,7 @@ function handleGetWorkspace_(payload) {
       },
       leaderEmployee: empMap[String(participation.leaderEmployeeId)] || null,
       facilitatorEmployee: empMap[String(participation.facilitatorEmployeeId)] || null,
+      deptHeadEmployee: empMap[String(participation.deptHeadEmployeeId)] || null,
       members: membersWithEmployee,
       project: project ? { ...project, currentStep: Number(project.currentStep || 1) } : null,
       versionsCount: versions.length,

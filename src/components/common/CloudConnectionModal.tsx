@@ -60,22 +60,22 @@ export const CloudConnectionModal: React.FC<CloudConnectionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-xl overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/70">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#211333]/50 p-4">
+      <div className="w-full max-w-lg rounded-2xl bg-white border border-[#E8E0EF] shadow-[0_14px_38px_-10px_rgba(33,19,51,0.2)] overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[#E8E0EF] bg-[#F8F5FC]">
           <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-[#E0F2FE] text-[#008FA8] flex items-center justify-center">
+            <div className="h-9 w-9 rounded-xl bg-[#F2E8FC] text-[#541A83] flex items-center justify-center">
               <Cloud className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Koneksi Google Sheets & Drive</h3>
-              <p className="text-[11px] text-slate-500">Backend Google Apps Script Web App (Opsi A)</p>
+              <h3 className="text-sm font-bold text-[#211333]">Koneksi Google Sheets & Drive</h3>
+              <p className="text-[11px] text-[#746A80]">Backend Google Apps Script Web App (Opsi A)</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+            className="p-1.5 rounded-lg text-[#746A80] hover:text-[#541A83] hover:bg-[#F2E8FC]"
             aria-label="Tutup"
           >
             <X className="h-4 w-4" />
@@ -84,7 +84,7 @@ export const CloudConnectionModal: React.FC<CloudConnectionModalProps> = ({
 
         <form onSubmit={handleSaveAndTest} className="p-5 space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label className="block text-xs font-semibold text-[#211333] mb-1.5">
               Google Apps Script Web App URL
             </label>
             <input
@@ -92,10 +92,10 @@ export const CloudConnectionModal: React.FC<CloudConnectionModalProps> = ({
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="https://script.google.com/macros/s/AKfycb.../exec"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs font-mono text-slate-800 focus:border-[#008FA8] focus:outline-none focus:ring-2 focus:ring-[#008FA8]/20"
+              className="w-full rounded-xl border border-[#E8E0EF] bg-[#F8F5FC] px-3.5 py-2.5 text-xs font-mono text-[#211333] focus:border-[#7626A8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#A34BE0]/20"
             />
-            <p className="mt-1.5 text-[11px] text-slate-500 leading-relaxed">
-              Deploy file <code className="bg-slate-100 px-1 py-0.5 rounded">gas/Code.gs</code> di Google Sheets Anda sebagai Web App (akses: <strong>Anyone</strong>), lalu tempel URL-nya di sini atau di file <code className="bg-slate-100 px-1 py-0.5 rounded">.env</code> (<code className="bg-slate-100 px-1 py-0.5 rounded">VITE_GAS_API_URL</code>).
+            <p className="mt-1.5 text-[11px] text-[#746A80] leading-relaxed">
+              Deploy file <code className="bg-[#F2E8FC] text-[#541A83] px-1 py-0.5 rounded">gas/Code.gs</code> di Google Sheets Anda sebagai Web App (akses: <strong>Anyone</strong>), lalu tempel URL-nya di sini atau di file <code className="bg-[#F2E8FC] text-[#541A83] px-1 py-0.5 rounded">.env</code> (<code className="bg-[#F2E8FC] text-[#541A83] px-1 py-0.5 rounded">VITE_GAS_API_URL</code>).
             </p>
           </div>
 
@@ -140,7 +140,7 @@ export const CloudConnectionModal: React.FC<CloudConnectionModalProps> = ({
               <button
                 type="submit"
                 disabled={testing}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#008FA8] hover:bg-[#007D93] text-white px-4 py-2 text-xs font-semibold disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#541A83] hover:bg-[#7626A8] text-white px-4 py-2 text-xs font-semibold disabled:opacity-60"
               >
                 {testing ? (
                   <>

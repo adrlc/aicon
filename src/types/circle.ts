@@ -8,6 +8,8 @@ export interface Employee {
   departemen: string;
   jabatan?: string;
   levelJabatan?: 'Operator' | 'Sub Seksi' | 'Seksi' | 'Departemen' | string;
+  lokasi?: string;
+  picUnit?: string;
 }
 
 export interface QccPeriodConfig {
@@ -101,6 +103,8 @@ export interface CircleUser {
   leaderEmployeeId: string;
   email: string;
   circleName: string;
+  picUnit?: string;
+  lokasi?: string;
 }
 
 export interface OrganizationStructure {

@@ -31,6 +31,7 @@ export interface GasWorkspaceResult {
   participation: CircleParticipation;
   leaderEmployee: Employee | null;
   facilitatorEmployee: Employee | null;
+  deptHeadEmployee?: Employee | null;
   members: { member: CircleMember; employee: Employee }[];
   project: ProjectData | null;
   versionsCount: number;
@@ -74,6 +75,8 @@ export interface GasReviewerCircleItem {
   members: { member: CircleMember; employee: Employee }[];
   files: GasEvidenceFile[];
   reviews: GasReviewRecord[];
+  lokasi?: string;
+  picUnit?: string;
 }
 
 /**
@@ -194,33 +197,110 @@ export function gasChangePassword(params: {
   return callGasAction<{ message: string }>('auth.changePassword', params);
 }
 
-export function gasGetEmployees(params?: {
-  departemen?: string;
-  limit?: number;
-}): Promise<GasResponse<{ source?: string; total?: number; employees: Employee[] }>> {
-  return callGasAction<{ source?: string; total?: number; employees: Employee[] }>(
-    'master.getEmployees',
-    params || {}
+const HEADER_NOISE_VALUES = new Set([
+  '',
+  '-',
+  'DIVISI',
+  'DIVISION',
+  'SUB DIVISI',
+  'SUB-DIVISI',
+  'SUBDIVISI',
+  'SUB DIVISION',
+  'DEPARTEMEN',
+  'DEPARTMENT',
+  'DEPT',
+  'NIP',
+  'N I P',
+  'NAMA',
+  'NAMA LENGKAP',
+  'NAMA KARYAWAN'
+]);
+
+function isHeaderNoise(val: string | undefined | null): boolean {
+  return HEADER_NOISE_VALUES.has(String(val || '').trim().toUpperCase());
+}
+
+function sanitizeEmployees(list: Employee[]): Employee[] {
+  return list.filter(
+    (emp) => !isHeaderNoise(emp.namaLengkap) && !isHeaderNoise(emp.nip)
   );
 }
 
-export function gasSearchEmployees(params: {
+function sanitizeOrganization(org: OrganizationStructure[]): OrganizationStructure[] {
+  return org
+    .filter((d) => !isHeaderNoise(d.divisi))
+    .map((d) => ({
+      ...d,
+      subDivisiList: (d.subDivisiList || [])
+        .filter((s) => !isHeaderNoise(s.subDivisi))
+        .map((s) => ({
+          ...s,
+          departemenList: (s.departemenList || []).filter((dept) => !isHeaderNoise(dept))
+        }))
+        .filter((s) => s.departemenList.length > 0)
+    }))
+    .filter((d) => d.subDivisiList.length > 0);
+}
+
+export async function gasGetEmployees(params?: {
+  departemen?: string;
+  limit?: number;
+}): Promise<GasResponse<{ source?: string; total?: number; employees: Employee[] }>> {
+  const res = await callGasAction<{ source?: string; total?: number; employees: Employee[] }>(
+    'master.getEmployees',
+    params || {}
+  );
+  if (res.ok && res.data?.employees) {
+    return {
+      ...res,
+      data: {
+        ...res.data,
+        employees: sanitizeEmployees(res.data.employees)
+      }
+    };
+  }
+  return res;
+}
+
+export async function gasSearchEmployees(params: {
   query: string;
   departemen?: string;
   limit?: number;
 }): Promise<GasResponse<{ source?: string; totalMatched: number; employees: Employee[] }>> {
-  return callGasAction<{ source?: string; totalMatched: number; employees: Employee[] }>(
+  const res = await callGasAction<{ source?: string; totalMatched: number; employees: Employee[] }>(
     'master.searchEmployees',
     params
   );
+  if (res.ok && res.data?.employees) {
+    const clean = sanitizeEmployees(res.data.employees);
+    return {
+      ...res,
+      data: {
+        ...res.data,
+        totalMatched: clean.length,
+        employees: clean
+      }
+    };
+  }
+  return res;
 }
 
-export function gasGetOrganization(): Promise<
+export async function gasGetOrganization(): Promise<
   GasResponse<{ source?: string; organization: OrganizationStructure[] }>
 > {
-  return callGasAction<{ source?: string; organization: OrganizationStructure[] }>(
+  const res = await callGasAction<{ source?: string; organization: OrganizationStructure[] }>(
     'master.getOrganization'
   );
+  if (res.ok && res.data?.organization) {
+    return {
+      ...res,
+      data: {
+        ...res.data,
+        organization: sanitizeOrganization(res.data.organization)
+      }
+    };
+  }
+  return res;
 }
 
 export function gasRegisterCircle(params: {
@@ -360,14 +440,21 @@ export function gasListEvidence(
 
 export function gasGetReviewerCircles(params: {
   employeeId: string;
-  role: 'FACILITATOR' | 'DEPT_HEAD';
-}): Promise<GasResponse<{ role: string; employeeId: string; circles: GasReviewerCircleItem[] }>> {
+  role: 'FACILITATOR' | 'DEPT_HEAD' | 'COMMITTEE';
+}): Promise<
+  GasResponse<{
+    role: string;
+    employeeId: string;
+    assignedPicUnit?: string;
+    circles: GasReviewerCircleItem[];
+  }>
+> {
   return callGasAction('reviewer.getCircles', params);
 }
 
 export function gasSubmitReviewerDecision(params: {
   participationId: string;
-  role: 'FACILITATOR' | 'DEPT_HEAD';
+  role: 'FACILITATOR' | 'DEPT_HEAD' | 'COMMITTEE';
   decision: 'LULUS_REVIEW' | 'PERLU_REVISI' | 'APPROVED';
   comment: string;
   actorId: string;

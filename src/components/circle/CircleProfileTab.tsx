@@ -2,28 +2,29 @@ import React, { useState, useEffect } from 'react';
 import {
   Building2,
   User,
-  Compass,
-  Award,
-  Shield,
+  Users,
+  Layers,
   Edit3,
   Trash2,
   Lock,
   AlertCircle,
-  CheckCircle2,
+  Check,
   Info,
   Calendar,
+  FileText,
+  ChevronDown,
   X
 } from 'lucide-react';
-import { CircleParticipation, Employee } from '../../types/circle';
+import { CircleParticipation, Employee, OrganizationStructure } from '../../types/circle';
 import { WorkspaceMockConfig } from '../../data/mockCircleWorkspace';
-import { MASTER_ORGANIZATION, circleService } from '../../services/circleService';
+import { MASTER_ORGANIZATION } from '../../services/circleService';
 import { gasGetOrganization, isGasBackendConfigured } from '../../services/gasApi';
-import { OrganizationStructure } from '../../types/circle';
 
 interface CircleProfileTabProps {
   participation: CircleParticipation;
   leaderEmployee?: Employee;
   facilitatorEmployee?: Employee;
+  deptHeadEmployee?: Employee;
   mockConfig: WorkspaceMockConfig;
   onRefreshData?: () => void;
   onUpdateProfile?: (updated: {
@@ -39,15 +40,14 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
   participation,
   leaderEmployee,
   facilitatorEmployee,
+  deptHeadEmployee,
   mockConfig,
-  onRefreshData,
   onUpdateProfile,
   onShowNotice
 }) => {
   const isLocked = !mockConfig.circleDataEditableUntilFinalSubmission;
   const canDeleteDraft = mockConfig.registrationStatus === 'DRAFT' && !isLocked;
 
-  // In-memory editable fields for pre-submission prototype demo
   const [isEditing, setIsEditing] = useState(false);
   const [editCircleName, setEditCircleName] = useState(participation.circleNameSnapshot);
   const [editDivisi, setEditDivisi] = useState(participation.divisi);
@@ -55,7 +55,10 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
   const [editDepartemen, setEditDepartemen] = useState(participation.departemen);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  // Synchronize local edit buffers when participation changes
+  // Mobile accordion sections
+  const [openOrgMobile, setOpenOrgMobile] = useState(true);
+  const [openGovMobile, setOpenGovMobile] = useState(true);
+
   useEffect(() => {
     setEditCircleName(participation.circleNameSnapshot);
     setEditDivisi(participation.divisi);
@@ -64,9 +67,7 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
     setValidationError(null);
   }, [participation.circleNameSnapshot, participation.divisi, participation.subDivisi, participation.departemen]);
 
-  // Delete Draft Confirmation Modal State
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-
   const [organizationList, setOrganizationList] = useState<OrganizationStructure[]>(MASTER_ORGANIZATION);
 
   useEffect(() => {
@@ -82,7 +83,6 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
     };
   }, []);
 
-  // Derived sub-division & department options from live Personal Profile (or MASTER_ORGANIZATION fallback)
   const currentDivObj = organizationList.find(d => d.divisi === editDivisi);
   const subDivOptions = currentDivObj ? currentDivObj.subDivisiList : [];
   const currentSubDivObj = subDivOptions.find(s => s.subDivisi === editSubDivisi);
@@ -119,17 +119,14 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
       setValidationError('Nama Circle wajib diisi.');
       return;
     }
-
     if (!editDivisi) {
       setValidationError('Divisi wajib dipilih.');
       return;
     }
-
     if (!editSubDivisi) {
       setValidationError('Sub Divisi wajib dipilih.');
       return;
     }
-
     if (!editDepartemen) {
       setValidationError('Departemen wajib dipilih.');
       return;
@@ -144,109 +141,117 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
       });
     }
     setIsEditing(false);
-    onShowNotice('Perubahan diperbarui dalam sesi demo; belum tersimpan permanen.');
+    onShowNotice(
+      isGasBackendConfigured()
+        ? 'Perubahan profil Circle berhasil disimpan ke Google Sheets.'
+        : 'Perubahan profil diperbarui dalam sesi lokal.'
+    );
   };
 
   const handleConfirmDelete = () => {
     setIsDeleteModalOpen(false);
     onShowNotice(
-      'Simulasi Demo: Penghapusan draft disimulasikan dalam sesi memori saat ini. Tidak ada rekaman permanen yang dihapus.'
+      'Penghapusan draft disimulasikan dalam sesi memori saat ini. Tidak ada rekaman permanen yang dihapus.'
     );
   };
 
+  const isComplete = Boolean(
+    participation.circleNameSnapshot &&
+      participation.divisi &&
+      participation.subDivisi &&
+      participation.departemen
+  );
+
   return (
-    <div className="space-y-6">
-      {/* Top Banner: Profile Status & Governance Mode */}
-      <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 sm:p-8 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#F1F5F9] pb-5">
-          <div>
-            <div className="flex items-center gap-2">
-              <Shield className="h-5 w-5 text-[#008FA8]" />
-              <h2 className="text-xl sm:text-2xl font-black text-[#0F172A] font-heading">
+    <div className="space-y-5 text-[#211333]">
+      {/* Main Unified Profile & Governance Card */}
+      <div className="rounded-2xl border border-[#E8E0EF] bg-white p-5 sm:p-7">
+        {/* Card Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#EFEBF5]">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="h-11 w-11 rounded-xl bg-[#F2E8FC] text-[#541A83] flex items-center justify-center shrink-0">
+              <FileText className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-2xl font-bold text-[#211333] font-heading truncate">
                 Circle Profile & Governance
               </h2>
+              <p className="mt-0.5 text-xs text-[#746A80]">
+                Informasi profil Circle, data kepemimpinan, dan tata kelola organisasi.
+              </p>
             </div>
-            <p className="mt-1 text-xs text-[#475569]">
-              Organizational hierarchy, designated leadership, and convention registration credentials.
-            </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
-              mockConfig.registrationStatus === 'APPROVED' || mockConfig.registrationStatus === 'ACTIVE'
-                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                : mockConfig.registrationStatus === 'SUBMITTED'
-                ? 'bg-blue-50 text-blue-800 border border-blue-200'
-                : 'bg-amber-50 text-amber-800 border border-amber-200'
-            }`}>
-              Status: {mockConfig.registrationStatus}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F2E8FC] text-[#541A83] px-3.5 py-1.5 text-xs font-bold">
+              <span>{isComplete ? 'Status SUDAH LENGKAP' : `Status: ${mockConfig.registrationStatus}`}</span>
+              {isComplete && <Check className="h-3.5 w-3.5" />}
             </span>
 
-            {/* Editable action when in DRAFT state */}
             {!isLocked ? (
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => (isEditing ? handleCancelEdit() : setIsEditing(true))}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#008FA8] hover:bg-[#007D93] text-white text-xs font-semibold py-2 px-3.5 transition-colors shadow-xs"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#7626A8] hover:bg-[#541A83] text-white text-xs font-semibold py-2 px-4 transition-colors"
                 >
                   <Edit3 className="h-3.5 w-3.5" />
-                  <span>{isEditing ? 'Cancel Edit' : 'Edit Profile'}</span>
+                  <span>{isEditing ? 'Batal Edit' : 'Edit Profile'}</span>
                 </button>
                 {canDeleteDraft && (
                   <button
                     type="button"
                     onClick={() => setIsDeleteModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold py-2 px-3 transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#F5C6CB] bg-[#FDECEF] hover:bg-[#FBD8DE] text-[#DC4C5A] text-xs font-semibold py-2 px-3.5 transition-colors"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Delete Draft</span>
+                    <span className="hidden sm:inline">Hapus Draft</span>
                   </button>
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-xs font-medium text-[#64748B]">
-                <Lock className="h-3.5 w-3.5 text-[#94A3B8]" />
-                <span>Locked (Final Submission Completed)</span>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F8F5FC] border border-[#E8E0EF] text-xs font-semibold text-[#746A80]">
+                <Lock className="h-3.5 w-3.5 text-[#7626A8]" />
+                <span>Terkunci (Final)</span>
               </div>
             )}
           </div>
         </div>
 
-        {/* Post-Submission Governance Notice (PRD-QCC-CW-01 Section 5) */}
+        {/* Governance / Final Level Notice */}
         {isLocked ? (
-          <div className="mt-4 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] p-3.5 flex items-start gap-2.5 text-xs text-[#475569]">
-            <Lock className="h-4 w-4 text-[#008FA8] shrink-0 mt-0.5" />
+          <div className="mt-4 rounded-xl bg-[#F8F2FD] border border-[#E8E0EF] p-3.5 flex items-start gap-2.5 text-xs text-[#541A83]">
+            <Lock className="h-4 w-4 text-[#7626A8] shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              <strong className="font-semibold text-[#0F172A]">Final Submission Policy:</strong> The final Risalah submission has been completed. Circle profile and roster changes are now locked in this prototype. Any post-final change must be handled through the Committee process defined for the production system.
+              <strong>Kebijakan Final Submission:</strong> Pengumpulan akhir Risalah telah selesai. Perubahan profil dan anggota kini dikunci.
             </p>
           </div>
         ) : (
-          <div className="mt-4 rounded-xl bg-amber-50/70 border border-amber-200 p-3.5 flex items-start gap-2.5 text-xs text-amber-900">
-            <Info className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+          <div className="mt-4 rounded-xl bg-[#FEF9E7] border border-[#FDE68A] p-3.5 flex items-start gap-2.5 text-xs text-[#78350F]">
+            <Info className="h-4 w-4 text-[#D97706] shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              <strong className="font-semibold">Editable Until Final Submission:</strong> You may update Circle profile information while the final Risalah submission has not been completed. Permanent deletion of the registration is available only before the first submission.
+              <strong>Catatan Level Final:</strong> Data pada Circle Profile akan digunakan sebagai referensi final evaluasi dan sertifikasi. Pastikan seluruh informasi sudah sesuai.
             </p>
           </div>
         )}
 
-        {/* Inline Edit Form (Demonstrated in Pre-Submission mode) */}
+        {/* Inline Edit Form (Pre-Submission) */}
         {isEditing && !isLocked && (
-          <form onSubmit={handleSaveEdit} className="mt-6 p-5 rounded-xl bg-[#F0F9FF] border border-[#BAE6FD] space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-[#BAE6FD]">
-              <span className="text-xs font-bold text-[#0C4A6E]">Edit Circle Information (Prototype Only)</span>
+          <form onSubmit={handleSaveEdit} className="mt-5 p-5 rounded-xl bg-[#F8F2FD] border border-[#D5BBEF] space-y-4">
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#E8E0EF]">
+              <span className="text-xs font-bold text-[#541A83]">Edit Informasi Organisasi Circle</span>
               <button
                 type="button"
                 onClick={handleCancelEdit}
-                className="text-[#0369A1] hover:text-[#0C4A6E] text-xs font-semibold"
+                className="text-[#7626A8] hover:text-[#541A83] text-xs font-semibold"
               >
-                Cancel
+                Batal
               </button>
             </div>
 
             <div>
-              <label htmlFor="edit-name" className="block text-xs font-semibold text-[#0F172A] mb-1">
-                Circle Name
+              <label htmlFor="edit-name" className="block text-xs font-bold text-[#211333] mb-1.5">
+                Nama Circle
               </label>
               <input
                 id="edit-name"
@@ -254,20 +259,20 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
                 required
                 value={editCircleName}
                 onChange={(e) => setEditCircleName(e.target.value)}
-                className="w-full rounded-lg border border-[#CBD5E1] bg-white py-2 px-3 text-sm text-[#0F172A] focus:border-[#008FA8] focus:outline-none"
+                className="w-full rounded-xl border border-[#D8CCE6] bg-white py-2.5 px-3.5 text-sm text-[#211333] focus:border-[#7626A8] focus:outline-none focus:ring-2 focus:ring-[#A34BE0]/20"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label htmlFor="edit-div" className="block text-xs font-semibold text-[#0F172A] mb-1">
-                  Division
+                <label htmlFor="edit-div" className="block text-xs font-bold text-[#211333] mb-1.5">
+                  Divisi
                 </label>
                 <select
                   id="edit-div"
                   value={editDivisi}
                   onChange={(e) => handleDivisiChange(e.target.value)}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white py-2 px-3 text-xs text-[#0F172A]"
+                  className="w-full rounded-xl border border-[#D8CCE6] bg-white py-2.5 px-3 text-xs sm:text-sm text-[#211333] focus:border-[#7626A8] focus:outline-none"
                 >
                   {organizationList.map(o => (
                     <option key={o.divisi} value={o.divisi}>{o.divisi}</option>
@@ -276,14 +281,14 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
               </div>
 
               <div>
-                <label htmlFor="edit-subdiv" className="block text-xs font-semibold text-[#0F172A] mb-1">
-                  Sub Division
+                <label htmlFor="edit-subdiv" className="block text-xs font-bold text-[#211333] mb-1.5">
+                  Sub Divisi
                 </label>
                 <select
                   id="edit-subdiv"
                   value={editSubDivisi}
                   onChange={(e) => handleSubDivisiChange(e.target.value)}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white py-2 px-3 text-xs text-[#0F172A]"
+                  className="w-full rounded-xl border border-[#D8CCE6] bg-white py-2.5 px-3 text-xs sm:text-sm text-[#211333] focus:border-[#7626A8] focus:outline-none"
                 >
                   {subDivOptions.map(s => (
                     <option key={s.subDivisi} value={s.subDivisi}>{s.subDivisi}</option>
@@ -292,14 +297,14 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
               </div>
 
               <div>
-                <label htmlFor="edit-dept" className="block text-xs font-semibold text-[#0F172A] mb-1">
-                  Department
+                <label htmlFor="edit-dept" className="block text-xs font-bold text-[#211333] mb-1.5">
+                  Departemen
                 </label>
                 <select
                   id="edit-dept"
                   value={editDepartemen}
                   onChange={(e) => setEditDepartemen(e.target.value)}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white py-2 px-3 text-xs text-[#0F172A]"
+                  className="w-full rounded-xl border border-[#D8CCE6] bg-white py-2.5 px-3 text-xs sm:text-sm text-[#211333] focus:border-[#7626A8] focus:outline-none"
                 >
                   {deptOptions.map(d => (
                     <option key={d} value={d}>{d}</option>
@@ -309,8 +314,8 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
             </div>
 
             {validationError && (
-              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+              <div className="p-3 rounded-xl bg-[#FDECEF] border border-[#F5C6CB] text-xs text-[#DC4C5A] flex items-center gap-2 font-medium">
+                <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>{validationError}</span>
               </div>
             )}
@@ -319,132 +324,176 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
               <button
                 type="button"
                 onClick={handleCancelEdit}
-                className="px-3.5 py-1.5 text-xs font-semibold text-[#475569] hover:bg-white rounded-lg"
+                className="px-4 py-2 text-xs font-semibold text-[#541A83] bg-white border border-[#D8CCE6] hover:bg-[#F8F5FC] rounded-xl transition-colors"
               >
-                Cancel
+                Batal
               </button>
               <button
                 type="submit"
-                className="px-4 py-1.5 text-xs font-semibold bg-[#008FA8] text-white rounded-lg hover:bg-[#007D93] shadow-xs"
+                className="px-5 py-2 text-xs font-semibold bg-[#6A1B9A] hover:bg-[#541A83] text-white rounded-xl transition-colors"
               >
-                Apply Prototype Changes
+                Simpan Perubahan
               </button>
             </div>
           </form>
         )}
 
-        {/* Profile Details Grid */}
-        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Column 1: Circle & Organizational Structure */}
-          <div className="space-y-4">
-            <h3 className="text-xs font-bold text-[#64748B] uppercase tracking-wider">
-              Organizational Assignment
-            </h3>
+        {/* 2-Column Content Grid (Desktop) / Collapsible Cards (Mobile) */}
+        <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Column 1: DATA ORGANISASI CIRCLE */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setOpenOrgMobile(!openOrgMobile)}
+              className="w-full flex items-center justify-between lg:cursor-default mb-3"
+            >
+              <h3 className="text-xs font-bold text-[#7626A8] uppercase tracking-wider">
+                DATA ORGANISASI CIRCLE
+              </h3>
+              <ChevronDown
+                className={`h-4 w-4 text-[#7626A8] lg:hidden transition-transform ${openOrgMobile ? 'rotate-180' : ''}`}
+              />
+            </button>
 
-            <div className="space-y-3 text-xs">
-              <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                <span className="text-[#64748B] block">Circle Name</span>
-                <span className="font-bold text-[#0F172A] text-sm block mt-0.5">
-                  {isEditing ? editCircleName : participation.circleNameSnapshot}
-                </span>
+            <div className={`${openOrgMobile ? 'block' : 'hidden lg:block'} space-y-2.5`}>
+              <div className="p-3.5 rounded-xl bg-[#FCFAFE] border border-[#E8E0EF] flex items-center gap-3.5">
+                <div className="h-9 w-9 rounded-lg bg-[#F2E8FC] text-[#541A83] flex items-center justify-center shrink-0">
+                  <Users className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[11px] text-[#746A80] block">Nama Circle</span>
+                  <span className="font-bold text-[#211333] text-sm block truncate">
+                    {isEditing ? editCircleName : participation.circleNameSnapshot}
+                  </span>
+                </div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                <span className="text-[#64748B] block">Division</span>
-                <span className="font-semibold text-[#0F172A] block mt-0.5">
-                  {isEditing ? editDivisi : participation.divisi}
-                </span>
+              <div className="p-3.5 rounded-xl bg-[#FCFAFE] border border-[#E8E0EF] flex items-center gap-3.5">
+                <div className="h-9 w-9 rounded-lg bg-[#F2E8FC] text-[#541A83] flex items-center justify-center shrink-0">
+                  <Building2 className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[11px] text-[#746A80] block">Divisi</span>
+                  <span className="font-bold text-[#211333] text-sm block truncate">
+                    {isEditing ? editDivisi : participation.divisi}
+                  </span>
+                </div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                <span className="text-[#64748B] block">Sub Division</span>
-                <span className="font-semibold text-[#0F172A] block mt-0.5">
-                  {isEditing ? editSubDivisi : participation.subDivisi}
-                </span>
+              <div className="p-3.5 rounded-xl bg-[#FCFAFE] border border-[#E8E0EF] flex items-center gap-3.5">
+                <div className="h-9 w-9 rounded-lg bg-[#F2E8FC] text-[#541A83] flex items-center justify-center shrink-0">
+                  <Layers className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[11px] text-[#746A80] block">Sub Divisi</span>
+                  <span className="font-bold text-[#211333] text-sm block truncate">
+                    {isEditing ? editSubDivisi : participation.subDivisi}
+                  </span>
+                </div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                <span className="text-[#64748B] block">Department</span>
-                <span className="font-semibold text-[#0F172A] block mt-0.5">
-                  {isEditing ? editDepartemen : participation.departemen}
-                </span>
+              <div className="p-3.5 rounded-xl bg-[#FCFAFE] border border-[#E8E0EF] flex items-center gap-3.5">
+                <div className="h-9 w-9 rounded-lg bg-[#F2E8FC] text-[#541A83] flex items-center justify-center shrink-0">
+                  <Building2 className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[11px] text-[#746A80] block">Departemen</span>
+                  <span className="font-bold text-[#211333] text-sm block truncate">
+                    {isEditing ? editDepartemen : participation.departemen}
+                  </span>
+                </div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between">
-                <div>
-                  <span className="text-[#64748B] block">Active QCC Period</span>
-                  <span className="font-semibold text-[#008FA8] block mt-0.5">
+              <div className="p-3.5 rounded-xl bg-[#FCFAFE] border border-[#E8E0EF] flex items-center gap-3.5">
+                <div className="h-9 w-9 rounded-lg bg-[#F2E8FC] text-[#541A83] flex items-center justify-center shrink-0">
+                  <Calendar className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[11px] text-[#746A80] block">Periode / Siklus Circle</span>
+                  <span className="font-bold text-[#7626A8] text-sm block truncate">
                     {mockConfig.activeCycle}
                   </span>
                 </div>
-                <span className="font-mono text-[11px] text-[#64748B] bg-white px-2 py-0.5 rounded border border-[#E2E8F0]">
-                  Cycle 2026
-                </span>
               </div>
             </div>
           </div>
 
-          {/* Column 2: Governance & Designated Roles */}
-          <div className="space-y-4">
-            <h3 className="text-xs font-bold text-[#64748B] uppercase tracking-wider">
-              Governance & Leadership
-            </h3>
+          {/* Column 2: DATA TATA KELOLA & KEPEMIMPINAN */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setOpenGovMobile(!openGovMobile)}
+              className="w-full flex items-center justify-between lg:cursor-default mb-3"
+            >
+              <h3 className="text-xs font-bold text-[#7626A8] uppercase tracking-wider">
+                DATA TATA KELOLA & KEPEMIMPINAN
+              </h3>
+              <ChevronDown
+                className={`h-4 w-4 text-[#7626A8] lg:hidden transition-transform ${openGovMobile ? 'rotate-180' : ''}`}
+              />
+            </button>
 
-            <div className="space-y-3">
+            <div className={`${openGovMobile ? 'block' : 'hidden lg:block'} space-y-3`}>
               {/* Circle Leader */}
-              <div className="p-4 rounded-xl border border-[#CBD5E1] bg-white">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#008FA8]">
-                    Circle Leader (Designated Contact)
+              <div className="p-4 rounded-xl border border-[#E8E0EF] bg-white flex items-start gap-3.5">
+                <div className="h-9 w-9 rounded-xl bg-[#F2E8FC] text-[#541A83] flex items-center justify-center shrink-0 mt-0.5">
+                  <User className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="inline-block rounded-full bg-[#F2E8FC] text-[#541A83] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide mb-1.5">
+                    CIRCLE LEADER (KOORDINATOR CIRCLE)
                   </span>
-                  <span className="text-[10px] text-[#64748B]">Primary Lead</span>
-                </div>
-                <div className="text-sm font-bold text-[#0F172A]">
-                  {leaderEmployee?.namaLengkap || 'Andri Suseno'}
-                </div>
-                <div className="text-xs text-[#64748B] mt-0.5">
-                  NIP: {leaderEmployee?.nip || '104821'} · {leaderEmployee?.jabatan || 'Line Leader'}
-                </div>
-                <div className="text-[11px] text-[#475569] mt-1">
-                  Dept: {leaderEmployee?.departemen || participation.departemen}
+                  <div className="text-sm font-bold text-[#211333] uppercase truncate">
+                    {leaderEmployee?.namaLengkap || 'Belum ditetapkan'}
+                  </div>
+                  <div className="text-xs text-[#746A80] font-mono mt-0.5">
+                    NIP: {leaderEmployee?.nip || '-'}
+                  </div>
+                  <div className="text-xs text-[#211333] mt-0.5 uppercase">
+                    Jabatan: {leaderEmployee?.jabatan || 'Circle Leader'}
+                  </div>
                 </div>
               </div>
 
               {/* Facilitator */}
-              <div className="p-4 rounded-xl border border-[#CBD5E1] bg-white">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#475569]">
-                    Facilitator QCC (Advisory)
+              <div className="p-4 rounded-xl border border-[#E8E0EF] bg-white flex items-start gap-3.5">
+                <div className="h-9 w-9 rounded-xl bg-[#F2E8FC] text-[#541A83] flex items-center justify-center shrink-0 mt-0.5">
+                  <User className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="inline-block rounded-full bg-[#F2E8FC] text-[#541A83] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide mb-1.5">
+                    FACILITATOR (PEMBIMBING)
                   </span>
-                  <span className="text-[10px] text-[#008FA8] font-semibold">Separate from Roster</span>
-                </div>
-                <div className="text-sm font-bold text-[#0F172A]">
-                  {facilitatorEmployee?.namaLengkap || 'Bambang Wibowo'}
-                </div>
-                <div className="text-xs text-[#64748B] mt-0.5">
-                  NIP: {facilitatorEmployee?.nip || '101004'} · {facilitatorEmployee?.jabatan || 'QA Specialist'}
-                </div>
-                <div className="text-[11px] text-[#475569] mt-1">
-                  Dept: {facilitatorEmployee?.departemen || 'Quality Management'}
+                  <div className="text-sm font-bold text-[#211333] uppercase truncate">
+                    {facilitatorEmployee?.namaLengkap || 'Belum ditetapkan'}
+                  </div>
+                  <div className="text-xs text-[#746A80] font-mono mt-0.5">
+                    NIP: {facilitatorEmployee?.nip || '-'}
+                  </div>
+                  <div className="text-xs text-[#211333] mt-0.5 uppercase">
+                    Jabatan: {facilitatorEmployee?.jabatan || 'Facilitator'}
+                  </div>
                 </div>
               </div>
 
               {/* Department Head */}
-              <div className="p-4 rounded-xl border border-[#CBD5E1] bg-white">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#475569]">
-                    Department Head QCC (Sponsor)
+              <div className="p-4 rounded-xl border border-[#E8E0EF] bg-white flex items-start gap-3.5">
+                <div className="h-9 w-9 rounded-xl bg-[#F2E8FC] text-[#541A83] flex items-center justify-center shrink-0 mt-0.5">
+                  <User className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="inline-block rounded-full bg-[#F2E8FC] text-[#541A83] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide mb-1.5">
+                    DEPARTMENT HEAD (SPONSOR)
                   </span>
-                  <span className="text-[10px] text-[#64748B]">Executive Approval</span>
-                </div>
-                <div className="text-sm font-bold text-[#0F172A]">
-                  {mockConfig.departmentHead.namaLengkap}
-                </div>
-                <div className="text-xs text-[#64748B] mt-0.5">
-                  NIP: {mockConfig.departmentHead.nip} · {mockConfig.departmentHead.jabatan}
-                </div>
-                <div className="text-[11px] text-[#475569] mt-1">
-                  Dept: {mockConfig.departmentHead.departemen}
+                  <div className="text-sm font-bold text-[#211333] uppercase truncate">
+                    {deptHeadEmployee?.namaLengkap || mockConfig.departmentHead.namaLengkap}
+                  </div>
+                  <div className="text-xs text-[#746A80] font-mono mt-0.5">
+                    NIP: {deptHeadEmployee?.nip || mockConfig.departmentHead.nip}
+                  </div>
+                  <div className="text-xs text-[#211333] mt-0.5 uppercase">
+                    Jabatan: {deptHeadEmployee?.jabatan || mockConfig.departmentHead.jabatan}
+                  </div>
                 </div>
               </div>
             </div>
@@ -457,44 +506,41 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A192F]/60 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#211333]/55"
         >
-          <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between pb-3 border-b border-[#F1F5F9]">
-              <div className="flex items-center gap-2 text-red-600 font-bold text-base">
+          <div className="w-full max-w-md rounded-2xl border border-[#E8E0EF] bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between pb-3 border-b border-[#EFEBF5]">
+              <div className="flex items-center gap-2 text-[#DC4C5A] font-bold text-base">
                 <AlertCircle className="h-5 w-5" />
-                <span>Confirm Draft Deletion</span>
+                <span>Konfirmasi Hapus Draft</span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsDeleteModalOpen(false)}
-                className="text-[#94A3B8] hover:text-[#0F172A]"
+                className="text-[#746A80] hover:text-[#211333]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <p className="mt-4 text-xs sm:text-sm text-[#475569] leading-relaxed">
-              Are you sure you want to delete this draft registration for <strong>{participation.circleNameSnapshot}</strong>?
-            </p>
-            <p className="mt-2 text-xs text-[#64748B] bg-[#F8FAFC] p-2.5 rounded-lg border border-[#E2E8F0]">
-              <strong className="text-[#0F172A]">Prototype Note:</strong> In this UI demonstration, confirming this action will simulate draft purge in memory without modifying any database records.
+            <p className="mt-4 text-xs sm:text-sm text-[#746A80] leading-relaxed">
+              Apakah Anda yakin ingin menghapus draft pendaftaran untuk <strong className="text-[#211333]">{participation.circleNameSnapshot}</strong>?
             </p>
 
             <div className="mt-6 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => setIsDeleteModalOpen(false)}
-                className="px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#F1F5F9] rounded-xl"
+                className="px-4 py-2 text-xs font-semibold text-[#541A83] border border-[#D8CCE6] hover:bg-[#F8F5FC] rounded-xl"
               >
-                Cancel
+                Batal
               </button>
               <button
                 type="button"
                 onClick={handleConfirmDelete}
-                className="px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl shadow-xs"
+                className="px-4 py-2 text-xs font-semibold text-white bg-[#DC4C5A] hover:bg-[#C13947] rounded-xl"
               >
-                Simulate Draft Deletion
+                Hapus Draft
               </button>
             </div>
           </div>
@@ -503,3 +549,5 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
     </div>
   );
 };
+
+export default CircleProfileTab;

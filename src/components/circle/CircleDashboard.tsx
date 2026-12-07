@@ -16,12 +16,15 @@ import {
 import {
   gasAddMember,
   gasGetWorkspace,
+  gasListEvidence,
   gasRemoveMember,
+  gasSearchEmployees,
   gasUpdateProfile,
   isGasBackendConfigured
 } from '../../services/gasApi';
 import { CloudConnectionModal } from '../common/CloudConnectionModal';
-import { Info, X, ArrowRight, FolderX, Cloud } from 'lucide-react';
+import { UbeLoadingState } from '../common/UbeLoadingState';
+import { Info, X, ArrowRight, FolderX, Cloud, Home, Layers, Users, FileText, CheckCircle2 } from 'lucide-react';
 
 interface CircleDashboardProps {
   user: CircleUser;
@@ -47,8 +50,10 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
   const [members, setMembers] = useState<{ member: CircleMember; employee: Employee }[]>([]);
   const [leaderEmployee, setLeaderEmployee] = useState<Employee | undefined>(undefined);
   const [facilitatorEmployee, setFacilitatorEmployee] = useState<Employee | undefined>(undefined);
+  const [deptHeadEmployee, setDeptHeadEmployee] = useState<Employee | undefined>(undefined);
   const [project, setProject] = useState<ProjectData | null>(null);
   const [mockConfig, setMockConfig] = useState<WorkspaceMockConfig | null>(null);
+  const [completedStepsCount, setCompletedStepsCount] = useState<number>(0);
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
@@ -148,18 +153,38 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               ? 'Perlu Revisi'
               : 'Aktif (Google Sheets)';
 
+        // Resolve Department Head dari response GAS atau lookup langsung ke sheet Personal Profile via deptHeadEmployeeId
+        let resolvedDeptHead: Employee | null = live.deptHeadEmployee || null;
+        const dhId = String(live.participation.deptHeadEmployeeId || '').trim();
+        if (!resolvedDeptHead && dhId) {
+          const cleanNip = dhId.replace(/^EMP-/i, '');
+          const searchRes = await gasSearchEmployees({
+            query: cleanNip,
+            limit: 20
+          });
+          if (searchRes.ok && searchRes.data?.employees) {
+            resolvedDeptHead =
+              searchRes.data.employees.find(
+                (e) =>
+                  String(e.employeeId) === dhId ||
+                  String(e.nip) === dhId ||
+                  String(e.nip) === cleanNip
+              ) || null;
+          }
+        }
+
         const defaultConfig: WorkspaceMockConfig = {
           ...(fallbackMock?.config ?? {
             circleDataEditableUntilFinalSubmission: true,
             registrationStatus: 'ACTIVE',
             risalahStatus: 'IN_PROGRESS',
             departmentHead: {
-              namaLengkap: 'Department Head',
-              nip: '-',
-              jabatan: 'Department Head',
-              departemen: live.participation.departemen
+              namaLengkap: resolvedDeptHead?.namaLengkap || 'Belum ditetapkan',
+              nip: resolvedDeptHead?.nip || (dhId || '-'),
+              jabatan: resolvedDeptHead?.jabatan || 'Department Head',
+              departemen: resolvedDeptHead?.departemen || live.participation.departemen
             },
-            activeCycle: 'AICON 2026 · QCC Release 1',
+            activeCycle: 'AICON 2027 · QCC Release 1',
             nextAction: {
               title: 'Lanjutkan Upload Risalah 8-Step',
               description: 'Unggah file PDF / PPT Risalah 8-Step Anda ke Google Drive.',
@@ -168,20 +193,44 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               isImplemented: true
             },
             timelines: [
-              { id: 'tl-1', title: 'Registrasi Circle', date: '2026', status: 'COMPLETED' },
-              { id: 'tl-2', title: 'Upload Risalah 8-Step (PDF / PPT)', date: '2026', status: 'UPCOMING' }
+              { id: 'tl-1', title: 'Registrasi Circle', date: '2027', status: 'COMPLETED' },
+              { id: 'tl-2', title: 'Upload Risalah 8-Step (PDF / PPT)', date: '2027', status: 'UPCOMING' }
             ]
           }),
+          ...(resolvedDeptHead
+            ? {
+                departmentHead: {
+                  namaLengkap: resolvedDeptHead.namaLengkap,
+                  nip: resolvedDeptHead.nip,
+                  jabatan: resolvedDeptHead.jabatan || 'Department Head',
+                  departemen: resolvedDeptHead.departemen || live.participation.departemen
+                }
+              }
+            : {}),
           state: resolvedState,
           stateLabel: resolvedStateLabel,
           reviewFeedbacks: mappedReviews.length > 0 ? mappedReviews : (fallbackMock?.config.reviewFeedbacks ?? [])
         };
 
+        // Hitung jumlah step Risalah (1-8) yang benar-benar sudah memiliki file terunggah di Google Drive
+        let realCompletedSteps = 0;
+        const evRes = await gasListEvidence(live.participation.participationId);
+        if (evRes.ok && evRes.data?.files) {
+          const uniqueSteps = new Set<number>();
+          evRes.data.files.forEach((f) => {
+            const st = Number((f as unknown as Record<string, unknown>).step || 0);
+            if (st >= 1 && st <= 8) uniqueSteps.add(st);
+          });
+          realCompletedSteps = uniqueSteps.size;
+        }
+
         setParticipation(live.participation);
         setLeaderEmployee(live.leaderEmployee || fallbackMock?.leaderEmployee);
         setFacilitatorEmployee(live.facilitatorEmployee || fallbackMock?.facilitatorEmployee);
+        setDeptHeadEmployee(resolvedDeptHead || undefined);
         setMembers(live.members || []);
         setProject(live.project || fallbackMock?.project || null);
+        setCompletedStepsCount(realCompletedSteps);
         setMockConfig(defaultConfig);
         setIsLoading(false);
         return;
@@ -338,13 +387,15 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-4">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-10 w-10 border-3 border-[#008FA8] border-t-transparent rounded-full animate-spin" />
-          <span className="text-sm font-bold text-[#0F172A]">Memuat Circle Workspace...</span>
-          <span className="text-xs text-[#64748B]">Memvalidasi rekaman mock data demonstrasi</span>
-        </div>
-      </div>
+      <UbeLoadingState
+        variant="fullscreen"
+        title="Memuat Circle Workspace..."
+        subtitle={
+          isCloudMode
+            ? 'Menghubungkan data Circle & Risalah dari Google Sheets'
+            : 'Memvalidasi data workspace AICON 2027'
+        }
+      />
     );
   }
 
@@ -422,8 +473,8 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
   }
 
   return (
-    <div className="min-h-screen flex bg-[#F3F6FA] text-[#0F172A]">
-      {/* Collapsible Left Sidebar (Expanded 288px or Icon-only 72px) */}
+    <div className="min-h-screen flex bg-[#F8F5FC] text-[#211333]">
+      {/* Collapsible Left Purple Enterprise Sidebar */}
       <CircleSidebar
         currentTab={currentTab}
         onSelectTab={setCurrentTab}
@@ -440,13 +491,14 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
         onToggleCollapse={handleToggleSidebarCollapse}
       />
 
-      {/* Main Workspace Canvas (Expands dynamically when sidebar is collapsed) */}
-      <div className="flex-1 min-w-0 flex flex-col min-h-screen bg-[#F3F6FA] transition-all duration-300">
-        {/* Top Header with live circleName, status badge, and desktop collapse toggle */}
+      {/* Main Workspace Canvas */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen bg-[#F8F5FC] transition-all duration-200">
+        {/* Top Header */}
         <CircleHeader
           currentTab={currentTab}
           circleName={participation.circleNameSnapshot}
           stateLabel={mockConfig.stateLabel}
+          isCloudMode={isCloudMode}
           onGoToPublic={onGoToPublic}
           onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
           isSidebarCollapsed={isSidebarCollapsed}
@@ -454,66 +506,75 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
         />
 
         {/* Cloud / Local Storage Status Banner */}
-        <div
-          className={`border-b px-4 sm:px-6 lg:px-8 py-2.5 text-xs flex items-center justify-between gap-3 ${
-            isCloudMode
-              ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
-              : 'bg-[#EAF4F8] border-[#D4E7EF] text-[#486273]'
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0 truncate">
-            <span
-              className={`h-2 w-2 rounded-full shrink-0 ${
-                isCloudMode ? 'bg-emerald-500' : 'bg-[#008FA8]'
-              }`}
-            />
-            <span className="truncate">
-              {isCloudMode ? (
-                <>
-                  <strong>Google Sheets & Drive Aktif:</strong> Data Circle, versi Risalah, dan lampiran tersimpan otomatis ke cloud Anda.
-                </>
-              ) : (
-                <>
-                  <strong>Mode Lokal:</strong> Belum terhubung ke Google Sheets & Drive. Klik tombol di kanan untuk menghubungkan Apps Script Web App.
-                </>
-              )}
-            </span>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setCloudModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#008FA8]/30 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#008FA8] hover:bg-[#F0F9FF] transition-colors"
-            >
-              <Cloud className="h-3.5 w-3.5" />
-              <span>{isCloudMode ? 'Pengaturan Cloud' : 'Hubungkan Sheets & Drive'}</span>
-            </button>
-            <span className="text-[10px] font-mono font-bold text-[#008FA8] bg-[#E0F2FE] px-2 py-0.5 rounded border border-[#BAE6FD]">
-              {participation.circleId}
-            </span>
+        <div className="px-4 sm:px-6 lg:px-7 pt-3.5">
+          <div
+            className={`rounded-xl border px-3.5 py-2.5 text-xs flex items-center justify-between gap-3 ${
+              isCloudMode
+                ? 'bg-[#ECFBF3] border-[#C6F0D8] text-[#14532D]'
+                : 'bg-[#F4ECFD] border-[#E8E0EF] text-[#541A83]'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0 truncate">
+              <span
+                className={`h-2 w-2 rounded-full shrink-0 ${
+                  isCloudMode ? 'bg-[#16A36A]' : 'bg-[#7626A8]'
+                }`}
+              />
+              <span className="truncate">
+                {isCloudMode ? (
+                  <>
+                    <strong>Google Sheets & Drive Aktif:</strong>{' '}
+                    <span className="hidden sm:inline">Data Circle, versi Risalah, dan lampiran tersimpan otomatis ke cloud Anda.</span>
+                    <span className="sm:hidden">Data tersimpan otomatis ke cloud Anda.</span>
+                  </>
+                ) : (
+                  <>
+                    <strong>Mode Lokal:</strong>{' '}
+                    <span className="hidden sm:inline">Belum terhubung ke Google Sheets & Drive. Klik Pengaturan Cloud untuk menghubungkan.</span>
+                    <span className="sm:hidden">Belum terhubung ke cloud.</span>
+                  </>
+                )}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setCloudModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#D5BBEF] bg-white px-3 py-1 text-[11px] font-semibold text-[#541A83] hover:bg-[#F8F2FD] transition-colors"
+              >
+                <Cloud className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{isCloudMode ? 'Pengaturan Cloud' : 'Hubungkan Cloud'}</span>
+                <span className="sm:hidden">Cloud</span>
+              </button>
+              <span className="hidden sm:inline-flex text-[11px] font-mono font-bold text-[#541A83] bg-[#F2E8FC] px-2.5 py-1 rounded-full">
+                {participation.circleId}
+              </span>
+            </div>
           </div>
         </div>
 
         {/* Global Action Toast Notice (if triggered) */}
         {prototypeNotice && (
-          <div className="bg-[#F0F9FF] border-b border-[#BAE6FD] py-2.5 px-4 sm:px-6 lg:px-8 text-xs text-[#0369A1] flex items-center justify-between gap-3 animate-in fade-in duration-150">
-            <div className="flex items-center gap-2">
-              <Info className="h-4 w-4 text-[#008FA8] shrink-0" />
-              <span>{prototypeNotice}</span>
+          <div className="px-4 sm:px-6 lg:px-7 pt-3">
+            <div className="rounded-xl bg-[#F4ECFD] border border-[#D5BBEF] py-2.5 px-4 text-xs text-[#541A83] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Info className="h-4 w-4 text-[#7626A8] shrink-0" />
+                <span>{prototypeNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPrototypeNotice(null)}
+                className="text-xs font-bold text-[#541A83] hover:text-[#211333] shrink-0 p-1"
+                aria-label="Tutup pemberitahuan"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setPrototypeNotice(null)}
-              className="text-xs font-bold text-[#0369A1] hover:text-[#0C4A6E] shrink-0 p-1"
-              aria-label="Tutup pemberitahuan"
-            >
-              <X className="h-4 w-4" />
-            </button>
           </div>
         )}
 
-        {/* Main Tab Viewport (Fluently responsive and wider when sidebar is collapsed) */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 xl:p-9 max-w-[1600px] w-full mx-auto transition-all duration-300">
+        {/* Main Tab Viewport (with bottom padding on mobile for Bottom Navigation) */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-7 pb-24 lg:pb-8 max-w-[1520px] w-full mx-auto">
           {/* TAB 1: OVERVIEW (Default) */}
           {currentTab === 'overview' && (
             <OverviewTab
@@ -522,6 +583,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               facilitatorEmployee={facilitatorEmployee}
               memberCount={1 + members.filter(m => m.employee.employeeId !== participation.leaderEmployeeId).length}
               project={project}
+              completedStepsCount={completedStepsCount}
               mockConfig={mockConfig}
               onNavigateTab={setCurrentTab}
               onShowPrototypeNotice={handleShowNotice}
@@ -534,6 +596,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               participation={participation}
               leaderEmployee={leaderEmployee}
               facilitatorEmployee={facilitatorEmployee}
+              deptHeadEmployee={deptHeadEmployee}
               mockConfig={mockConfig}
               onUpdateProfile={handleUpdateProfile}
               onShowNotice={handleShowNotice}
@@ -550,6 +613,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               mockConfig={mockConfig}
               onAddMember={handleAddMember}
               onRemoveMember={handleRemoveMember}
+              onNavigateProfile={() => setCurrentTab('profile')}
               onShowNotice={handleShowNotice}
             />
           )}
@@ -560,6 +624,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               participation={participation}
               project={project}
               mockConfig={mockConfig}
+              onCompletedStepsChange={setCompletedStepsCount}
               onNavigateFeedback={() => setCurrentTab('feedback')}
               onShowNotice={handleShowNotice}
             />
@@ -576,6 +641,38 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
           )}
         </main>
       </div>
+
+      {/* Mobile Bottom Navigation (<= 1023px) — AICON 2027 App Experience */}
+      <nav
+        className="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-white border-t border-[#E8E0EF] px-1 py-1.5"
+        aria-label="Navigasi Mobile Workspace"
+      >
+        <div className="grid grid-cols-5 gap-0.5">
+          {[
+            { key: 'overview' as const, label: 'Overview', icon: Home },
+            { key: 'profile' as const, label: 'Profile', icon: Layers },
+            { key: 'members' as const, label: 'Members', icon: Users },
+            { key: 'risalah' as const, label: '8-Step', icon: FileText },
+            { key: 'feedback' as const, label: 'Review', icon: CheckCircle2 }
+          ].map((item) => {
+            const Icon = item.icon;
+            const isActive = currentTab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setCurrentTab(item.key)}
+                className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[10.5px] font-semibold transition-colors ${
+                  isActive ? 'text-[#541A83]' : 'text-[#746A80]'
+                }`}
+              >
+                <Icon className={`h-5 w-5 ${isActive ? 'text-[#7626A8]' : 'text-[#746A80]'}`} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       <CloudConnectionModal
         isOpen={cloudModalOpen}
