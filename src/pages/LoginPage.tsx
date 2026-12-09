@@ -410,9 +410,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         <div className="text-xs font-bold text-[#211333] truncate">
                           {currentSelectedRoleObj.name}
                         </div>
-                        <div className="text-[11px] text-[#746A80] truncate">
-                          {currentSelectedRoleObj.desc}
-                        </div>
                       </div>
                     </div>
                     <ChevronDown
@@ -448,9 +445,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                             <div className="min-w-0 pr-2">
                               <div className="text-xs font-semibold text-[#211333] truncate">
                                 {role.name}
-                              </div>
-                              <div className="text-[10.5px] text-[#746A80] truncate">
-                                {role.desc}
                               </div>
                             </div>
                             <span
@@ -506,9 +500,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                             <div className="text-xs font-bold text-[#211333] truncate">
                               {role.name}
                             </div>
-                            <div className="text-[11px] text-[#746A80] truncate">
-                              {role.desc}
-                            </div>
                           </div>
                         </div>
                         <span className="shrink-0 rounded-md bg-[#DFF7EA] px-2 py-0.5 text-[10px] font-semibold text-[#16A36A] whitespace-nowrap">
@@ -528,9 +519,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         <div className="min-w-0">
                           <div className="text-xs font-semibold text-[#746A80] truncate">
                             {role.name}
-                          </div>
-                          <div className="text-[11px] text-[#8E849B] truncate">
-                            {role.desc}
                           </div>
                         </div>
                       </div>

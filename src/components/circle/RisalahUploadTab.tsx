@@ -1,24 +1,25 @@
 // src/components/circle/RisalahUploadTab.tsx
-// AICON 2027 — Risalah 8-Step Upload Workspace (PDF / PPT / PPTX to Google Drive + Google Sheets).
+// AICON 2027 — Collapsible Risalah 8-Step Upload Workspace (PDF / PPT / PPTX to Google Drive + Google Sheets).
+// Features Red-Yellow-Green (Andon) per-step status, inline approval/review details underneath each step,
+// automatic Read-Only Lock upon Department Head approval, and responsive expand/collapse (ChevronDown) across all screens.
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft,
-  ArrowRight,
+  AlertCircle,
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
+  Clock,
   CloudUpload,
-  Edit3,
   ExternalLink,
   Eye,
   FileText,
-  Loader2,
+  Lock,
+  MessageSquare,
   Presentation,
   RefreshCw,
+  ShieldCheck,
   Upload,
-  AlertCircle,
   X
 } from 'lucide-react';
 import { CircleParticipation, ProjectData } from '../../types/circle';
@@ -27,7 +28,8 @@ import {
   gasListEvidence,
   gasUploadEvidence,
   isGasBackendConfigured,
-  type GasEvidenceFile
+  type GasEvidenceFile,
+  type GasReviewRecord
 } from '../../services/gasApi';
 import { UbeLoadingState } from '../common/UbeLoadingState';
 
@@ -35,6 +37,7 @@ interface RisalahUploadTabProps {
   participation: CircleParticipation;
   project: ProjectData | null;
   mockConfig: WorkspaceMockConfig;
+  reviews?: GasReviewRecord[];
   onCompletedStepsChange?: (count: number) => void;
   onNavigateFeedback: () => void;
   onShowNotice: (msg: string) => void;
@@ -59,65 +62,96 @@ interface UploadedStepFile {
   uploadedAt: string;
 }
 
+type StepAndonState = 'EMPTY' | 'WAITING' | 'REVISION' | 'APPROVED';
+
 const EIGHT_STEPS: StepDefinition[] = [
   {
     step: 1,
     phase: 'PLAN',
     title: 'Menentukan Tema',
-    description: 'Unggah dokumen Risalah Step 1 (penentuan tema, KPI, pernyataan masalah, dan latar belakang) dalam format PDF atau PPT.'
+    description:
+      'Unggah dokumen Risalah Step 1 (penentuan tema, KPI, pernyataan masalah, dan latar belakang) dalam format PDF atau PPT.'
   },
   {
     step: 2,
     phase: 'PLAN',
     title: 'Analisis Kondisi yang Ada',
-    description: 'Unggah dokumen Risalah Step 2 (alur proses, observasi lapangan 4M+1E, dan data kondisi aktual) dalam format PDF atau PPT.'
+    description:
+      'Unggah dokumen Risalah Step 2 (alur proses, observasi lapangan 4M+1E, dan data kondisi aktual) dalam format PDF atau PPT.'
   },
   {
     step: 3,
     phase: 'PLAN',
     title: 'Menetapkan Target',
-    description: 'Unggah dokumen Risalah Step 3 (penetapan target utama, baseline, dan indikator pendukung) dalam format PDF atau PPT.'
+    description:
+      'Unggah dokumen Risalah Step 3 (penetapan target utama, baseline, dan indikator pendukung) dalam format PDF atau PPT.'
   },
   {
     step: 4,
     phase: 'PLAN',
     title: 'Analisis Sebab Akibat',
-    description: 'Unggah dokumen Risalah Step 4 (fishbone / Why-Why analysis dan verifikasi akar penyebab) dalam format PDF atau PPT.'
+    description:
+      'Unggah dokumen Risalah Step 4 (fishbone / Why-Why analysis dan verifikasi akar penyebab) dalam format PDF atau PPT.'
   },
   {
     step: 5,
     phase: 'PLAN',
     title: 'Rencana Penanggulangan',
-    description: 'Unggah dokumen Risalah Step 5 (alternatif solusi dan rencana penanggulangan 5W2H) dalam format PDF atau PPT.'
+    description:
+      'Unggah dokumen Risalah Step 5 (alternatif solusi dan rencana penanggulangan 5W2H) dalam format PDF atau PPT.'
   },
   {
     step: 6,
     phase: 'DO',
     title: 'Penerapan Program',
-    description: 'Unggah dokumen Risalah Step 6 (pelaksanaan perbaikan, uji coba, dan perbandingan before-after) dalam format PDF atau PPT.'
+    description:
+      'Unggah dokumen Risalah Step 6 (pelaksanaan perbaikan, uji coba, dan perbandingan before-after) dalam format PDF atau PPT.'
   },
   {
     step: 7,
     phase: 'CHECK',
     title: 'Evaluasi Hasil',
-    description: 'Unggah dokumen Risalah Step 7 (pencapaian target, dampak langsung, dan manfaat QCDSMPE) dalam format PDF atau PPT.'
+    description:
+      'Unggah dokumen Risalah Step 7 (pencapaian target, dampak langsung, dan manfaat QCDSMPE) dalam format PDF atau PPT.'
   },
   {
     step: 8,
     phase: 'ACTION',
     title: 'Standarisasi dan Rencana ke Depan',
-    description: 'Unggah dokumen Risalah Step 8 (standarisasi SOP/WI, sosialisasi, monitoring, dan rencana berikutnya) dalam format PDF atau PPT.'
+    description:
+      'Unggah dokumen Risalah Step 8 (standarisasi SOP/WI, sosialisasi, monitoring, dan rencana berikutnya) dalam format PDF atau PPT.'
   }
 ];
 
 const ALLOWED_EXTENSIONS = ['.pdf', '.ppt', '.pptx'];
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB (Google Apps Script Web App limit)
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB (Google Apps Script limit)
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '-';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatDateTimeId(iso?: string): string {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function formatRoleLabel(role?: string): string {
+  const r = String(role || '').toUpperCase();
+  if (r === 'DEPT_HEAD') return 'Department Head';
+  if (r === 'COMMITTEE') return 'Komite QCC';
+  if (r === 'FACILITATOR') return 'Fasilitator';
+  return role || 'Reviewer';
 }
 
 function isPresentationFile(fileName: string, mimeType: string): boolean {
@@ -140,644 +174,767 @@ function normalizeRemoteFile(raw: GasEvidenceFile & Record<string, unknown>): Up
     id: String(raw.evidenceId || raw.fileId || Date.now()),
     step: parsedStep >= 1 && parsedStep <= 8 ? parsedStep : 1,
     fileId: String(raw.driveFileId || raw.fileId || ''),
-    fileName: String(raw.fileName || 'Risalah'),
+    fileName: String(raw.fileName || 'Dokumen Risalah'),
     mimeType: String(raw.mimeType || ''),
     sizeBytes: Number(raw.sizeBytes || 0),
     viewUrl: String(raw.driveViewUrl || raw.viewUrl || ''),
-    uploadedBy: String(raw.uploadedBy || '-'),
+    uploadedBy: String(raw.uploadedBy || 'Circle'),
     uploadedAt: String(raw.uploadedAt || '')
+  };
+}
+
+function getStepReviews(reviews: GasReviewRecord[], stepNum: number): GasReviewRecord[] {
+  return reviews.filter(r => {
+    const v = String(r.versionId || '').trim().toLowerCase();
+    return (
+      v.startsWith(`step ${stepNum} `) ||
+      v.startsWith(`step ${stepNum}-`) ||
+      v === `step ${stepNum}` ||
+      v === 'risalah 8-step'
+    );
+  });
+}
+
+function evaluateStepStatus(
+  stepFiles: UploadedStepFile[],
+  stepReviews: GasReviewRecord[]
+): {
+  state: StepAndonState;
+  label: string;
+  dhApproval: GasReviewRecord | null;
+  latestRevision: GasReviewRecord | null;
+  latestReviewOk: GasReviewRecord | null;
+  allStepReviews: GasReviewRecord[];
+} {
+  const dhReviews = stepReviews.filter(
+    r => String(r.recordType) === 'DEPT_HEAD_APPROVAL' || String(r.actorRole).toUpperCase() === 'DEPT_HEAD'
+  );
+  const latestDh = dhReviews.length > 0 ? dhReviews[dhReviews.length - 1] : null;
+
+  const latestAny = stepReviews.length > 0 ? stepReviews[stepReviews.length - 1] : null;
+  const reviewOkList = stepReviews.filter(r => String(r.decision).toUpperCase() === 'LULUS_REVIEW');
+  const latestReviewOk = reviewOkList.length > 0 ? reviewOkList[reviewOkList.length - 1] : null;
+
+  const revList = stepReviews.filter(r => {
+    const d = String(r.decision).toUpperCase();
+    return d === 'PERLU_REVISI' || d === 'REJECTED';
+  });
+  const latestRevision = revList.length > 0 ? revList[revList.length - 1] : null;
+
+  // 1. Hijau: Disetujui Department Head (Terkunci)
+  if (latestDh && String(latestDh.decision).toUpperCase() === 'APPROVED') {
+    return {
+      state: 'APPROVED',
+      label: 'Disetujui · Terkunci',
+      dhApproval: latestDh,
+      latestRevision,
+      latestReviewOk,
+      allStepReviews: stepReviews
+    };
+  }
+
+  // 2. Merah: Perlu Revisi (jika keputusan terakhir adalah PERLU_REVISI / REJECTED)
+  if (
+    latestAny &&
+    (String(latestAny.decision).toUpperCase() === 'PERLU_REVISI' ||
+      String(latestAny.decision).toUpperCase() === 'REJECTED')
+  ) {
+    return {
+      state: 'REVISION',
+      label: 'Perlu Revisi',
+      dhApproval: null,
+      latestRevision: latestAny,
+      latestReviewOk,
+      allStepReviews: stepReviews
+    };
+  }
+
+  // 3. Kuning: Sudah ada file terunggah -> Menunggu Approval / Review
+  if (stepFiles.length > 0) {
+    return {
+      state: 'WAITING',
+      label: latestReviewOk ? 'Menunggu Approval' : 'Menunggu Review',
+      dhApproval: null,
+      latestRevision: null,
+      latestReviewOk,
+      allStepReviews: stepReviews
+    };
+  }
+
+  // 4. Netral: Belum ada file diunggah
+  return {
+    state: 'EMPTY',
+    label: 'Belum Diunggah',
+    dhApproval: null,
+    latestRevision: null,
+    latestReviewOk: null,
+    allStepReviews: stepReviews
   };
 }
 
 export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
   participation,
+  mockConfig,
+  reviews = [],
   onCompletedStepsChange,
+  onNavigateFeedback,
   onShowNotice
 }) => {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const isCloud = isGasBackendConfigured();
+  const isLockedGlobal = !mockConfig.circleDataEditableUntilFinalSubmission;
 
-  const [activeStep, setActiveStep] = useState<number>(1);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-
-  const [uploading, setUploading] = useState(false);
+  // Expandable steps (Set of open step numbers — default Step 1 expanded)
+  const [expandedSteps, setExpandedSteps] = useState<number[]>([1]);
+  const [files, setFiles] = useState<UploadedStepFile[]>([]);
   const [loadingList, setLoadingList] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [allFiles, setAllFiles] = useState<UploadedStepFile[]>([]);
-  const [previewItem, setPreviewItem] = useState<UploadedStepFile | null>(null);
+  const [uploadingStep, setUploadingStep] = useState<number | null>(null);
+  const [dragStep, setDragStep] = useState<number | null>(null);
+  const [errorStep, setErrorStep] = useState<{ step: number; msg: string } | null>(null);
+  const [previewFile, setPreviewFile] = useState<UploadedStepFile | null>(null);
 
-  const currentStepDef = EIGHT_STEPS.find(s => s.step === activeStep) || EIGHT_STEPS[0];
-  const filesForActiveStep = allFiles.filter(f => f.step === activeStep);
+  const fileInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
+
+  const toggleStep = (stepNum: number) => {
+    setExpandedSteps(prev =>
+      prev.includes(stepNum) ? prev.filter(s => s !== stepNum) : [...prev, stepNum]
+    );
+  };
+
+  const allExpanded = expandedSteps.length === EIGHT_STEPS.length;
+  const toggleAllSteps = () => {
+    setExpandedSteps(allExpanded ? [] : EIGHT_STEPS.map(s => s.step));
+  };
+
+  const loadFiles = async () => {
+    if (isCloud) {
+      setLoadingList(true);
+      const res = await gasListEvidence(participation.participationId);
+      setLoadingList(false);
+      if (res.ok && res.data?.files) {
+        setFiles(
+          res.data.files.map(f =>
+            normalizeRemoteFile(f as GasEvidenceFile & Record<string, unknown>)
+          )
+        );
+      }
+      return;
+    }
+
+    try {
+      const raw = localStorage.getItem(getLocalStorageKey(participation.participationId));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setFiles(parsed);
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+  };
+
+  useEffect(() => {
+    void loadFiles();
+  }, [participation.participationId, isCloud]);
+
   const completedStepsCount = EIGHT_STEPS.filter(s =>
-    allFiles.some(f => f.step === s.step)
+    files.some(f => f.step === s.step)
   ).length;
-  const progressPercent = Math.round((completedStepsCount / 8) * 100);
 
   useEffect(() => {
     onCompletedStepsChange?.(completedStepsCount);
   }, [completedStepsCount, onCompletedStepsChange]);
 
-  const loadFiles = async () => {
-    setLoadingList(true);
-    setErrorMsg(null);
-
-    if (isGasBackendConfigured()) {
-      const res = await gasListEvidence(participation.participationId);
-      setLoadingList(false);
-      if (res.ok && res.data?.files) {
-        const normalized = res.data.files
-          .map(f => normalizeRemoteFile(f as GasEvidenceFile & Record<string, unknown>))
-          .reverse();
-        setAllFiles(normalized);
-        return;
-      }
-      setErrorMsg(res.error || 'Gagal memuat daftar file Risalah dari Google Sheets.');
-      return;
-    }
-
-    try {
-      const saved = localStorage.getItem(getLocalStorageKey(participation.participationId));
-      setAllFiles(saved ? (JSON.parse(saved) as UploadedStepFile[]) : []);
-    } catch {
-      setAllFiles([]);
-    }
-    setLoadingList(false);
-  };
-
-  useEffect(() => {
-    void loadFiles();
-  }, [participation.participationId]);
-
-  const handleSelectStep = (stepNumber: number) => {
-    setActiveStep(stepNumber);
-    setSelectedFile(null);
-    setErrorMsg(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
-  const validateAndSetFile = (file: File | undefined | null) => {
-    setErrorMsg(null);
+  const handleFileSelected = async (stepNum: number, file: File | undefined | null) => {
+    setErrorStep(null);
     if (!file) return;
 
     const lower = file.name.toLowerCase();
-    const validExt = ALLOWED_EXTENSIONS.some(ext => lower.endsWith(ext));
-    if (!validExt) {
-      setErrorMsg('Hanya file PDF (.pdf) atau PowerPoint (.ppt / .pptx) yang diperbolehkan.');
+    if (!ALLOWED_EXTENSIONS.some(ext => lower.endsWith(ext))) {
+      setErrorStep({
+        step: stepNum,
+        msg: 'Hanya file PDF (.pdf) atau PowerPoint (.ppt / .pptx) yang diperbolehkan.'
+      });
       return;
     }
 
     if (file.size > MAX_FILE_SIZE_BYTES) {
-      setErrorMsg('Ukuran file melebihi batas maksimal 10 MB.');
+      setErrorStep({
+        step: stepNum,
+        msg: 'Ukuran file melebihi batas maksimal 10 MB (batas Google Apps Script).'
+      });
       return;
     }
 
-    setSelectedFile(file);
-  };
+    const stepDef = EIGHT_STEPS.find(s => s.step === stepNum);
 
-  const handleUpload = async () => {
-    if (!selectedFile) return;
-
-    setErrorMsg(null);
-    setUploading(true);
-
-    if (isGasBackendConfigured()) {
+    if (isCloud) {
+      setUploadingStep(stepNum);
       const res = await gasUploadEvidence({
         participationId: participation.participationId,
-        step: activeStep,
-        label: `Step ${activeStep} - ${currentStepDef.title}`,
-        file: selectedFile,
+        step: stepNum,
+        label: `Step ${stepNum} - ${stepDef?.title || ''}`,
+        file,
         uploadedBy: participation.circleNameSnapshot
       });
-      setUploading(false);
+      setUploadingStep(null);
+
+      if (fileInputRefs.current[stepNum]) {
+        fileInputRefs.current[stepNum]!.value = '';
+      }
 
       if (!res.ok || !res.data) {
-        setErrorMsg(res.error || 'Gagal mengunggah file ke Google Drive.');
+        setErrorStep({
+          step: stepNum,
+          msg: res.error || 'Gagal mengunggah file ke Google Drive.'
+        });
         return;
       }
 
-      const newItem = normalizeRemoteFile(res.data as GasEvidenceFile & Record<string, unknown>);
-      newItem.step = activeStep;
-      newItem.uploadedBy = participation.circleNameSnapshot;
-      setAllFiles(prev => [newItem, ...prev]);
-      setSelectedFile(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      onShowNotice(`Step ${activeStep}: "${newItem.fileName}" berhasil diunggah ke Google Drive.`);
+      const uploaded = normalizeRemoteFile(
+        res.data as GasEvidenceFile & Record<string, unknown>
+      );
+      setFiles(prev => [...prev, uploaded]);
+      onShowNotice(`Step ${stepNum}: "${uploaded.fileName}" berhasil diunggah ke Google Drive.`);
       return;
     }
 
+    // Local prototype fallback
     const localItem: UploadedStepFile = {
       id: `LOCAL-${Date.now()}`,
-      step: activeStep,
+      step: stepNum,
       fileId: '',
-      fileName: selectedFile.name,
-      mimeType: selectedFile.type,
-      sizeBytes: selectedFile.size,
-      viewUrl: URL.createObjectURL(selectedFile),
+      fileName: file.name,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      viewUrl: '',
       uploadedBy: participation.circleNameSnapshot,
       uploadedAt: new Date().toISOString()
     };
-    const next = [localItem, ...allFiles];
-    setAllFiles(next);
+    const next = [...files, localItem];
+    setFiles(next);
     try {
       localStorage.setItem(getLocalStorageKey(participation.participationId), JSON.stringify(next));
     } catch {
-      // ignore
+      // Ignore storage write errors
     }
-    setUploading(false);
-    setSelectedFile(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-    onShowNotice(`Step ${activeStep}: "${localItem.fileName}" tersimpan lokal.`);
+    if (fileInputRefs.current[stepNum]) {
+      fileInputRefs.current[stepNum]!.value = '';
+    }
+    onShowNotice(`Step ${stepNum}: "${file.name}" dicatat di sesi lokal (mode prototype).`);
   };
 
-  const handleSaveAndContinue = async () => {
-    if (selectedFile) {
-      await handleUpload();
-    }
-    if (activeStep < 8) {
-      handleSelectStep(activeStep + 1);
-    } else {
-      onShowNotice('Anda telah mencapai Step 8 (tahap akhir Risalah).');
-    }
-  };
-
-  const renderUploadAndFilesBody = () => (
-    <div className="space-y-4">
-      {/* Upload Dropzone */}
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setIsDragging(true);
-        }}
-        onDragLeave={() => setIsDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setIsDragging(false);
-          validateAndSetFile(e.dataTransfer.files?.[0]);
-        }}
-        onClick={() => fileInputRef.current?.click()}
-        className={`cursor-pointer rounded-2xl border-2 border-dashed p-6 sm:p-8 text-center transition-colors ${
-          isDragging
-            ? 'border-[#7626A8] bg-[#F4ECFD]'
-            : selectedFile
-              ? 'border-[#16A36A] bg-[#ECFBF3]/60'
-              : 'border-[#D8CCE6] bg-[#FAF8FC] hover:border-[#A34BE0] hover:bg-[#F8F2FD]'
-        }`}
-      >
-        {selectedFile ? (
-          <div className="flex flex-col items-center gap-2">
-            <div className="h-12 w-12 rounded-full bg-[#E6F8EE] text-[#16A36A] flex items-center justify-center">
-              {isPresentationFile(selectedFile.name, selectedFile.type) ? (
-                <Presentation className="h-6 w-6" />
-              ) : (
-                <FileText className="h-6 w-6" />
-              )}
-            </div>
-            <div className="text-sm font-bold text-[#211333] break-all">
-              {selectedFile.name}
-            </div>
-            <div className="text-xs text-[#746A80]">
-              {formatBytes(selectedFile.size)} · Klik untuk mengganti file
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center gap-2.5">
-            <div className="h-12 w-12 rounded-full bg-[#EFE5FB] text-[#541A83] flex items-center justify-center">
-              <CloudUpload className="h-6 w-6" />
-            </div>
-            <div className="text-sm font-bold text-[#211333]">
-              Pilih atau seret file PDF / PPT untuk Step {currentStepDef.step}
-            </div>
-            <div className="text-xs text-[#746A80]">
-              Hanya menerima format <strong>PDF atau PPT/PPTX</strong>, maksimal <strong>10 MB</strong>.
-            </div>
-            <span className="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-[#A34BE0] bg-white px-4 py-2 text-xs font-semibold text-[#541A83] hover:bg-[#F2E8FC] transition-colors">
-              <Upload className="h-3.5 w-3.5" />
-              <span>Pilih File</span>
-            </span>
-          </div>
-        )}
-      </div>
-
-      {errorMsg && (
-        <div className="rounded-xl border border-[#F5C6CB] bg-[#FDECEF] px-4 py-3 text-xs text-[#DC4C5A] flex items-start gap-2 font-medium">
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>{errorMsg}</span>
-        </div>
-      )}
-
-      {/* Upload Action Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <span className="text-xs text-[#746A80]">
-          Anda juga dapat unggah ulang jika diperlukan.
-        </span>
-        <button
-          type="button"
-          onClick={() => void handleUpload()}
-          disabled={!selectedFile || uploading}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#6A1B9A] hover:bg-[#541A83] text-white px-4 py-2 text-xs font-semibold transition-colors disabled:bg-[#DFD0EE] disabled:text-[#746A80] disabled:cursor-not-allowed"
-        >
-          {uploading ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>Mengunggah...</span>
-            </>
-          ) : (
-            <>
-              <CloudUpload className="h-3.5 w-3.5" />
-              <span>Upload PDF / PPT</span>
-            </>
-          )}
-        </button>
-      </div>
-
-      {/* Uploaded Files List */}
-      <div className="pt-4 border-t border-[#EFEBF5] space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs sm:text-sm font-bold text-[#211333]">
-            File Terunggah — Step {currentStepDef.step} ({filesForActiveStep.length})
-          </h3>
-          <button
-            type="button"
-            onClick={() => void loadFiles()}
-            disabled={loadingList}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8E0EF] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#541A83] hover:bg-[#F8F2FD] disabled:opacity-60"
-          >
-            <RefreshCw className={`h-3 w-3 ${loadingList ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
-        </div>
-
-        {loadingList ? (
-          <UbeLoadingState
-            variant="inline"
-            title={`Memuat file Step ${currentStepDef.step}...`}
-            subtitle="Mengambil daftar dokumen dari Google Drive"
-            className="py-8"
-          />
-        ) : filesForActiveStep.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#E8E0EF] bg-[#FAF8FC] py-7 px-4 text-center">
-            <FileText className="h-6 w-6 text-[#9B90A8] mx-auto mb-1.5" />
-            <div className="text-xs font-bold text-[#211333]">
-              Belum ada file diunggah.
-            </div>
-            <div className="text-[11px] text-[#746A80] mt-0.5">
-              Unggah file untuk melanjutkan.
-            </div>
-          </div>
-        ) : (
-          <div className="divide-y divide-[#EFEBF5] border border-[#E8E0EF] rounded-xl overflow-hidden bg-white">
-            {filesForActiveStep.map((item, idx) => {
-              const isPpt = isPresentationFile(item.fileName, item.mimeType);
-              return (
-                <div
-                  key={item.id}
-                  className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FCF9FE]"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        isPpt
-                          ? 'bg-[#FEF6E6] text-[#B87A0B]'
-                          : 'bg-[#F2E8FC] text-[#541A83]'
-                      }`}
-                    >
-                      {isPpt ? <Presentation className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs sm:text-sm font-bold text-[#211333] truncate">
-                          {item.fileName}
-                        </span>
-                        {idx === 0 && (
-                          <span className="rounded-full bg-[#E6F8EE] px-2 py-0.5 text-[10px] font-bold text-[#16A36A]">
-                            Terbaru
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-[#746A80] mt-0.5">
-                        {formatBytes(item.sizeBytes)}
-                        {item.uploadedAt
-                          ? ` · ${new Date(item.uploadedAt).toLocaleString('id-ID')}`
-                          : ''}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {item.fileId && (
-                      <button
-                        type="button"
-                        onClick={() => setPreviewItem(item)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E8E0EF] bg-white px-3 py-1.5 text-xs font-semibold text-[#211333] hover:bg-[#F8F5FC]"
-                      >
-                        <Eye className="h-3.5 w-3.5 text-[#541A83]" />
-                        <span>Preview</span>
-                      </button>
-                    )}
-                    {item.viewUrl && (
-                      <a
-                        href={item.viewUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#F2E8FC] px-3 py-1.5 text-xs font-semibold text-[#541A83] hover:bg-[#E8D2FA]"
-                      >
-                        <span>Buka Drive</span>
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </div>
+  // Summary counts for Andon legend
+  const andonCounts = EIGHT_STEPS.reduce(
+    (acc, s) => {
+      const sFiles = files.filter(f => f.step === s.step);
+      const sReviews = getStepReviews(reviews, s.step);
+      const st = evaluateStepStatus(sFiles, sReviews).state;
+      if (st === 'APPROVED') acc.approved += 1;
+      else if (st === 'REVISION') acc.revision += 1;
+      else if (st === 'WAITING') acc.waiting += 1;
+      return acc;
+    },
+    { approved: 0, waiting: 0, revision: 0 }
   );
 
   return (
-    <div className="text-[#211333]">
-      {/* Shared Hidden File Input */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
-        onChange={(e) => validateAndSetFile(e.target.files?.[0])}
-        className="hidden"
-      />
+    <div className="space-y-4 sm:space-y-5 text-[#211333]">
+      {/* Detached Freeze Overlay when Uploading */}
+      {uploadingStep !== null && (
+        <UbeLoadingState
+          variant="overlay"
+          title={`Mengunggah Dokumen Step ${uploadingStep}...`}
+          subtitle="Menyimpan file PDF/PPT ke Google Drive dan mencatat ke Google Sheets"
+        />
+      )}
 
-      {/* DESKTOP & TABLET (lg+): 2-Column Sidebar + Active Step Card */}
-      <div className="hidden lg:grid lg:grid-cols-[270px_minmax(0,1fr)] gap-5 items-start">
-        {/* Left Step List */}
-        <aside className="rounded-2xl border border-[#E8E0EF] bg-white p-4">
-          <div className="flex items-center justify-between px-1 pb-3 mb-2 border-b border-[#EFEBF5]">
-            <span className="text-[11px] font-bold tracking-wider uppercase text-[#541A83]">
-              RISALAH 8-STEP
-            </span>
-            <span className="text-[11px] font-bold text-[#541A83] bg-[#F2E8FC] px-2.5 py-0.5 rounded-full">
-              {completedStepsCount}/8
-            </span>
+      {/* Top Progress & Controls Card */}
+      <section className="rounded-2xl border border-[#E8E0EF] bg-white p-5 sm:p-6 shadow-2xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="h-10 w-10 rounded-xl bg-[#F2E8FC] text-[#7626A8] flex items-center justify-center shrink-0">
+              <FileText className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-extrabold text-[#211333] font-heading">
+                Risalah 8-Step PDCA
+              </h2>
+              <p className="text-xs text-[#746A80]">
+                Klik panah di kanan tiap Step untuk membuka atau menutup detail unggahan &amp; status approval.
+              </p>
+            </div>
           </div>
 
-          <nav className="space-y-1" aria-label="Risalah 8-Step">
-            {EIGHT_STEPS.map(s => {
-              const isActive = s.step === activeStep;
-              const stepFilesCount = allFiles.filter(f => f.step === s.step).length;
-              const hasFile = stepFilesCount > 0;
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <button
+              type="button"
+              onClick={toggleAllSteps}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E0EF] bg-[#FAF7FE] hover:bg-[#F2E8FC] px-3 py-2 text-xs font-bold text-[#541A83] transition-colors"
+            >
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${allExpanded ? 'rotate-180' : ''}`}
+              />
+              <span>{allExpanded ? 'Tutup Semua' : 'Buka Semua'}</span>
+            </button>
 
+            <button
+              type="button"
+              onClick={() => void loadFiles()}
+              disabled={loadingList}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E0EF] bg-white hover:bg-[#F8F5FC] px-3 py-2 text-xs font-bold text-[#541A83] transition-colors"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingList ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 8-Segment Color-Coded Progress Bar */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#211333]">
+              Progres Unggahan: <span className="text-[#7626A8]">{completedStepsCount}/8 Step</span>
+            </span>
+
+            {/* Red-Yellow-Green Status Legend */}
+            <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-1.5 text-[#15803D]">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#16A36A]" />
+                <span>Disetujui ({andonCounts.approved})</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[#B45309]">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#D9820B]" />
+                <span>Menunggu ({andonCounts.waiting})</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[#BE123C]">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#DC4C5A]" />
+                <span>Perlu Revisi ({andonCounts.revision})</span>
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-8 gap-1.5">
+            {EIGHT_STEPS.map(s => {
+              const sFiles = files.filter(f => f.step === s.step);
+              const sReviews = getStepReviews(reviews, s.step);
+              const st = evaluateStepStatus(sFiles, sReviews).state;
+              const segColor =
+                st === 'APPROVED'
+                  ? 'bg-[#16A36A]'
+                  : st === 'REVISION'
+                  ? 'bg-[#DC4C5A]'
+                  : st === 'WAITING'
+                  ? 'bg-[#D9820B]'
+                  : 'bg-[#EFE5FB]';
               return (
                 <button
                   key={s.step}
                   type="button"
-                  onClick={() => handleSelectStep(s.step)}
-                  className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
-                    isActive
-                      ? 'bg-[#F2E8FC] text-[#541A83]'
-                      : 'bg-white hover:bg-[#FAF8FC] text-[#211333]'
-                  }`}
-                >
-                  <span
-                    className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                      isActive
-                        ? 'bg-[#6A1B9A] text-white'
-                        : hasFile
-                          ? 'bg-[#E6F8EE] text-[#16A36A]'
-                          : 'bg-[#F2EFF7] text-[#746A80]'
-                    }`}
-                  >
-                    {hasFile && !isActive ? <Check className="h-3.5 w-3.5" /> : s.step}
-                  </span>
-
-                  <div className="min-w-0 flex-1">
-                    <div className={`text-xs font-bold leading-snug ${isActive ? 'text-[#211333]' : 'text-[#211333]'}`}>
-                      {s.title}
-                    </div>
-                    <div className="text-[11px] mt-0.5 flex items-center gap-1">
-                      {hasFile ? (
-                        <>
-                          <CheckCircle2 className="h-3 w-3 text-[#16A36A] shrink-0" />
-                          <span className="text-[#16A36A] font-semibold">
-                            {stepFilesCount} file terunggah
-                          </span>
-                        </>
-                      ) : (
-                        <span className="text-[#746A80]">Belum diunggah</span>
-                      )}
-                    </div>
-                  </div>
-                </button>
+                  onClick={() => {
+                    if (!expandedSteps.includes(s.step)) {
+                      setExpandedSteps(prev => [...prev, s.step]);
+                    }
+                  }}
+                  title={`Step ${s.step}: ${s.title}`}
+                  className={`h-2.5 rounded-full transition-colors ${segColor}`}
+                />
               );
             })}
-          </nav>
-        </aside>
-
-        {/* Right Active Step Panel */}
-        <section className="rounded-2xl border border-[#E8E0EF] bg-white p-6 sm:p-7 space-y-5 min-w-0">
-          {/* Header */}
-          <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#EFEBF5]">
-            <div>
-              <div className="text-xs font-bold tracking-wider uppercase text-[#7626A8]">
-                STEP {currentStepDef.step} DARI 8
-              </div>
-              <h2 className="mt-1 text-2xl font-bold text-[#211333] font-heading">
-                {currentStepDef.title}
-              </h2>
-              <p className="mt-1 text-xs sm:text-sm text-[#746A80] leading-relaxed">
-                {currentStepDef.description}
-              </p>
-            </div>
-
-            <span
-              className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border ${
-                filesForActiveStep.length > 0
-                  ? 'bg-[#E6F8EE] border-[#C6F0D8] text-[#16A36A]'
-                  : 'bg-[#FAF8FC] border-[#E8E0EF] text-[#746A80]'
-              }`}
-            >
-              {filesForActiveStep.length > 0 ? (
-                <>
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  <span>Terunggah ({filesForActiveStep.length})</span>
-                </>
-              ) : (
-                <>
-                  <Edit3 className="h-3.5 w-3.5" />
-                  <span>Draft</span>
-                </>
-              )}
-            </span>
-          </div>
-
-          {renderUploadAndFilesBody()}
-
-          {/* Bottom Prev / Save & Continue Navigation */}
-          <div className="pt-4 border-t border-[#EFEBF5] flex items-center justify-between gap-3">
-            <button
-              type="button"
-              disabled={activeStep <= 1}
-              onClick={() => handleSelectStep(activeStep - 1)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E0EF] bg-[#FAF8FC] px-4 py-2.5 text-xs font-semibold text-[#541A83] hover:bg-[#F2E8FC] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Step Sebelumnya</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={uploading}
-              onClick={() => void handleSaveAndContinue()}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#6A1B9A] hover:bg-[#541A83] text-white px-5 py-2.5 text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50"
-            >
-              <span>{activeStep < 8 ? 'Simpan dan Lanjutkan' : 'Selesai (Step 8)'}</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
-        </section>
-      </div>
-
-      {/* MOBILE APP VIEW (< lg): Progres Card + Collapsible 8-Step Accordion (100% Mockup Match) */}
-      <div className="lg:hidden space-y-3.5">
-        {/* Progress Risalah Card */}
-        <div className="rounded-2xl border border-[#E8E0EF] bg-white p-4">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-[#211333]">Progres Risalah</span>
-            <span className="text-[11px] font-bold text-[#541A83] bg-[#F2E8FC] px-2.5 py-0.5 rounded-full">
-              {completedStepsCount}/8
-            </span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-[#EFEBF5]">
-            <div
-              className="h-full rounded-full bg-[#7626A8] transition-all"
-              style={{ width: `${Math.max(progressPercent, 4)}%` }}
-            />
           </div>
         </div>
+      </section>
 
-        {/* 8-Step Accordion */}
-        <div className="space-y-2.5">
-          {EIGHT_STEPS.map(s => {
-            const isActive = s.step === activeStep;
-            const stepFilesCount = allFiles.filter(f => f.step === s.step).length;
-            const hasFile = stepFilesCount > 0;
+      {/* Collapsible 8-Step Accordion List (Responsive for Desktop, Tablet, & Mobile) */}
+      <div className="space-y-3">
+        {EIGHT_STEPS.map(stepDef => {
+          const isOpen = expandedSteps.includes(stepDef.step);
+          const stepFiles = files.filter(f => f.step === stepDef.step);
+          const stepReviews = getStepReviews(reviews, stepDef.step);
+          const evalInfo = evaluateStepStatus(stepFiles, stepReviews);
+          const isStepLocked = isLockedGlobal || evalInfo.state === 'APPROVED';
 
-            return (
-              <div
-                key={s.step}
-                className={`rounded-2xl border bg-white overflow-hidden transition-colors ${
-                  isActive ? 'border-[#D5BBEF]' : 'border-[#E8E0EF]'
-                }`}
+          // Color tokens per Andon state
+          const cardBorderCls =
+            evalInfo.state === 'APPROVED'
+              ? 'border-[#BBF7D0]'
+              : evalInfo.state === 'REVISION'
+              ? 'border-[#FECDD3]'
+              : evalInfo.state === 'WAITING'
+              ? 'border-[#FDE68A]'
+              : isOpen
+              ? 'border-[#C9B3E0]'
+              : 'border-[#E8E0EF]';
+
+          const stepCircleCls =
+            evalInfo.state === 'APPROVED'
+              ? 'bg-[#16A36A] text-white'
+              : evalInfo.state === 'REVISION'
+              ? 'bg-[#DC4C5A] text-white'
+              : evalInfo.state === 'WAITING'
+              ? 'bg-[#D9820B] text-white'
+              : isOpen
+              ? 'bg-[#7626A8] text-white'
+              : 'bg-[#F2E8FC] text-[#541A83]';
+
+          const statusPillCls =
+            evalInfo.state === 'APPROVED'
+              ? 'bg-[#E8F8F0] text-[#15803D] border-[#BBF7D0]'
+              : evalInfo.state === 'REVISION'
+              ? 'bg-[#FDECEF] text-[#BE123C] border-[#FECDD3]'
+              : evalInfo.state === 'WAITING'
+              ? 'bg-[#FEF5E7] text-[#B45309] border-[#FDE68A]'
+              : 'bg-[#F8F5FC] text-[#746A80] border-[#E8E0EF]';
+
+          return (
+            <section
+              key={stepDef.step}
+              className={`rounded-2xl border bg-white shadow-2xs overflow-hidden transition-colors ${cardBorderCls}`}
+            >
+              {/* Collapsible Header Button */}
+              <button
+                type="button"
+                onClick={() => toggleStep(stepDef.step)}
+                aria-expanded={isOpen}
+                className="w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-[#FAF7FE]/70 transition-colors"
               >
-                <button
-                  type="button"
-                  onClick={() => handleSelectStep(s.step)}
-                  className="w-full flex items-center justify-between gap-3 p-4 text-left"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                        isActive
-                          ? 'bg-[#6A1B9A] text-white'
-                          : hasFile
-                            ? 'bg-[#E6F8EE] text-[#16A36A]'
-                            : 'bg-[#F2EFF7] text-[#746A80]'
-                      }`}
-                    >
-                      {hasFile && !isActive ? <Check className="h-3.5 w-3.5" /> : s.step}
-                    </span>
-                    <span className="text-xs sm:text-sm font-bold text-[#211333] truncate">
-                      {s.title}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        hasFile
-                          ? 'bg-[#E6F8EE] text-[#16A36A]'
-                          : 'bg-[#F5F2F9] text-[#746A80]'
-                      }`}
-                    >
-                      {hasFile ? `${stepFilesCount} file` : 'Draft'}
-                    </span>
-                    {isActive ? (
-                      <ChevronDown className="h-4 w-4 text-[#541A83]" />
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className={`h-8 w-8 rounded-xl flex items-center justify-center text-xs font-extrabold shrink-0 transition-colors ${stepCircleCls}`}
+                  >
+                    {evalInfo.state === 'APPROVED' ? (
+                      <Check className="h-4 w-4" />
                     ) : (
-                      <ChevronRight className="h-4 w-4 text-[#9B90A8]" />
+                      stepDef.step
+                    )}
+                  </span>
+
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs sm:text-sm font-extrabold text-[#211333] truncate">
+                        Step {stepDef.step} — {stepDef.title}
+                      </span>
+                      <span className="hidden sm:inline-flex rounded-md bg-[#F2E8FC] text-[#541A83] px-1.5 py-0.5 text-[10px] font-bold">
+                        {stepDef.phase}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[#746A80] mt-0.5">
+                      {stepFiles.length > 0
+                        ? `${stepFiles.length} file terunggah`
+                        : 'Belum ada dokumen diunggah'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] sm:text-[11px] font-bold whitespace-nowrap ${statusPillCls}`}
+                  >
+                    {evalInfo.state === 'APPROVED' && <Lock className="h-3 w-3" />}
+                    {evalInfo.state === 'REVISION' && <AlertCircle className="h-3 w-3" />}
+                    {evalInfo.state === 'WAITING' && <Clock className="h-3 w-3" />}
+                    <span>{evalInfo.label}</span>
+                  </span>
+
+                  <span
+                    className={`h-8 w-8 rounded-xl border border-[#E8E0EF] bg-[#FAF7FE] flex items-center justify-center text-[#541A83] transition-transform duration-200 ${
+                      isOpen ? 'rotate-180 bg-[#F2E8FC]' : ''
+                    }`}
+                  >
+                    <ChevronDown className="h-4 w-4" />
+                  </span>
+                </div>
+              </button>
+
+              {/* Expandable Step Body */}
+              {isOpen && (
+                <div className="px-4 sm:px-5 pb-5 pt-2 border-t border-[#F2EBF8] space-y-4">
+                  <p className="text-xs text-[#746A80] leading-relaxed">{stepDef.description}</p>
+
+                  {/* Upload Dropzone OR Locked Banner */}
+                  {isStepLocked ? (
+                    <div className="rounded-xl border border-[#BBF7D0] bg-[#E8F8F0] px-4 py-3 flex items-center gap-2.5 text-xs text-[#15803D]">
+                      <Lock className="h-4 w-4 shrink-0" />
+                      <span className="font-semibold">
+                        Dokumen Step {stepDef.step} telah disetujui Department Head dan dikunci
+                        (Read-Only). Anda tetap dapat melihat preview file di bawah.
+                      </span>
+                    </div>
+                  ) : (
+                    <div>
+                      <input
+                        ref={el => {
+                          fileInputRefs.current[stepDef.step] = el;
+                        }}
+                        type="file"
+                        accept=".pdf,.ppt,.pptx"
+                        onChange={e => void handleFileSelected(stepDef.step, e.target.files?.[0])}
+                        className="hidden"
+                      />
+
+                      <div
+                        onDragOver={e => {
+                          e.preventDefault();
+                          setDragStep(stepDef.step);
+                        }}
+                        onDragLeave={() => setDragStep(null)}
+                        onDrop={e => {
+                          e.preventDefault();
+                          setDragStep(null);
+                          void handleFileSelected(stepDef.step, e.dataTransfer.files?.[0]);
+                        }}
+                        onClick={() => fileInputRefs.current[stepDef.step]?.click()}
+                        className={`rounded-2xl border-2 border-dashed p-5 sm:p-6 text-center cursor-pointer transition-all ${
+                          dragStep === stepDef.step
+                            ? 'border-[#7626A8] bg-[#F2E8FC]'
+                            : evalInfo.state === 'REVISION'
+                            ? 'border-[#FCA5A5] bg-[#FEF2F2]/60 hover:bg-[#FDECEF]'
+                            : 'border-[#D5BBEF] bg-[#FAF7FE] hover:bg-[#F2E8FC]/60'
+                        }`}
+                      >
+                        <div
+                          className={`h-11 w-11 rounded-2xl flex items-center justify-center mx-auto mb-2.5 ${
+                            evalInfo.state === 'REVISION'
+                              ? 'bg-[#FDECEF] text-[#DC4C5A]'
+                              : 'bg-[#F2E8FC] text-[#7626A8]'
+                          }`}
+                        >
+                          <CloudUpload className="h-5 w-5" />
+                        </div>
+
+                        <div className="text-xs sm:text-sm font-extrabold text-[#211333]">
+                          {evalInfo.state === 'REVISION'
+                            ? `Unggah Revisi PDF / PPT untuk Step ${stepDef.step}`
+                            : stepFiles.length > 0
+                            ? `Unggah Ulang / Tambah Versi PDF / PPT untuk Step ${stepDef.step}`
+                            : `Pilih atau seret file PDF / PPT untuk Step ${stepDef.step}`}
+                        </div>
+                        <p className="text-[11px] text-[#746A80] mt-1">
+                          Format PDF (.pdf) atau PowerPoint (.ppt / .pptx), maksimal 10 MB.
+                        </p>
+
+                        <span
+                          className={`mt-3 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+                            evalInfo.state === 'REVISION'
+                              ? 'bg-[#DC4C5A] text-white'
+                              : 'bg-white border border-[#C9B3E0] text-[#541A83]'
+                          }`}
+                        >
+                          <Upload className="h-3.5 w-3.5" />
+                          <span>
+                            {evalInfo.state === 'REVISION' ? 'Pilih File Revisi' : 'Pilih File'}
+                          </span>
+                        </span>
+                      </div>
+
+                      {errorStep && errorStep.step === stepDef.step && (
+                        <div className="mt-2.5 rounded-xl border border-[#FECDD3] bg-[#FDECEF] px-3.5 py-2.5 text-xs text-[#BE123C] flex items-center gap-2 font-medium">
+                          <AlertCircle className="h-4 w-4 shrink-0" />
+                          <span>{errorStep.msg}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Uploaded Files List for this Step */}
+                  <div className="space-y-2">
+                    <div className="text-xs font-extrabold text-[#541A83]">
+                      File Terunggah — Step {stepDef.step} ({stepFiles.length})
+                    </div>
+
+                    {stepFiles.length === 0 ? (
+                      <div className="rounded-xl border border-[#E8E0EF] bg-[#FAF8FC] p-4 text-center text-xs text-[#746A80]">
+                        Belum ada file diunggah pada Step {stepDef.step}.
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {[...stepFiles].reverse().map(f => (
+                          <div
+                            key={f.id}
+                            className="rounded-xl border border-[#E8E0EF] bg-[#FAF7FE] px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {isPresentationFile(f.fileName, f.mimeType) ? (
+                                <Presentation className="h-4 w-4 text-orange-600 shrink-0" />
+                              ) : (
+                                <FileText className="h-4 w-4 text-rose-600 shrink-0" />
+                              )}
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-[#211333] truncate">
+                                  {f.fileName}
+                                </div>
+                                <div className="text-[11px] text-[#746A80]">
+                                  {formatBytes(f.sizeBytes)} · {formatDateTimeId(f.uploadedAt)}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0 justify-end">
+                              {f.fileId && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewFile(f)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#E8E0EF] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#541A83] hover:bg-[#F2E8FC]"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                  <span>Preview</span>
+                                </button>
+                              )}
+                              {f.viewUrl && (
+                                <a
+                                  href={f.viewUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#F2E8FC] border border-[#DFC7F7] px-2.5 py-1.5 text-[11px] font-bold text-[#7626A8] hover:bg-[#E7D3FA]"
+                                >
+                                  <span>Buka Drive</span>
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
-                </button>
 
-                {isActive && (
-                  <div className="px-4 pb-4 pt-1 border-t border-[#EFEBF5] space-y-4">
-                    <p className="text-xs text-[#746A80] leading-relaxed">
-                      {s.description}
-                    </p>
-                    {renderUploadAndFilesBody()}
-                    <button
-                      type="button"
-                      disabled={uploading}
-                      onClick={() => void handleSaveAndContinue()}
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#6A1B9A] hover:bg-[#541A83] text-white py-3 px-4 text-xs font-semibold transition-colors disabled:opacity-50"
-                    >
-                      <span>{activeStep < 8 ? 'Simpan dan Lanjutkan' : 'Selesai (Step 8)'}</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                  {/* Approval & Review Info Card Underneath Uploaded Files (Red / Yellow / Green) */}
+                  {evalInfo.state === 'APPROVED' && evalInfo.dhApproval && (
+                    <div className="rounded-xl border border-[#BBF7D0] bg-[#E8F8F0] p-4 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="inline-flex items-center gap-2 font-extrabold text-[#15803D]">
+                          <ShieldCheck className="h-4 w-4 shrink-0" />
+                          <span>
+                            Disetujui oleh: {evalInfo.dhApproval.actorName} (Department Head)
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-semibold text-[#166534]">
+                          {formatDateTimeId(evalInfo.dhApproval.timestamp)}
+                        </span>
+                      </div>
+                      {evalInfo.dhApproval.comment && (
+                        <p className="text-[#14532D] leading-relaxed">
+                          &ldquo;{evalInfo.dhApproval.comment}&rdquo;
+                        </p>
+                      )}
+                      {evalInfo.latestReviewOk && (
+                        <div className="pt-1.5 border-t border-[#BBF7D0] text-[11px] text-[#166534] flex items-center gap-1.5">
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            Telah direview oleh{' '}
+                            <strong>{evalInfo.latestReviewOk.actorName}</strong> (
+                            {formatRoleLabel(evalInfo.latestReviewOk.actorRole)})
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {evalInfo.state === 'REVISION' && evalInfo.latestRevision && (
+                    <div className="rounded-xl border border-[#FECDD3] bg-[#FDECEF] p-4 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="inline-flex items-center gap-2 font-extrabold text-[#BE123C]">
+                          <AlertCircle className="h-4 w-4 shrink-0" />
+                          <span>
+                            Diminta Revisi oleh: {evalInfo.latestRevision.actorName} (
+                            {formatRoleLabel(evalInfo.latestRevision.actorRole)})
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-semibold text-[#9F1239]">
+                          {formatDateTimeId(evalInfo.latestRevision.timestamp)}
+                        </span>
+                      </div>
+                      {evalInfo.latestRevision.comment && (
+                        <p className="text-[#881337] leading-relaxed font-medium">
+                          &ldquo;{evalInfo.latestRevision.comment}&rdquo;
+                        </p>
+                      )}
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={onNavigateFeedback}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#BE123C] hover:underline"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" />
+                          <span>Lihat Riwayat Review Lengkap →</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {evalInfo.state === 'WAITING' && (
+                    <div className="rounded-xl border border-[#FDE68A] bg-[#FEF5E7] p-4 space-y-1.5 text-xs">
+                      <div className="inline-flex items-center gap-2 font-extrabold text-[#B45309]">
+                        <Clock className="h-4 w-4 shrink-0" />
+                        <span>
+                          {evalInfo.latestReviewOk
+                            ? 'Menunggu Approval Department Head'
+                            : 'Menunggu Review Fasilitator & Approval Department Head'}
+                        </span>
+                      </div>
+                      {evalInfo.latestReviewOk ? (
+                        <p className="text-[#92400E] leading-relaxed">
+                          Sudah direview oleh{' '}
+                          <strong>{evalInfo.latestReviewOk.actorName}</strong> (
+                          {formatRoleLabel(evalInfo.latestReviewOk.actorRole)}) pada{' '}
+                          {formatDateTimeId(evalInfo.latestReviewOk.timestamp)}.
+                          {evalInfo.latestReviewOk.comment
+                            ? ` Catatan: "${evalInfo.latestReviewOk.comment}"`
+                            : ''}
+                        </p>
+                      ) : (
+                        <p className="text-[#92400E] leading-relaxed">
+                          Dokumen sudah tersimpan. Anda masih dapat mengunggah ulang versi perbaikan
+                          sebelum disetujui Department Head.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        })}
       </div>
 
-      {/* Uploading Overlay (Ube Purple) */}
-      {uploading && (
-        <UbeLoadingState
-          variant="overlay"
-          title={`Mengunggah Risalah Step ${currentStepDef.step}...`}
-          subtitle="Menyimpan dokumen ke Google Drive & Google Sheets AICON 2027"
-        />
-      )}
-
-      {/* Inline Google Drive Preview Modal */}
-      {previewItem && previewItem.fileId && (
+      {/* Inline Drive Preview Modal */}
+      {previewFile && (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#211333]/65 p-4"
-          onClick={() => setPreviewItem(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#211333]/75 backdrop-blur-xs p-4"
+          onClick={() => setPreviewFile(null)}
         >
           <div
-            className="w-full max-w-5xl h-[85vh] rounded-2xl bg-white border border-[#E8E0EF] shadow-2xl overflow-hidden flex flex-col"
-            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-5xl h-[85vh] rounded-2xl bg-white shadow-2xl overflow-hidden flex flex-col border border-[#E8E0EF]"
+            onClick={e => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[#E8E0EF] bg-[#F8F5FC]">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[#E8E0EF] bg-[#FAF7FE]">
               <div className="text-sm font-bold text-[#211333] truncate">
-                Step {previewItem.step} · {previewItem.fileName}
+                Step {previewFile.step} · {previewFile.fileName}
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href={previewItem.viewUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#D5BBEF] bg-white px-3 py-1.5 text-xs font-semibold text-[#541A83] hover:bg-[#F2E8FC]"
-                >
-                  <span>Tab Baru</span>
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
+                {previewFile.viewUrl && (
+                  <a
+                    href={previewFile.viewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#DFC7F7] bg-[#F2E8FC] px-2.5 py-1.5 text-xs font-semibold text-[#7626A8] hover:bg-[#E7D3FA]"
+                  >
+                    <span>Tab Baru</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                )}
                 <button
                   type="button"
-                  onClick={() => setPreviewItem(null)}
-                  className="p-1.5 rounded-lg text-[#746A80] hover:bg-[#F2E8FC] hover:text-[#541A83]"
-                  aria-label="Tutup preview"
+                  onClick={() => setPreviewFile(null)}
+                  className="p-1.5 rounded-lg text-[#746A80] hover:bg-[#EFE5FB] hover:text-[#211333]"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
             </div>
             <iframe
-              title={previewItem.fileName}
-              src={`https://drive.google.com/file/d/${previewItem.fileId}/preview`}
+              title={previewFile.fileName}
+              src={`https://drive.google.com/file/d/${previewFile.fileId}/preview`}
               className="flex-1 w-full border-0 bg-[#F8F5FC]"
               allow="autoplay"
             />

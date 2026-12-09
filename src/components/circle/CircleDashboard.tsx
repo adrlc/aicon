@@ -20,7 +20,8 @@ import {
   gasRemoveMember,
   gasSearchEmployees,
   gasUpdateProfile,
-  isGasBackendConfigured
+  isGasBackendConfigured,
+  type GasReviewRecord
 } from '../../services/gasApi';
 import { CloudConnectionModal } from '../common/CloudConnectionModal';
 import { UbeLoadingState } from '../common/UbeLoadingState';
@@ -53,6 +54,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
   const [deptHeadEmployee, setDeptHeadEmployee] = useState<Employee | undefined>(undefined);
   const [project, setProject] = useState<ProjectData | null>(null);
   const [mockConfig, setMockConfig] = useState<WorkspaceMockConfig | null>(null);
+  const [rawReviews, setRawReviews] = useState<GasReviewRecord[]>([]);
   const [completedStepsCount, setCompletedStepsCount] = useState<number>(0);
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -105,6 +107,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
       const res = await gasGetWorkspace(targetId);
       if (res.ok && res.data?.participation) {
         const live = res.data;
+        setRawReviews((live.reviews as unknown as GasReviewRecord[]) || []);
         const fallbackMock = getWorkspaceCircleData(targetId);
         const mappedReviews: WorkspaceMockConfig['reviewFeedbacks'] = (live.reviews || []).map(
           (r: Record<string, unknown>, idx: number) => {
@@ -352,25 +355,58 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
     };
   };
 
-  // Shared profile updater (persists to Google Sheets when configured)
+  // Shared profile & governance updater (persists to Google Sheets when configured)
   const handleUpdateProfile = (updated: {
     circleNameSnapshot: string;
     divisi: string;
     subDivisi: string;
     departemen: string;
+    leaderEmployee?: Employee;
+    facilitatorEmployee?: Employee;
+    deptHeadEmployee?: Employee;
   }) => {
-    setParticipation(prev => (prev ? { ...prev, ...updated } : prev));
+    const nextLeaderId = updated.leaderEmployee?.employeeId || participation?.leaderEmployeeId || '';
+    const nextFacId =
+      updated.facilitatorEmployee?.employeeId || participation?.facilitatorEmployeeId || '';
+    const nextDhId =
+      updated.deptHeadEmployee?.employeeId || participation?.deptHeadEmployeeId || '';
+
+    setParticipation(prev =>
+      prev
+        ? {
+            ...prev,
+            circleNameSnapshot: updated.circleNameSnapshot,
+            divisi: updated.divisi,
+            subDivisi: updated.subDivisi,
+            departemen: updated.departemen,
+            leaderEmployeeId: nextLeaderId,
+            facilitatorEmployeeId: nextFacId,
+            deptHeadEmployeeId: nextDhId
+          }
+        : prev
+    );
+
+    if (updated.leaderEmployee) setLeaderEmployee(updated.leaderEmployee);
+    if (updated.facilitatorEmployee) setFacilitatorEmployee(updated.facilitatorEmployee);
+    if (updated.deptHeadEmployee) setDeptHeadEmployee(updated.deptHeadEmployee);
+
     if (participation && isGasBackendConfigured()) {
       void gasUpdateProfile({
         participationId: participation.participationId,
-        ...updated,
+        circleNameSnapshot: updated.circleNameSnapshot,
+        divisi: updated.divisi,
+        subDivisi: updated.subDivisi,
+        departemen: updated.departemen,
+        leaderEmployeeId: nextLeaderId,
+        facilitatorEmployeeId: nextFacId,
+        deptHeadEmployeeId: nextDhId,
         actorId: user.userId,
         actorName: user.circleName
       }).then(res => {
         if (!res.ok) {
           setPrototypeNotice(`Gagal memperbarui profil di Google Sheets: ${res.error || 'Unknown error'}`);
         } else {
-          setPrototypeNotice('Profil Circle berhasil diperbarui di Google Sheets.');
+          setPrototypeNotice('Profil & Tata Kelola Circle berhasil diperbarui di Google Sheets.');
         }
       });
     }
@@ -624,6 +660,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               participation={participation}
               project={project}
               mockConfig={mockConfig}
+              reviews={rawReviews}
               onCompletedStepsChange={setCompletedStepsCount}
               onNavigateFeedback={() => setCurrentTab('feedback')}
               onShowNotice={handleShowNotice}

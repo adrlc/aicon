@@ -341,6 +341,19 @@ function handleLogin_(payload) {
     return { ok: false, error: 'Username dan password wajib diisi.' };
   }
 
+  const normUser = function (val) {
+    return String(val || '').trim().toLowerCase();
+  };
+  const sameUsername = function (a, b) {
+    const na = normUser(a);
+    const nb = normUser(b);
+    if (!na || !nb) return false;
+    if (na === nb) return true;
+    const sa = na.replace(/^0+/, '');
+    const sb = nb.replace(/^0+/, '');
+    return Boolean(sa && sb && sa === sb && /^\d+$/.test(na) && /^\d+$/.test(nb));
+  };
+
   const users = readSheetObjects_(CONFIG.SHEETS.USERS);
   // Cocokkan berdasarkan username + role (jika role dikirim) agar 1 NIP yang merangkap
   // Facilitator & Dept Head tidak bentrok saat login.
@@ -348,14 +361,14 @@ function handleLogin_(payload) {
   if (expectedRole) {
     user = users.find(function (u) {
       return (
-        String(u.username || '').trim().toLowerCase() === username &&
+        sameUsername(u.username, username) &&
         String(u.role || '').trim().toUpperCase() === expectedRole
       );
     });
   }
   if (!user) {
     user = users.find(function (u) {
-      return String(u.username || '').trim().toLowerCase() === username;
+      return sameUsername(u.username, username);
     });
   }
 
@@ -721,12 +734,14 @@ function ensureRoleAccount_(ss, employeeId, role, nowIso) {
   if (!nip) return null;
 
   const normalizedRole = String(role || '').trim().toUpperCase();
+  const nipNoZero = nip.replace(/^0+/, '');
   const users = readSheetObjects_(CONFIG.SHEETS.USERS);
   const existing = users.find(function (u) {
-    return (
-      String(u.username || '').trim().toLowerCase() === nip.toLowerCase() &&
-      String(u.role || '').trim().toUpperCase() === normalizedRole
-    );
+    const uName = String(u.username || '').trim().toLowerCase();
+    const sameNip =
+      uName === nip.toLowerCase() ||
+      (nipNoZero && uName.replace(/^0+/, '') === nipNoZero.toLowerCase() && /^\d+$/.test(uName) && /^\d+$/.test(nip));
+    return sameNip && String(u.role || '').trim().toUpperCase() === normalizedRole;
   });
 
   if (existing) {
@@ -736,16 +751,23 @@ function ensureRoleAccount_(ss, employeeId, role, nowIso) {
   // Ambil nama asli dari Personal Profile
   const master = readMasterEmployees_();
   const emp = master.employees.find(function (e) {
-    return String(e.employeeId) === cleanEmpId || String(e.nip) === nip;
+    const eNip = String(e.nip || '').trim();
+    return (
+      String(e.employeeId) === cleanEmpId ||
+      eNip === nip ||
+      (nipNoZero && eNip.replace(/^0+/, '') === nipNoZero)
+    );
   });
   const displayName = emp ? emp.namaLengkap : (normalizedRole + ' ' + nip);
   const prefix = normalizedRole === 'FACILITATOR' ? 'USR-FAC-' : 'USR-DH-';
   const userId = prefix + nip;
+  const safeNipCell = /^0\d+$/.test(nip) ? "'" + nip : nip;
 
   ss.getSheetByName(CONFIG.SHEETS.USERS).appendRow([
-    userId, nip, 'aicon2026', normalizedRole,
+    userId, safeNipCell, 'aicon2026', normalizedRole,
     '', '', 'EMP-' + nip, '', displayName, 'TRUE', nowIso || new Date().toISOString()
   ]);
+  SpreadsheetApp.flush();
 
   return { username: nip, created: true };
 }
@@ -884,10 +906,18 @@ function handleReviewerGetCircles_(payload) {
   }
 
   const targetNip = employeeId.replace(/^EMP-/i, '').trim();
+  const targetNipNoZero = targetNip.replace(/^0+/, '');
   const matchesEmp = function (val) {
     const v = String(val || '').trim();
     if (!v) return false;
-    return v === employeeId || v === targetNip || v.replace(/^EMP-/i, '') === targetNip;
+    const vNip = v.replace(/^EMP-/i, '').trim();
+    if (v === employeeId || v === targetNip || vNip === targetNip) return true;
+    return Boolean(
+      targetNipNoZero &&
+      vNip.replace(/^0+/, '') === targetNipNoZero &&
+      /^\d+$/.test(vNip) &&
+      /^\d+$/.test(targetNip)
+    );
   };
 
   const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS).filter(function (p) {
@@ -1013,7 +1043,7 @@ function handleReviewerGetCircles_(payload) {
 function handleReviewerSubmitDecision_(payload) {
   const participationId = String(payload.participationId || '').trim();
   const role = String(payload.role || '').trim().toUpperCase();
-  const decision = String(payload.decision || '').trim().toUpperCase();
+  let decision = String(payload.decision || '').trim().toUpperCase();
   const comment = String(payload.comment || '').trim();
   const actorId = String(payload.actorId || '').trim();
   const actorName = String(payload.actorName || role).trim();
@@ -1021,6 +1051,11 @@ function handleReviewerSubmitDecision_(payload) {
 
   if (!participationId || !role || !decision) {
     return { ok: false, error: 'participationId, role, dan decision wajib diisi.' };
+  }
+
+  // Komite QCC & Komite HC hanya melakukan review (bukan approval final)
+  if (role === 'COMMITTEE' && decision === 'APPROVED') {
+    decision = 'LULUS_REVIEW';
   }
 
   const recordType =
@@ -1174,7 +1209,15 @@ function handleUpdateProfile_(payload) {
   const idxPid = headers.indexOf('participationId');
   const now = new Date().toISOString();
 
-  const updatableFields = ['circleNameSnapshot', 'divisi', 'subDivisi', 'departemen'];
+  const updatableFields = [
+    'circleNameSnapshot',
+    'divisi',
+    'subDivisi',
+    'departemen',
+    'leaderEmployeeId',
+    'facilitatorEmployeeId',
+    'deptHeadEmployeeId'
+  ];
 
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][idxPid]) === participationId) {
@@ -1189,7 +1232,16 @@ function handleUpdateProfile_(payload) {
       const idxUpdatedAt = headers.indexOf('updatedAt');
       if (idxUpdatedAt >= 0) sheet.getRange(i + 1, idxUpdatedAt + 1).setValue(now);
 
-      appendAudit_(ss, participationId, '', 'PROFILE_UPDATED', payload.actorId || 'circle', payload.actorName || 'Circle', 'CIRCLE_LEADER', 'Profil Circle diperbarui.');
+      // Pastikan akun login NIP untuk Facilitator & Dept Head baru otomatis tersedia
+      if (payload.facilitatorEmployeeId) {
+        ensureRoleAccount_(ss, payload.facilitatorEmployeeId, 'FACILITATOR', now);
+      }
+      if (payload.deptHeadEmployeeId) {
+        ensureRoleAccount_(ss, payload.deptHeadEmployeeId, 'DEPT_HEAD', now);
+      }
+      SpreadsheetApp.flush();
+
+      appendAudit_(ss, participationId, '', 'PROFILE_UPDATED', payload.actorId || 'circle', payload.actorName || 'Circle', 'CIRCLE_LEADER', 'Profil & Tata Kelola Circle diperbarui.');
       return { ok: true, data: { updatedAt: now } };
     }
   }

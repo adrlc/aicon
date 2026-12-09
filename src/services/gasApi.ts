@@ -339,6 +339,9 @@ export function gasUpdateProfile(params: {
   divisi: string;
   subDivisi: string;
   departemen: string;
+  leaderEmployeeId?: string;
+  facilitatorEmployeeId?: string;
+  deptHeadEmployeeId?: string;
   actorId?: string;
   actorName?: string;
 }): Promise<GasResponse<{ updatedAt: string }>> {

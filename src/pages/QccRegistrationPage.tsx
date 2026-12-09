@@ -6,7 +6,10 @@ import {
   Check,
   CheckCircle2,
   Compass,
+  Eye,
+  EyeOff,
   Info,
+  Lock,
   Plus,
   Search,
   ShieldCheck,
@@ -126,7 +129,9 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
   // Anggota Circle (2 - 11 additional members, Operator to Sub Seksi)
   const [members, setMembers] = useState<Employee[]>([]);
 
-  // Contact Info
+  // Contact Info & Circle Account Password
+  const [circlePassword, setCirclePassword] = useState('');
+  const [showCirclePassword, setShowCirclePassword] = useState(false);
   const [contactEmail, setContactEmail] = useState('');
   const [contactPhone, setContactPhone] = useState('');
 
@@ -418,6 +423,12 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       errors.push(circleNameCheck.reason || 'Nama Circle tidak tersedia.');
     }
 
+    if (!circlePassword.trim()) {
+      errors.push('Password akun Circle wajib diisi.');
+    } else if (circlePassword.trim().length < 6) {
+      errors.push('Password minimal terdiri dari 6 karakter.');
+    }
+
     if (!selectedDivisi) {
       errors.push('Divisi wajib dipilih.');
     }
@@ -563,12 +574,12 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
         .replace(/[^a-z0-9]+/g, '_')
         .replace(/^_|_$/g, '');
       const autoUsername = slug || `qcc_${Date.now().toString().slice(-4)}`;
-      const defaultPassword = 'aicon2026';
+      const finalPassword = circlePassword.trim() || 'aicon2026';
 
       const res = await gasRegisterCircle({
         circleName: circleName.trim(),
         username: autoUsername,
-        password: defaultPassword,
+        password: finalPassword,
         divisi: selectedDivisi,
         subDivisi: selectedSubDivisi,
         departemen: selectedDepartemen,
@@ -598,7 +609,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       });
       setIsRegisteredSuccess(true);
       showToast(
-        `Pendaftaran berhasil disimpan ke Google Sheets! Akun login: ${res.data.username} / ${defaultPassword}`,
+        `Pendaftaran berhasil disimpan ke Google Sheets! Username login: ${res.data.username}`,
         'success'
       );
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1163,6 +1174,67 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
 
                         <p className="mt-1.5 text-[11.5px] text-[#746A80]">
                           Nama Circle harus unik, relevan, dan mencerminkan tema improvement yang disepakati.
+                        </p>
+                      </div>
+
+                      {/* 2b. Password Akun Circle */}
+                      <div>
+                        <label
+                          htmlFor="circle-password-input"
+                          className="block text-xs sm:text-[13px] font-bold text-[#211333] mb-1.5"
+                        >
+                          Password <span className="text-[#DC4C5A]">*</span>
+                        </label>
+                        <div className="relative">
+                          <Lock className="h-4 w-4 text-[#746A80] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
+                          <input
+                            id="circle-password-input"
+                            type={showCirclePassword ? 'text' : 'password'}
+                            required
+                            minLength={6}
+                            value={circlePassword}
+                            onChange={(e) => setCirclePassword(e.target.value)}
+                            placeholder="Buat password akun Circle (minimal 6 karakter)"
+                            className={`w-full rounded-xl border py-2.5 sm:py-3 pl-10 pr-11 text-sm text-[#211333] placeholder-[#9B90A8] transition-colors focus:outline-none focus:ring-2 ${
+                              attemptedStage1Submit && circlePassword.trim().length < 6
+                                ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
+                                : circlePassword.trim().length >= 6
+                                ? 'border-[#16A36A] bg-white focus:border-[#16A36A] focus:ring-[#16A36A]/20'
+                                : 'border-[#E8E0EF] bg-white focus:border-[#7626A8] focus:ring-[#A34BE0]/20'
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowCirclePassword(prev => !prev)}
+                            aria-label={showCirclePassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-[#746A80] hover:text-[#541A83] hover:bg-[#F2E8FC] transition-colors"
+                          >
+                            {showCirclePassword ? (
+                              <EyeOff className="h-4 w-4" />
+                            ) : (
+                              <Eye className="h-4 w-4" />
+                            )}
+                          </button>
+                        </div>
+
+                        {attemptedStage1Submit && !circlePassword.trim() && (
+                          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#DC4C5A] font-medium">
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                            <span>Password akun Circle wajib diisi.</span>
+                          </div>
+                        )}
+
+                        {attemptedStage1Submit &&
+                          circlePassword.trim().length > 0 &&
+                          circlePassword.trim().length < 6 && (
+                            <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#DC4C5A] font-medium">
+                              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                              <span>Password minimal terdiri dari 6 karakter.</span>
+                            </div>
+                          )}
+
+                        <p className="mt-1.5 text-[11.5px] text-[#746A80]">
+                          Password ini digunakan untuk login ke Circle Workspace AICON 2027.
                         </p>
                       </div>
 

@@ -165,9 +165,6 @@ function getDecisionStatusBadge(circle: GasReviewerCircleItem): { label: string;
   const latestFac = getLatestReviewByType(circle.reviews, 'FACILITATOR_REVIEW');
   const latestCom = getLatestReviewByType(circle.reviews, 'COMMITTEE_REVIEW');
 
-  if (latestCom?.decision === 'APPROVED' || latestCom?.decision === 'LULUS_REVIEW') {
-    return { label: 'Terverifikasi Komite', cls: 'bg-[#F2E8FC] text-[#6A1B9A] border-[#DFC7F7]' };
-  }
   if (latestDh?.decision === 'APPROVED') {
     return { label: 'Disetujui Dept Head', cls: 'bg-[#E8F8F0] text-[#15803D] border-[#BBF7D0]' };
   }
@@ -177,6 +174,9 @@ function getDecisionStatusBadge(circle: GasReviewerCircleItem): { label: string;
     latestCom?.decision === 'PERLU_REVISI'
   ) {
     return { label: 'Perlu Revisi', cls: 'bg-[#FEF5E7] text-[#B45309] border-[#FDE68A]' };
+  }
+  if (latestCom?.decision === 'LULUS_REVIEW') {
+    return { label: 'Sudah Direview Komite', cls: 'bg-[#F2E8FC] text-[#6A1B9A] border-[#DFC7F7]' };
   }
   if (latestFac?.decision === 'LULUS_REVIEW') {
     return { label: 'Lulus Review Fasilitator', cls: 'bg-[#F2E8FC] text-[#6A1B9A] border-[#DFC7F7]' };
@@ -711,7 +711,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
       participationId: selectedCircle.participation.participationId,
       role: 'COMMITTEE',
       decision,
-      comment: note || `Step ${stepNum} terverifikasi oleh Komite QCC.`,
+      comment: note || `Step ${stepNum} telah direview oleh Komite.`,
       actorId: user.leaderEmployeeId || user.username,
       actorName: displayName,
       stepLabel
@@ -719,7 +719,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     setSubmitting(false);
 
     if (!res.ok || !res.data?.record) {
-      setNotice(res.error || 'Gagal menyimpan catatan verifikasi ke Google Sheets.');
+      setNotice(res.error || 'Gagal menyimpan catatan review ke Google Sheets.');
       return;
     }
 
@@ -733,7 +733,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     );
     setStepComments(prev => ({ ...prev, [stepNum]: '' }));
     setNotice(
-      `Verifikasi "${decision}" untuk ${selectedCircle.participation.circleNameSnapshot} (${stepLabel}) berhasil disimpan.`
+      `Review "${decision === 'PERLU_REVISI' ? 'Perlu Revisi' : 'Lulus Review'}" untuk ${selectedCircle.participation.circleNameSnapshot} (${stepLabel}) berhasil disimpan.`
     );
   };
 
@@ -1122,8 +1122,8 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
         {submitting && (
           <UbeLoadingState
             variant="overlay"
-            title="Menyimpan Verifikasi Komite..."
-            subtitle="Mengirim catatan evaluasi ke Google Sheets"
+            title="Menyimpan Catatan Review Komite..."
+            subtitle="Mengirim feedback review ke Google Sheets"
           />
         )}
 
@@ -1951,8 +1951,9 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                               Dokumen Risalah 8-Step (PDF / PPT)
                             </h3>
                             <p className="text-xs text-[#746A80]">
-                              Kolom <strong>Verifikasi Komite QCC</strong> otomatis tampil pada
-                              setiap Step yang sudah terisi dokumen.
+                              Kolom <strong>Review &amp; Feedback Komite</strong> otomatis tampil
+                              pada setiap Step yang sudah terisi dokumen (Komite hanya melakukan
+                              review, tanpa approval).
                             </p>
                           </div>
                           <span className="rounded-full bg-[#F2E8FC] px-3 py-1 text-xs font-bold text-[#7626A8]">
@@ -2052,7 +2053,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                                     <div className="rounded-xl border border-[#E8E0EF] bg-white p-3 space-y-2.5">
                                       <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-[#541A83]">
                                         <MessageSquare className="h-3.5 w-3.5 text-[#7626A8]" />
-                                        <span>Verifikasi Komite QCC — Step {stepNum}</span>
+                                        <span>Review &amp; Feedback Komite — Step {stepNum}</span>
                                       </div>
                                       <textarea
                                         rows={2}
@@ -2063,7 +2064,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                                             [stepNum]: e.target.value
                                           }))
                                         }
-                                        placeholder={`Catatan monitoring Komite untuk Step ${stepNum}...`}
+                                        placeholder={`Tuliskan catatan review Komite untuk Step ${stepNum}...`}
                                         className="w-full rounded-lg border border-[#E8E0EF] bg-[#FAF7FE] px-2.5 py-2 text-xs text-[#211333] placeholder:text-[#9A8FA8] focus:border-[#7626A8] focus:bg-white focus:outline-hidden"
                                       />
                                       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -2091,7 +2092,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                                           ) : (
                                             <Send className="h-3 w-3" />
                                           )}
-                                          <span>Verifikasi OK</span>
+                                          <span>Lulus Review</span>
                                         </button>
                                       </div>
                                     </div>
