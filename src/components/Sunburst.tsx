@@ -9,7 +9,7 @@ interface SunburstProps {
 export const Sunburst: React.FC<SunburstProps> = ({
   className = '',
   size = 48,
-  color = '#008FA8'
+  color = '#8B3FC7'
 }) => {
   // 16-point geometric radiating corporate starburst
   return (
@@ -48,7 +48,7 @@ export const SunburstBadge: React.FC<{ onClick?: () => void; className?: string 
       type="button"
       onClick={onClick}
       aria-label="Explore program"
-      className={`group relative inline-flex items-center justify-center h-12 w-12 rounded-full bg-[#008FA8] text-white shadow-md transition-transform duration-200 hover:scale-105 hover:bg-[#007D93] active:scale-95 ${className}`}
+      className={`group relative inline-flex items-center justify-center h-12 w-12 rounded-full bg-[#8B3FC7] text-white shadow-md transition-transform duration-200 hover:scale-105 hover:bg-[#762EAA] active:scale-95 ${className}`}
     >
       {/* Radiating sunburst background */}
       <svg

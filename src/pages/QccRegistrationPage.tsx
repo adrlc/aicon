@@ -657,18 +657,18 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8F5FC] text-[#211333]">
+    <div className="min-h-screen flex flex-col bg-[#F8F5FC] text-[#241B2B]">
       {/* Top Navigation Bar — AICON 2027 */}
-      <header className="w-full border-b border-[#E8E0EF] bg-white sticky top-0 z-30">
+      <header className="w-full border-b border-[#E8E1EF] bg-white sticky top-0 z-30">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <button
             type="button"
             onClick={onBackToWebsite}
-            className="inline-flex items-center gap-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7626A8] rounded-lg"
+            className="inline-flex items-center gap-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#DDC9EB] rounded-lg"
           >
             <AiconLogo variant="purple" height={22} showYear />
-            <span className="hidden md:block h-5 w-px bg-[#D8CCE6]" aria-hidden="true" />
-            <span className="hidden md:inline text-sm font-medium text-[#211333]">
+            <span className="hidden md:block h-5 w-px bg-[#E8E1EF]" aria-hidden="true" />
+            <span className="hidden md:inline text-sm font-medium text-[#241B2B]">
               ADR Innovation Convention
             </span>
           </button>
@@ -677,14 +677,14 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
             <button
               type="button"
               onClick={onNavigateToLogin}
-              className="hidden sm:inline-flex text-sm font-semibold text-[#211333] hover:text-[#541A83] transition-colors py-1.5 px-2.5 rounded-lg"
+              className="hidden sm:inline-flex text-sm font-semibold text-[#241B2B] hover:text-[#32114E] transition-colors py-1.5 px-2.5 rounded-lg"
             >
               Masuk
             </button>
             <button
               type="button"
               onClick={onBackToWebsite}
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#541A83] hover:text-[#7626A8] transition-colors py-1.5 px-3 sm:py-2 sm:px-4 rounded-full sm:border sm:border-[#D5BBEF] sm:bg-white sm:hover:bg-[#F8F5FC]"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#4B1C75] hover:text-[#32114E] transition-colors py-1.5 px-3 sm:py-2 sm:px-4 rounded-full sm:border sm:border-[#DDC9EB] sm:bg-white sm:hover:bg-[#F8F5FC]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Kembali ke Beranda</span>
@@ -699,15 +699,15 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
         <div className="mx-auto max-w-4xl">
           {/* Header Title Section */}
           <div className="mb-5 sm:mb-6 text-center sm:text-left">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#7626A8] uppercase mb-1.5">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#4B1C75] uppercase mb-1.5">
               <Users className="h-3.5 w-3.5" />
               <span>PROGRAM QCC – QUALITY CONTROL CIRCLE (QCC)</span>
             </div>
 
-            <h1 className="text-2xl sm:text-[30px] font-bold tracking-tight text-[#211333] font-heading">
+            <h1 className="text-2xl sm:text-[30px] font-bold tracking-tight text-[#241B2B] font-heading">
               Pendaftaran Circle QCC
             </h1>
-            <p className="mt-1.5 text-xs sm:text-sm text-[#746A80] leading-relaxed max-w-2xl mx-auto sm:mx-0">
+            <p className="mt-1.5 text-xs sm:text-sm text-[#756B7D] leading-relaxed max-w-2xl mx-auto sm:mx-0">
               Formulir pendaftaran resmi Quality Control Circle AICON 2027. Lengkapi informasi Circle, susunan personel, dan periksa ringkasan sebelum mengirim.
             </p>
           </div>
@@ -727,48 +727,48 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                         Status: {isGasBackendConfigured() ? 'Terdaftar Resmi (Google Sheets)' : 'Terdaftar Sementara (Simulasi)'}
                       </span>
                     </div>
-                    <h2 className="text-xl sm:text-[24px] font-bold text-[#211333] font-heading leading-snug">
+                    <h2 className="text-xl sm:text-[24px] font-bold text-[#241B2B] font-heading leading-snug">
                       {isGasBackendConfigured()
                         ? `Pendaftaran Circle “${registeredSummary.circleName}” Berhasil`
                         : `Simulasi Pendaftaran Circle “${registeredSummary.circleName}” Berhasil`}
                     </h2>
-                    <p className="mt-1.5 text-xs sm:text-sm text-[#746A80] leading-relaxed">
+                    <p className="mt-1.5 text-xs sm:text-sm text-[#756B7D] leading-relaxed">
                       {isGasBackendConfigured()
                         ? 'Data pendaftaran Circle Anda telah tersimpan ke Google Sheets. Anda dapat langsung masuk ke Circle Workspace menggunakan akun yang didaftarkan.'
                         : 'Simulasi pendaftaran berhasil. Data belum tersimpan ke sistem produksi. Di lingkungan prototipe ini, data pendaftaran tersimpan sementara di memori sesi browser.'}
                     </p>
 
                     {/* Summary Details Box (2-column with subtle center divider on desktop, clean list on mobile) */}
-                    <div className="mt-5 rounded-xl bg-[#FAF8FC] border border-[#E8E0EF] p-4 sm:p-5 text-left">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-0 sm:divide-x sm:divide-[#E8E0EF]">
+                    <div className="mt-5 rounded-xl bg-[#F8F5FD] border border-[#E8E1EF] p-4 sm:p-5 text-left">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-0 sm:divide-x sm:divide-[#E8E1EF]">
                         <div className="space-y-3.5 sm:pr-6">
                           <div className="flex items-center justify-between sm:block">
-                            <span className="inline-flex items-center gap-1.5 text-xs text-[#746A80]">
-                              <Award className="h-3.5 w-3.5 text-[#7626A8] sm:hidden" />
+                            <span className="inline-flex items-center gap-1.5 text-xs text-[#756B7D]">
+                              <Award className="h-3.5 w-3.5 text-[#4B1C75] sm:hidden" />
                               <span>Circle ID</span>
                             </span>
-                            <p className="font-mono font-bold text-sm text-[#211333] sm:mt-0.5">{registeredSummary.circleId}</p>
+                            <p className="font-mono font-bold text-sm text-[#241B2B] sm:mt-0.5">{registeredSummary.circleId}</p>
                           </div>
                           <div className="flex items-center justify-between sm:block">
-                            <span className="inline-flex items-center gap-1.5 text-xs text-[#746A80]">
-                              <Building2 className="h-3.5 w-3.5 text-[#7626A8] sm:hidden" />
+                            <span className="inline-flex items-center gap-1.5 text-xs text-[#756B7D]">
+                              <Building2 className="h-3.5 w-3.5 text-[#4B1C75] sm:hidden" />
                               <span>Departemen</span>
                             </span>
-                            <p className="font-bold text-sm text-[#211333] sm:mt-0.5 uppercase">{selectedDepartemen}</p>
+                            <p className="font-bold text-sm text-[#241B2B] sm:mt-0.5 uppercase">{selectedDepartemen}</p>
                           </div>
                         </div>
 
-                        <div className="space-y-3.5 sm:pl-6 pt-3.5 sm:pt-0 border-t sm:border-t-0 border-[#E8E0EF]">
+                        <div className="space-y-3.5 sm:pl-6 pt-3.5 sm:pt-0 border-t sm:border-t-0 border-[#E8E1EF]">
                           <div className="flex items-center justify-between sm:block">
-                            <span className="text-xs text-[#746A80]">Participation ID</span>
-                            <p className="font-mono font-bold text-sm text-[#211333] sm:mt-0.5">{registeredSummary.participationId}</p>
+                            <span className="text-xs text-[#756B7D]">Participation ID</span>
+                            <p className="font-mono font-bold text-sm text-[#241B2B] sm:mt-0.5">{registeredSummary.participationId}</p>
                           </div>
                           <div className="flex items-start justify-between sm:block gap-2">
-                            <span className="inline-flex items-center gap-1.5 text-xs text-[#746A80] shrink-0">
-                              <Users className="h-3.5 w-3.5 text-[#7626A8] sm:hidden" />
+                            <span className="inline-flex items-center gap-1.5 text-xs text-[#756B7D] shrink-0">
+                              <Users className="h-3.5 w-3.5 text-[#4B1C75] sm:hidden" />
                               <span>Total Anggota Circle</span>
                             </span>
-                            <p className="font-bold text-sm text-[#211333] sm:mt-0.5 text-right sm:text-left">
+                            <p className="font-bold text-sm text-[#241B2B] sm:mt-0.5 text-right sm:text-left">
                               {totalCircleHeadcount} orang (1 Leader + {members.length} Anggota)
                             </p>
                           </div>
@@ -777,8 +777,8 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                     </div>
 
                     {/* Info Callout (Ube Purple) */}
-                    <div className="mt-4 rounded-xl bg-[#F8F2FD] border border-[#E8E0EF] p-3 text-xs text-[#541A83] flex items-start gap-2 text-left">
-                      <Info className="h-4 w-4 text-[#7626A8] shrink-0 mt-0.5" />
+                    <div className="mt-4 rounded-xl bg-[#F1EAF8] border border-[#E8E1EF] p-3 text-xs text-[#4B1C75] flex items-start gap-2 text-left">
+                      <Info className="h-4 w-4 text-[#4B1C75] shrink-0 mt-0.5" />
                       <span className="leading-relaxed">
                         <strong>{isGasBackendConfigured() ? 'Catatan:' : 'Catatan Prototipe:'}</strong>{' '}
                         {isGasBackendConfigured()
@@ -792,7 +792,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       <button
                         type="button"
                         onClick={onNavigateToLogin}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6A1B9A] hover:bg-[#541A83] text-white px-6 py-3 text-sm font-semibold transition-colors min-h-[44px]"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-6 py-3 text-sm font-semibold transition-colors min-h-[44px]"
                       >
                         <span>Masuk ke Circle Workspace</span>
                         <ArrowRight className="h-4 w-4" />
@@ -805,7 +805,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           setCircleName('');
                           resetAllSelectedEmployees();
                         }}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#C8B1E4] bg-white hover:bg-[#F8F2FD] text-[#541A83] px-5 py-3 text-sm font-semibold transition-colors min-h-[44px]"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#DDC9EB] bg-white hover:bg-[#F8F5FC] text-[#4B1C75] px-5 py-3 text-sm font-semibold transition-colors min-h-[44px]"
                       >
                         <Plus className="h-4 w-4" />
                         <span>Daftarkan Circle Lain</span>
@@ -820,7 +820,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                 <button
                   type="button"
                   onClick={onNavigateToLogin}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#6A1B9A] hover:bg-[#541A83] text-white px-6 py-3 text-sm font-semibold transition-colors min-h-[46px]"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-6 py-3 text-sm font-semibold transition-colors min-h-[46px]"
                 >
                   <span>Masuk ke Circle Workspace</span>
                   <ArrowRight className="h-4 w-4" />
@@ -833,7 +833,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                     setCircleName('');
                     resetAllSelectedEmployees();
                   }}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#C8B1E4] bg-white hover:bg-[#F8F2FD] text-[#541A83] px-5 py-3 text-sm font-semibold transition-colors min-h-[46px]"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#DDC9EB] bg-white hover:bg-[#F8F5FC] text-[#4B1C75] px-5 py-3 text-sm font-semibold transition-colors min-h-[46px]"
                 >
                   <Plus className="h-4 w-4" />
                   <span>Daftarkan Circle Lain</span>
@@ -845,7 +845,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
               {/* STAGE PROGRESS INDICATOR (STEPPER) — Desktop & Mobile Mockup Match */}
               <div className="mb-5 sm:mb-6">
                 {/* Desktop / Tablet Stepper Card */}
-                <div className="hidden sm:block rounded-2xl border border-[#E8E0EF] bg-white p-2.5">
+                <div className="hidden sm:block rounded-2xl border border-[#E8E1EF] bg-white p-2.5">
                   <div className="grid grid-cols-3 gap-2.5 text-xs">
                     {/* Step 1 */}
                     <button
@@ -853,26 +853,26 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       onClick={() => handleGoToStage(1)}
                       className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition-colors ${
                         currentStage === 1
-                          ? 'bg-[#F4ECFD] border border-[#D5BBEF] text-[#541A83]'
+                          ? 'bg-[#F1EAF8] border border-[#DDC9EB] text-[#4B1C75]'
                           : currentStage > 1
-                          ? 'text-[#211333] hover:bg-[#F8F5FC] cursor-pointer'
-                          : 'text-[#746A80] cursor-not-allowed'
+                          ? 'text-[#241B2B] hover:bg-[#F8F5FC] cursor-pointer'
+                          : 'text-[#756B7D] cursor-not-allowed'
                       }`}
                     >
                       <div
                         className={`h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
                           currentStage === 1
-                            ? 'bg-[#6A1B9A] text-white'
+                            ? 'bg-[#8B3FC7] text-white'
                             : currentStage > 1
                             ? 'bg-[#DFF7EA] text-[#16A36A]'
-                            : 'bg-[#EFEBF5] text-[#746A80]'
+                            : 'bg-[#F8F5FD] border border-[#E8E1EF] text-[#756B7D]'
                         }`}
                       >
                         {currentStage > 1 ? <Check className="h-4 w-4" /> : '1'}
                       </div>
                       <div className="truncate">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#746A80]">Tahap 1</p>
-                        <p className={`text-xs font-bold truncate ${currentStage === 1 ? 'text-[#541A83]' : 'text-[#211333]'}`}>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#756B7D]">Tahap 1</p>
+                        <p className={`text-xs font-bold truncate ${currentStage === 1 ? 'text-[#4B1C75]' : 'text-[#241B2B]'}`}>
                           Informasi Circle
                         </p>
                       </div>
@@ -884,26 +884,26 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       onClick={() => handleGoToStage(2)}
                       className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition-colors ${
                         currentStage === 2
-                          ? 'bg-[#F4ECFD] border border-[#D5BBEF] text-[#541A83]'
+                          ? 'bg-[#F1EAF8] border border-[#DDC9EB] text-[#4B1C75]'
                           : currentStage > 2
-                          ? 'text-[#211333] hover:bg-[#F8F5FC] cursor-pointer'
-                          : 'text-[#746A80] cursor-not-allowed'
+                          ? 'text-[#241B2B] hover:bg-[#F8F5FC] cursor-pointer'
+                          : 'text-[#756B7D] cursor-not-allowed'
                       }`}
                     >
                       <div
                         className={`h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
                           currentStage === 2
-                            ? 'bg-[#6A1B9A] text-white'
+                            ? 'bg-[#8B3FC7] text-white'
                             : currentStage > 2
                             ? 'bg-[#DFF7EA] text-[#16A36A]'
-                            : 'bg-[#EFEBF5] text-[#746A80]'
+                            : 'bg-[#F8F5FD] border border-[#E8E1EF] text-[#756B7D]'
                         }`}
                       >
                         {currentStage > 2 ? <Check className="h-4 w-4" /> : '2'}
                       </div>
                       <div className="truncate">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#746A80]">Tahap 2</p>
-                        <p className={`text-xs font-bold truncate ${currentStage === 2 ? 'text-[#541A83]' : currentStage > 2 ? 'text-[#211333]' : 'text-[#746A80]'}`}>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#756B7D]">Tahap 2</p>
+                        <p className={`text-xs font-bold truncate ${currentStage === 2 ? 'text-[#4B1C75]' : currentStage > 2 ? 'text-[#241B2B]' : 'text-[#756B7D]'}`}>
                           Susunan Personel
                         </p>
                       </div>
@@ -915,22 +915,22 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       onClick={() => handleGoToStage(3)}
                       className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition-colors ${
                         currentStage === 3
-                          ? 'bg-[#F4ECFD] border border-[#D5BBEF] text-[#541A83]'
-                          : 'text-[#746A80] cursor-not-allowed'
+                          ? 'bg-[#F1EAF8] border border-[#DDC9EB] text-[#4B1C75]'
+                          : 'text-[#756B7D] cursor-not-allowed'
                       }`}
                     >
                       <div
                         className={`h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
                           currentStage === 3
-                            ? 'bg-[#6A1B9A] text-white'
-                            : 'bg-[#EFEBF5] text-[#746A80]'
+                            ? 'bg-[#8B3FC7] text-white'
+                            : 'bg-[#F8F5FD] border border-[#E8E1EF] text-[#756B7D]'
                         }`}
                       >
                         3
                       </div>
                       <div className="truncate">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#746A80]">Tahap 3</p>
-                        <p className={`text-xs font-bold truncate ${currentStage === 3 ? 'text-[#541A83]' : 'text-[#746A80]'}`}>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#756B7D]">Tahap 3</p>
+                        <p className={`text-xs font-bold truncate ${currentStage === 3 ? 'text-[#4B1C75]' : 'text-[#756B7D]'}`}>
                           Periksa Data
                         </p>
                       </div>
@@ -941,7 +941,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                 {/* Mobile Connected Horizontal Stepper */}
                 <div className="sm:hidden px-2 pt-1 pb-2">
                   <div className="relative flex items-start justify-between">
-                    <div className="absolute top-3.5 left-[16%] right-[16%] h-[2px] bg-[#E8E0EF]" aria-hidden="true" />
+                    <div className="absolute top-3.5 left-[16%] right-[16%] h-[2px] bg-[#E8E1EF]" aria-hidden="true" />
                     {[
                       { step: 1 as const, label: 'Informasi\nCircle' },
                       { step: 2 as const, label: 'Susunan\nPersonel' },
@@ -959,17 +959,17 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           <div
                             className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold ${
                               isActive
-                                ? 'bg-[#6A1B9A] text-white'
+                                ? 'bg-[#8B3FC7] text-white'
                                 : isDone
                                 ? 'bg-[#16A36A] text-white'
-                                : 'bg-[#EFEBF5] text-[#746A80]'
+                                : 'bg-[#F8F5FD] border border-[#E8E1EF] text-[#756B7D]'
                             }`}
                           >
                             {isDone ? <Check className="h-3.5 w-3.5" /> : item.step}
                           </div>
                           <span
                             className={`mt-1.5 text-[11px] leading-tight whitespace-pre-line ${
-                              isActive ? 'font-bold text-[#541A83]' : isDone ? 'font-semibold text-[#211333]' : 'font-medium text-[#746A80]'
+                              isActive ? 'font-bold text-[#4B1C75]' : isDone ? 'font-semibold text-[#241B2B]' : 'font-medium text-[#756B7D]'
                             }`}
                           >
                             {item.label}
@@ -988,16 +988,16 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                 <div
                   role="dialog"
                   aria-modal="true"
-                  className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A192F]/60 backdrop-blur-xs"
+                  className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B092C]/60 backdrop-blur-xs"
                 >
-                  <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-[#CBD5E1]">
+                  <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-[#E8E1EF]">
                     <div className="flex items-start gap-3 text-amber-600 mb-3">
                       <AlertTriangle className="h-6 w-6 shrink-0 mt-0.5" />
                       <div>
-                        <h3 className="text-base font-bold text-[#0F172A] font-heading">
+                        <h3 className="text-base font-bold text-[#241B2B] font-heading">
                           Peringatan Perubahan Organisasi
                         </h3>
-                        <p className="text-xs text-[#475569] mt-1 leading-relaxed">
+                        <p className="text-xs text-[#756B7D] mt-1 leading-relaxed">
                           Mengubah organisasi akan <strong>mereset</strong> personel yang telah dipilih (Circle Leader, Facilitator, Department Head, dan anggota) karena seluruh personel wajib selaras dengan Departemen.
                         </p>
                       </div>
@@ -1007,7 +1007,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       <button
                         type="button"
                         onClick={() => setPendingOrgChange(null)}
-                        className="rounded-xl border border-[#CBD5E1] bg-white px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
+                        className="rounded-xl border border-[#E8E1EF] bg-white px-4 py-2 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC]"
                       >
                         Batal
                       </button>
@@ -1036,21 +1036,21 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                 <div
                   role="dialog"
                   aria-modal="true"
-                  className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A192F]/60 backdrop-blur-xs"
+                  className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B092C]/60 backdrop-blur-xs"
                 >
-                  <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-[#CBD5E1] animate-in fade-in duration-150">
+                  <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-[#E8E1EF] animate-in fade-in duration-150">
                     <div className="flex items-start gap-3 text-amber-600 mb-3">
                       <div className="p-2 rounded-xl bg-amber-100 text-amber-700 shrink-0 mt-0.5">
                         <ArrowRightLeft className="h-5 w-5" />
                       </div>
                       <div>
-                        <h3 className="text-base font-bold text-[#0F172A] font-heading">
+                        <h3 className="text-base font-bold text-[#241B2B] font-heading">
                           Konfirmasi Pemindahan Peran Karyawan
                         </h3>
-                        <p className="text-xs text-[#475569] mt-1.5 leading-relaxed">
+                        <p className="text-xs text-[#756B7D] mt-1.5 leading-relaxed">
                           Karyawan <strong>{pendingRoleConflict.employee.namaLengkap}</strong> (NIP: {pendingRoleConflict.employee.nip}) saat ini sudah dipilih sebagai <strong>{pendingRoleConflict.previousRoleLabel}</strong>.
                         </p>
-                        <p className="text-xs text-[#0F172A] mt-2.5 font-medium bg-amber-50 p-2.5 rounded-xl border border-amber-200">
+                        <p className="text-xs text-[#241B2B] mt-2.5 font-medium bg-amber-50 p-2.5 rounded-xl border border-amber-200">
                           Apakah Anda ingin memindahkan karyawan ini menjadi <strong>{pendingRoleConflict.targetRoleLabel}</strong>?
                         </p>
                       </div>
@@ -1060,14 +1060,14 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       <button
                         type="button"
                         onClick={handleCancelRoleConflict}
-                        className="rounded-xl border border-[#CBD5E1] bg-white px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] transition-colors"
+                        className="rounded-xl border border-[#E8E1EF] bg-white px-4 py-2 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC] transition-colors"
                       >
                         Batal
                       </button>
                       <button
                         type="button"
                         onClick={handleConfirmRoleConflict}
-                        className="rounded-xl bg-[#6A1B9A] hover:bg-[#541A83] text-white px-4 py-2 text-xs font-bold transition-colors inline-flex items-center gap-1.5"
+                        className="rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-4 py-2 text-xs font-bold transition-colors inline-flex items-center gap-1.5"
                       >
                         <Check className="h-3.5 w-3.5" />
                         <span>Pindahkan & Terapkan</span>
@@ -1082,16 +1082,16 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                     STAGE 1: INFORMASI CIRCLE & ORGANISASI (AICON 2027)
                     ======================================================== */}
                 {currentStage === 1 && (
-                  <div className="rounded-2xl border border-[#E8E0EF] bg-white p-5 sm:p-7">
+                  <div className="rounded-2xl border border-[#E8E1EF] bg-white p-5 sm:p-7">
                     {/* Card Header */}
-                    <div className="flex items-center justify-between gap-3 mb-5 pb-4 border-b border-[#EFEBF5]">
+                    <div className="flex items-center justify-between gap-3 mb-5 pb-4 border-b border-[#E8E1EF]">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <Building2 className="h-5 w-5 text-[#541A83] shrink-0" />
-                        <h2 className="text-base sm:text-lg font-bold text-[#211333] font-heading truncate">
+                        <Building2 className="h-5 w-5 text-[#4B1C75] shrink-0" />
+                        <h2 className="text-base sm:text-lg font-bold text-[#241B2B] font-heading truncate">
                           Tahap 1 — Informasi Circle & Organisasi
                         </h2>
                       </div>
-                      <span className="shrink-0 text-[11px] font-semibold text-[#541A83] bg-[#F2E8FC] px-3 py-1 rounded-full">
+                      <span className="shrink-0 text-[11px] font-semibold text-[#4B1C75] bg-[#F1EAF8] px-3 py-1 rounded-full">
                         Wajib Diisi
                       </span>
                     </div>
@@ -1100,8 +1100,8 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       {/* 1. Active QCC Period — Read Only Field */}
                       <div>
                         <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <label className="text-xs sm:text-[13px] font-bold text-[#211333] flex items-center gap-1.5">
-                            <Calendar className="h-3.5 w-3.5 text-[#541A83]" />
+                          <label className="text-xs sm:text-[13px] font-bold text-[#241B2B] flex items-center gap-1.5">
+                            <Calendar className="h-3.5 w-3.5 text-[#4B1C75]" />
                             <span>Periode QCC Aktif</span>
                           </label>
                           <span
@@ -1114,21 +1114,21 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                             Status: {effectivePeriod.status}
                           </span>
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8E0EF] bg-[#FAF8FC] py-3 px-4 text-sm text-[#211333]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] py-3 px-4 text-sm text-[#241B2B]">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-[#211333]">{effectivePeriod.periodName}</span>
-                            <span className="text-xs text-[#746A80] font-mono">({effectivePeriod.periodId})</span>
+                            <span className="font-bold text-[#241B2B]">{effectivePeriod.periodName}</span>
+                            <span className="text-xs text-[#756B7D] font-mono">({effectivePeriod.periodId})</span>
                           </div>
-                          <span className="text-[11px] font-medium text-[#746A80]">Terkonfigurasi Sistem</span>
+                          <span className="text-[11px] font-medium text-[#756B7D]">Terkonfigurasi Sistem</span>
                         </div>
-                        <p className="mt-1.5 text-[11.5px] text-[#746A80]">
+                        <p className="mt-1.5 text-[11.5px] text-[#756B7D]">
                           Periode dan kode akan terisi otomatis sesuai periode yang sedang aktif.
                         </p>
                       </div>
 
                       {/* 2. Circle Name with Real-Time Season Uniqueness Check */}
                       <div>
-                        <label htmlFor="circle-name-input" className="block text-xs sm:text-[13px] font-bold text-[#211333] mb-1.5">
+                        <label htmlFor="circle-name-input" className="block text-xs sm:text-[13px] font-bold text-[#241B2B] mb-1.5">
                           Nama Circle <span className="text-[#DC4C5A]">*</span>
                         </label>
                         <input
@@ -1138,14 +1138,14 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           value={circleName}
                           onChange={(e) => setCircleName(e.target.value)}
                           placeholder="Contoh: QCC Laser Flow, QCC The Next Generation"
-                          className={`w-full rounded-xl border py-2.5 sm:py-3 px-4 text-sm text-[#211333] placeholder-[#9B90A8] transition-colors focus:outline-none focus:ring-2 ${
+                          className={`w-full rounded-xl border py-2.5 sm:py-3 px-4 text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 ${
                             attemptedStage1Submit && !circleName.trim()
                               ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
                               : circleName.trim()
                               ? circleNameCheck.isAvailable
                                 ? 'border-[#16A36A] bg-white focus:border-[#16A36A] focus:ring-[#16A36A]/20'
                                 : 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
-                              : 'border-[#E8E0EF] bg-white focus:border-[#7626A8] focus:ring-[#A34BE0]/20'
+                              : 'border-[#E8E1EF] bg-white focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
                           }`}
                         />
 
@@ -1172,7 +1172,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           </div>
                         )}
 
-                        <p className="mt-1.5 text-[11.5px] text-[#746A80]">
+                        <p className="mt-1.5 text-[11.5px] text-[#756B7D]">
                           Nama Circle harus unik, relevan, dan mencerminkan tema improvement yang disepakati.
                         </p>
                       </div>
@@ -1181,12 +1181,12 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       <div>
                         <label
                           htmlFor="circle-password-input"
-                          className="block text-xs sm:text-[13px] font-bold text-[#211333] mb-1.5"
+                          className="block text-xs sm:text-[13px] font-bold text-[#241B2B] mb-1.5"
                         >
                           Password <span className="text-[#DC4C5A]">*</span>
                         </label>
                         <div className="relative">
-                          <Lock className="h-4 w-4 text-[#746A80] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
+                          <Lock className="h-4 w-4 text-[#756B7D] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
                           <input
                             id="circle-password-input"
                             type={showCirclePassword ? 'text' : 'password'}
@@ -1195,19 +1195,19 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                             value={circlePassword}
                             onChange={(e) => setCirclePassword(e.target.value)}
                             placeholder="Buat password akun Circle (minimal 6 karakter)"
-                            className={`w-full rounded-xl border py-2.5 sm:py-3 pl-10 pr-11 text-sm text-[#211333] placeholder-[#9B90A8] transition-colors focus:outline-none focus:ring-2 ${
+                            className={`w-full rounded-xl border py-2.5 sm:py-3 pl-10 pr-11 text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 ${
                               attemptedStage1Submit && circlePassword.trim().length < 6
                                 ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
                                 : circlePassword.trim().length >= 6
                                 ? 'border-[#16A36A] bg-white focus:border-[#16A36A] focus:ring-[#16A36A]/20'
-                                : 'border-[#E8E0EF] bg-white focus:border-[#7626A8] focus:ring-[#A34BE0]/20'
+                                : 'border-[#E8E1EF] bg-white focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
                             }`}
                           />
                           <button
                             type="button"
                             onClick={() => setShowCirclePassword(prev => !prev)}
                             aria-label={showCirclePassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-[#746A80] hover:text-[#541A83] hover:bg-[#F2E8FC] transition-colors"
+                            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-[#756B7D] hover:text-[#4B1C75] hover:bg-[#F1EAF8] transition-colors"
                           >
                             {showCirclePassword ? (
                               <EyeOff className="h-4 w-4" />
@@ -1233,22 +1233,22 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                             </div>
                           )}
 
-                        <p className="mt-1.5 text-[11.5px] text-[#746A80]">
+                        <p className="mt-1.5 text-[11.5px] text-[#756B7D]">
                           Password ini digunakan untuk login ke Circle Workspace AICON 2027.
                         </p>
                       </div>
 
                       {/* 3. Strict Organization Hierarchy: Division -> Sub Division -> Department */}
                       <div className="pt-1">
-                        <div className="flex items-center gap-1.5 text-xs sm:text-[13px] font-bold text-[#211333] mb-2.5">
-                          <Layers className="h-3.5 w-3.5 text-[#541A83]" />
+                        <div className="flex items-center gap-1.5 text-xs sm:text-[13px] font-bold text-[#241B2B] mb-2.5">
+                          <Layers className="h-3.5 w-3.5 text-[#4B1C75]" />
                           <span>Struktur Organisasi (Divisi → Sub Divisi → Departemen)</span>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                           {/* Division */}
                           <div>
-                            <label htmlFor="reg-division" className="block text-xs font-semibold text-[#211333] mb-1.5">
+                            <label htmlFor="reg-division" className="block text-xs font-semibold text-[#241B2B] mb-1.5">
                               1. Divisi <span className="text-[#DC4C5A]">*</span>
                             </label>
                             <select
@@ -1256,10 +1256,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                               required
                               value={selectedDivisi}
                               onChange={(e) => handleDivisiSelect(e.target.value)}
-                              className={`w-full rounded-xl border bg-white py-2.5 px-3.5 text-xs sm:text-sm text-[#211333] transition-colors focus:outline-none focus:ring-2 ${
+                              className={`w-full rounded-xl border bg-white py-2.5 px-3.5 text-xs sm:text-sm text-[#241B2B] transition-colors focus:outline-none focus:ring-2 ${
                                 attemptedStage1Submit && !selectedDivisi
                                   ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
-                                  : 'border-[#E8E0EF] focus:border-[#7626A8] focus:ring-[#A34BE0]/20'
+                                  : 'border-[#E8E1EF] focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
                               }`}
                             >
                               <option value="">
@@ -1281,7 +1281,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
 
                           {/* Sub Division */}
                           <div>
-                            <label htmlFor="reg-subdivision" className="block text-xs font-semibold text-[#211333] mb-1.5">
+                            <label htmlFor="reg-subdivision" className="block text-xs font-semibold text-[#241B2B] mb-1.5">
                               2. Sub Divisi <span className="text-[#DC4C5A]">*</span>
                             </label>
                             <select
@@ -1290,10 +1290,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                               disabled={!selectedDivisi}
                               value={selectedSubDivisi}
                               onChange={(e) => handleSubDivisiSelect(e.target.value)}
-                              className={`w-full rounded-xl border bg-white py-2.5 px-3.5 text-xs sm:text-sm text-[#211333] transition-colors focus:outline-none focus:ring-2 disabled:bg-[#FAF8FC] disabled:text-[#9B90A8] disabled:cursor-not-allowed ${
+                              className={`w-full rounded-xl border bg-white py-2.5 px-3.5 text-xs sm:text-sm text-[#241B2B] transition-colors focus:outline-none focus:ring-2 disabled:bg-[#F8F5FD] disabled:text-[#756B7D] disabled:cursor-not-allowed ${
                                 attemptedStage1Submit && !selectedSubDivisi
                                   ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
-                                  : 'border-[#E8E0EF] focus:border-[#7626A8] focus:ring-[#A34BE0]/20'
+                                  : 'border-[#E8E1EF] focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
                               }`}
                             >
                               <option value="">
@@ -1315,7 +1315,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
 
                           {/* Department */}
                           <div>
-                            <label htmlFor="reg-department" className="block text-xs font-semibold text-[#211333] mb-1.5">
+                            <label htmlFor="reg-department" className="block text-xs font-semibold text-[#241B2B] mb-1.5">
                               3. Departemen <span className="text-[#DC4C5A]">*</span>
                             </label>
                             <select
@@ -1324,10 +1324,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                               disabled={!selectedSubDivisi}
                               value={selectedDepartemen}
                               onChange={(e) => handleDepartemenSelect(e.target.value)}
-                              className={`w-full rounded-xl border bg-white py-2.5 px-3.5 text-xs sm:text-sm text-[#211333] transition-colors focus:outline-none focus:ring-2 disabled:bg-[#FAF8FC] disabled:text-[#9B90A8] disabled:cursor-not-allowed ${
+                              className={`w-full rounded-xl border bg-white py-2.5 px-3.5 text-xs sm:text-sm text-[#241B2B] transition-colors focus:outline-none focus:ring-2 disabled:bg-[#F8F5FD] disabled:text-[#756B7D] disabled:cursor-not-allowed ${
                                 attemptedStage1Submit && !selectedDepartemen
                                   ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
-                                  : 'border-[#E8E0EF] focus:border-[#7626A8] focus:ring-[#A34BE0]/20'
+                                  : 'border-[#E8E1EF] focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
                               }`}
                             >
                               <option value="">
@@ -1348,18 +1348,18 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           </div>
                         </div>
 
-                        <p className="mt-2 text-[11.5px] text-[#746A80]">
+                        <p className="mt-2 text-[11.5px] text-[#756B7D]">
                           Pilih organisasi tertinggi di mana Circle Anda berada sesuai struktur perusahaan.
                         </p>
                       </div>
                     </div>
 
                     {/* Stage 1 Actions (Integrated cleanly at bottom of card — 100% Mockup Match) */}
-                    <div className="mt-7 pt-5 border-t border-[#EFEBF5] flex items-center justify-between gap-3">
+                    <div className="mt-7 pt-5 border-t border-[#E8E1EF] flex items-center justify-between gap-3">
                       <button
                         type="button"
                         onClick={handleSaveDraft}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#C8B1E4] bg-white hover:bg-[#F8F2FD] text-[#541A83] py-2.5 px-4 text-xs sm:text-sm font-semibold transition-colors min-h-[42px]"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#DDC9EB] bg-white hover:bg-[#F8F5FC] text-[#4B1C75] py-2.5 px-4 text-xs sm:text-sm font-semibold transition-colors min-h-[42px]"
                       >
                         <Save className="h-4 w-4" />
                         <span>Simpan Draft</span>
@@ -1368,7 +1368,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       <button
                         type="button"
                         onClick={handleProceedToStage2}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6A1B9A] hover:bg-[#541A83] text-white py-2.5 px-5 sm:px-6 text-xs sm:text-sm font-semibold transition-colors min-h-[42px]"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] text-white py-2.5 px-5 sm:px-6 text-xs sm:text-sm font-semibold transition-colors min-h-[42px]"
                       >
                         <span className="hidden sm:inline">Lanjut ke Susunan Personel</span>
                         <span className="sm:hidden">Lanjut</span>
@@ -1384,19 +1384,19 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                 {currentStage === 2 && (
                   <div className="space-y-4 sm:space-y-5">
                     {/* Active Organization Context Bar */}
-                    <div className="rounded-xl border border-[#E8E0EF] bg-white px-4 py-3 text-xs flex items-center justify-between flex-wrap gap-2.5">
+                    <div className="rounded-xl border border-[#E8E1EF] bg-white px-4 py-3 text-xs flex items-center justify-between flex-wrap gap-2.5">
                       <div className="flex items-center gap-2 min-w-0">
-                        <Building2 className="h-4 w-4 text-[#541A83] shrink-0" />
-                        <span className="text-[#211333] truncate">
-                          <span className="text-[#746A80]">Departemen Terpilih:</span>{' '}
+                        <Building2 className="h-4 w-4 text-[#4B1C75] shrink-0" />
+                        <span className="text-[#241B2B] truncate">
+                          <span className="text-[#756B7D]">Departemen Terpilih:</span>{' '}
                           <strong>{selectedDepartemen}</strong>{' '}
-                          <span className="text-[#746A80]">({selectedSubDivisi} &gt; {selectedDivisi})</span>
+                          <span className="text-[#756B7D]">({selectedSubDivisi} &gt; {selectedDivisi})</span>
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setCurrentStage(1)}
-                        className="shrink-0 rounded-lg bg-[#F2E8FC] hover:bg-[#E8D2FA] text-[#541A83] px-3 py-1.5 text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+                        className="shrink-0 rounded-lg bg-[#F1EAF8] hover:bg-[#DDC9EB] text-[#4B1C75] px-3 py-1.5 text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-colors"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
                         <span>Ubah Organisasi</span>
@@ -1404,49 +1404,49 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                     </div>
 
                     {/* 1. Circle Leader */}
-                    <div className={`rounded-2xl border bg-white p-5 sm:p-6 transition-colors ${attemptedStage2Submit && !leader ? 'border-[#DC4C5A] bg-[#FDECEF]/15' : 'border-[#E8E0EF]'}`}>
+                    <div className={`rounded-2xl border bg-white p-5 sm:p-6 transition-colors ${attemptedStage2Submit && !leader ? 'border-[#DC4C5A] bg-[#FDECEF]/15' : 'border-[#E8E1EF]'}`}>
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <div className="flex items-center gap-2">
-                          <User className="h-4 w-4 text-[#541A83]" />
-                          <h2 className="text-sm sm:text-base font-bold text-[#211333] font-heading">
+                          <User className="h-4 w-4 text-[#4B1C75]" />
+                          <h2 className="text-sm sm:text-base font-bold text-[#241B2B] font-heading">
                             Circle Leader <span className="text-[#DC4C5A]">*</span>
                           </h2>
                         </div>
                         <button
                           type="button"
                           onClick={() => setSearchTarget('leader')}
-                          className="text-[11px] font-semibold text-[#541A83] bg-[#F2E8FC] hover:bg-[#E8D2FA] px-3 py-1 rounded-full transition-colors"
+                          className="text-[11px] font-semibold text-[#4B1C75] bg-[#F1EAF8] hover:bg-[#DDC9EB] px-3 py-1 rounded-full transition-colors"
                         >
                           Pilih dari Daftar Karyawan
                         </button>
                       </div>
 
-                      <p className="text-xs text-[#746A80] mb-3.5">
+                      <p className="text-xs text-[#756B7D] mb-3.5">
                         Circle Leader mengkoordinasikan seluruh pelaksanaan perbaikan (PDCA) di dalam Circle.
                       </p>
 
                       {leader ? (
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-[#A34BE0] bg-[#F8F2FD]">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-[#4B1C75] bg-[#F1EAF8]">
                           <div className="flex items-start gap-3">
-                            <div className="h-10 w-10 rounded-full bg-[#F2E8FC] border border-[#D5BBEF] flex items-center justify-center text-xs font-bold text-[#541A83] shrink-0 mt-0.5">
+                            <div className="h-10 w-10 rounded-full bg-[#F1EAF8] border border-[#DDC9EB] flex items-center justify-center text-xs font-bold text-[#4B1C75] shrink-0 mt-0.5">
                               {leader.namaPanggilan.substring(0, 2).toUpperCase()}
                             </div>
                             <div>
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-sm font-bold text-[#211333]">{leader.namaLengkap}</span>
-                                <span className="text-[11px] font-mono text-[#211333] bg-white border border-[#E8E0EF] px-2 py-0.5 rounded-md">
+                                <span className="text-sm font-bold text-[#241B2B]">{leader.namaLengkap}</span>
+                                <span className="text-[11px] font-mono text-[#241B2B] bg-white border border-[#E8E1EF] px-2 py-0.5 rounded-md">
                                   NIP: {leader.nip}
                                 </span>
                                 {leader.levelJabatan && (
-                                  <span className="text-[10.5px] font-semibold text-[#541A83] bg-[#F2E8FC] px-2 py-0.5 rounded-md">
+                                  <span className="text-[10.5px] font-semibold text-[#4B1C75] bg-[#F1EAF8] px-2 py-0.5 rounded-md">
                                     Level: {leader.levelJabatan}
                                   </span>
                                 )}
                               </div>
-                              <div className="mt-1 flex items-center gap-2 text-xs text-[#746A80]">
+                              <div className="mt-1 flex items-center gap-2 text-xs text-[#756B7D]">
                                 <span>Dept: {leader.departemen}</span>
-                                <span className="text-[#D8CCE6]">·</span>
-                                <span className="text-[#541A83] font-medium">{leader.jabatan || 'Circle Leader'}</span>
+                                <span className="text-[#DDC9EB]">·</span>
+                                <span className="text-[#4B1C75] font-medium">{leader.jabatan || 'Circle Leader'}</span>
                               </div>
                             </div>
                           </div>
@@ -1454,23 +1454,23 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           <button
                             type="button"
                             onClick={() => setSearchTarget('leader')}
-                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D5BBEF] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#541A83] hover:bg-[#F2E8FC] transition-colors shrink-0"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DDC9EB] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors shrink-0"
                           >
                             <Edit3 className="h-3.5 w-3.5" />
                             <span>Ganti Leader</span>
                           </button>
                         </div>
                       ) : (
-                        <div className={`text-center p-5 rounded-xl border border-dashed ${attemptedStage2Submit ? 'border-[#DC4C5A] bg-[#FDECEF]/30' : 'border-[#D8CCE6] bg-[#FAF8FC]'}`}>
-                          <User className="h-6 w-6 text-[#9B90A8] mx-auto mb-1.5" />
-                          <p className="text-xs font-bold text-[#211333]">Belum ada Circle Leader yang dipilih</p>
-                          <p className="text-[11.5px] text-[#746A80] mt-0.5 mb-3">
+                        <div className={`text-center p-5 rounded-xl border border-dashed ${attemptedStage2Submit ? 'border-[#DC4C5A] bg-[#FDECEF]/30' : 'border-[#DDC9EB] bg-[#F8F5FD]'}`}>
+                          <User className="h-6 w-6 text-[#756B7D] mx-auto mb-1.5" />
+                          <p className="text-xs font-bold text-[#241B2B]">Belum ada Circle Leader yang dipilih</p>
+                          <p className="text-[11.5px] text-[#756B7D] mt-0.5 mb-3">
                             Pilih karyawan dalam departemen "{selectedDepartemen}" yang sesuai untuk menjadi Circle Leader.
                           </p>
                           <button
                             type="button"
                             onClick={() => setSearchTarget('leader')}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-[#6A1B9A] hover:bg-[#541A83] text-white px-5 py-2 text-xs font-semibold transition-colors"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-5 py-2 text-xs font-semibold transition-colors"
                           >
                             <Plus className="h-3.5 w-3.5" />
                             <span>Pilih Circle Leader</span>
@@ -1486,11 +1486,11 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                     </div>
 
                     {/* 2. Anggota Circle (Min 2, Max 11 additional members) */}
-                    <div className={`rounded-2xl border bg-white p-5 sm:p-6 transition-colors ${attemptedStage2Submit && (members.length < 2 || members.length > 11) ? 'border-[#DC4C5A] bg-[#FDECEF]/15' : 'border-[#E8E0EF]'}`}>
+                    <div className={`rounded-2xl border bg-white p-5 sm:p-6 transition-colors ${attemptedStage2Submit && (members.length < 2 || members.length > 11) ? 'border-[#DC4C5A] bg-[#FDECEF]/15' : 'border-[#E8E1EF]'}`}>
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-2">
                         <div className="flex items-center gap-2">
-                          <Users className="h-4 w-4 text-[#541A83]" />
-                          <h2 className="text-sm sm:text-base font-bold text-[#211333] font-heading">
+                          <Users className="h-4 w-4 text-[#4B1C75]" />
+                          <h2 className="text-sm sm:text-base font-bold text-[#241B2B] font-heading">
                             Anggota Circle <span className="text-[#DC4C5A]">*</span>
                           </h2>
                         </div>
@@ -1505,21 +1505,21 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           >
                             Anggota: <strong>{additionalMembersCount}</strong> (Min 2, Maks 11)
                           </span>
-                          <span className="px-2.5 py-1 rounded-full bg-[#F8F5FC] border border-[#E8E0EF] text-[#746A80] font-medium">
-                            Total Circle: <strong className="text-[#211333]">{totalCircleHeadcount}</strong>, Maks 12
+                          <span className="px-2.5 py-1 rounded-full bg-[#F8F5FC] border border-[#E8E1EF] text-[#756B7D] font-medium">
+                            Total Circle: <strong className="text-[#241B2B]">{totalCircleHeadcount}</strong>, Maks 12
                           </span>
                         </div>
                       </div>
 
                       <div className="flex items-center justify-between mb-3.5 flex-wrap gap-2">
-                        <p className="text-xs text-[#746A80]">
+                        <p className="text-xs text-[#756B7D]">
                           Tambahkan rekan kerja dalam satu departemen sebagai anggota Circle (minimal 2 anggota).
                         </p>
                         <button
                           type="button"
                           disabled={members.length >= 11}
                           onClick={() => setSearchTarget('member')}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#6A1B9A] hover:bg-[#541A83] text-white px-4 py-1.5 text-xs font-semibold transition-colors disabled:bg-[#D8CCE6] disabled:cursor-not-allowed"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-4 py-1.5 text-xs font-semibold transition-colors disabled:bg-[#E8E1EF] disabled:cursor-not-allowed"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           <span>Tambah Anggota</span>
@@ -1527,16 +1527,16 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       </div>
 
                       {members.length === 0 ? (
-                        <div className={`text-center p-5 rounded-xl border border-dashed ${attemptedStage2Submit ? 'border-[#DC4C5A] bg-[#FDECEF]/30' : 'border-[#D8CCE6] bg-[#FAF8FC]'}`}>
-                          <Users className="h-6 w-6 text-[#9B90A8] mx-auto mb-1.5" />
-                          <p className="text-xs font-bold text-[#211333]">Belum ada anggota yang ditambahkan</p>
-                          <p className="text-[11.5px] text-[#746A80] mt-0.5 mb-2.5">
+                        <div className={`text-center p-5 rounded-xl border border-dashed ${attemptedStage2Submit ? 'border-[#DC4C5A] bg-[#FDECEF]/30' : 'border-[#DDC9EB] bg-[#F8F5FD]'}`}>
+                          <Users className="h-6 w-6 text-[#756B7D] mx-auto mb-1.5" />
+                          <p className="text-xs font-bold text-[#241B2B]">Belum ada anggota yang ditambahkan</p>
+                          <p className="text-[11.5px] text-[#756B7D] mt-0.5 mb-2.5">
                             Tambahkan minimal 2 anggota untuk memenuhi syarat pendaftaran.
                           </p>
                           <button
                             type="button"
                             onClick={() => setSearchTarget('member')}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#541A83] hover:text-[#7626A8] hover:underline"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#4B1C75] hover:text-[#32114E] hover:underline"
                           >
                             <Plus className="h-3.5 w-3.5" />
                             <span>Pilih Anggota dari Master Karyawan</span>
@@ -1547,28 +1547,28 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           {members.map((m, idx) => (
                             <div
                               key={m.employeeId}
-                              className="flex items-center justify-between gap-3 p-3 rounded-xl border border-[#E8E0EF] bg-[#FAF8FC]"
+                              className="flex items-center justify-between gap-3 p-3 rounded-xl border border-[#E8E1EF] bg-[#F8F5FD]"
                             >
                               <div className="flex items-start gap-3">
-                                <span className="text-xs font-mono font-semibold text-[#746A80] w-5 text-center mt-0.5">
+                                <span className="text-xs font-mono font-semibold text-[#756B7D] w-5 text-center mt-0.5">
                                   {idx + 1}.
                                 </span>
                                 <div>
                                   <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-xs sm:text-sm font-bold text-[#211333]">{m.namaLengkap}</span>
-                                    <span className="text-[11px] font-mono text-[#211333] bg-white border border-[#E8E0EF] px-2 py-0.5 rounded-md">
+                                    <span className="text-xs sm:text-sm font-bold text-[#241B2B]">{m.namaLengkap}</span>
+                                    <span className="text-[11px] font-mono text-[#241B2B] bg-white border border-[#E8E1EF] px-2 py-0.5 rounded-md">
                                       NIP: {m.nip}
                                     </span>
                                     {m.levelJabatan && (
-                                      <span className="text-[10.5px] font-semibold text-[#541A83] bg-[#F2E8FC] px-2 py-0.5 rounded-md">
+                                      <span className="text-[10.5px] font-semibold text-[#4B1C75] bg-[#F1EAF8] px-2 py-0.5 rounded-md">
                                         Level: {m.levelJabatan}
                                       </span>
                                     )}
                                   </div>
-                                  <div className="mt-0.5 flex items-center gap-2 text-[11.5px] text-[#746A80]">
+                                  <div className="mt-0.5 flex items-center gap-2 text-[11.5px] text-[#756B7D]">
                                     <span>Dept: {m.departemen}</span>
-                                    <span className="text-[#D8CCE6]">·</span>
-                                    <span className="text-[#541A83] font-medium">{m.jabatan || 'Anggota'}</span>
+                                    <span className="text-[#DDC9EB]">·</span>
+                                    <span className="text-[#4B1C75] font-medium">{m.jabatan || 'Anggota'}</span>
                                   </div>
                                 </div>
                               </div>
@@ -1576,7 +1576,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleRemoveMember(m.employeeId)}
-                                className="rounded-lg p-1.5 text-[#9B90A8] hover:text-[#DC4C5A] hover:bg-[#FDECEF] transition-colors"
+                                className="rounded-lg p-1.5 text-[#756B7D] hover:text-[#DC4C5A] hover:bg-[#FDECEF] transition-colors"
                                 title="Hapus anggota"
                                 aria-label={`Hapus ${m.namaLengkap}`}
                               >
@@ -1597,33 +1597,33 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                     {/* 3. Facilitator & 4. Department Head */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {/* Facilitator */}
-                      <div className={`rounded-2xl border bg-white p-5 transition-colors ${attemptedStage2Submit && !facilitator ? 'border-[#DC4C5A] bg-[#FDECEF]/15' : 'border-[#E8E0EF]'}`}>
+                      <div className={`rounded-2xl border bg-white p-5 transition-colors ${attemptedStage2Submit && !facilitator ? 'border-[#DC4C5A] bg-[#FDECEF]/15' : 'border-[#E8E1EF]'}`}>
                         <div className="flex items-center justify-between gap-2 mb-2">
                           <div className="flex items-center gap-2">
-                            <Compass className="h-4 w-4 text-[#541A83]" />
-                            <h2 className="text-sm font-bold text-[#211333]">
+                            <Compass className="h-4 w-4 text-[#4B1C75]" />
+                            <h2 className="text-sm font-bold text-[#241B2B]">
                               Facilitator <span className="text-[#DC4C5A]">*</span>
                             </h2>
                           </div>
-                          <span className="text-[10.5px] font-medium text-[#746A80] bg-[#F8F5FC] border border-[#E8E0EF] px-2.5 py-0.5 rounded-full">
+                          <span className="text-[10.5px] font-medium text-[#756B7D] bg-[#F8F5FC] border border-[#E8E1EF] px-2.5 py-0.5 rounded-full">
                             Advisory · Luar Anggota
                           </span>
                         </div>
-                        <p className="text-[11.5px] text-[#746A80] mb-3.5 leading-relaxed">
+                        <p className="text-[11.5px] text-[#756B7D] mb-3.5 leading-relaxed">
                           Memberikan bimbingan metodologi dan dukungan teknis selama proses improvement.
                         </p>
 
                         {facilitator ? (
-                          <div className="p-3 rounded-xl border border-[#D5BBEF] bg-[#F8F2FD] flex items-center justify-between gap-2">
+                          <div className="p-3 rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] flex items-center justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="text-xs font-bold text-[#211333] truncate">{facilitator.namaLengkap}</p>
-                              <p className="text-[11px] font-mono text-[#746A80]">NIP: {facilitator.nip}</p>
-                              <p className="text-[11px] text-[#541A83] font-medium truncate">{facilitator.jabatan || 'Facilitator'}</p>
+                              <p className="text-xs font-bold text-[#241B2B] truncate">{facilitator.namaLengkap}</p>
+                              <p className="text-[11px] font-mono text-[#756B7D]">NIP: {facilitator.nip}</p>
+                              <p className="text-[11px] text-[#4B1C75] font-medium truncate">{facilitator.jabatan || 'Facilitator'}</p>
                             </div>
                             <button
                               type="button"
                               onClick={() => setSearchTarget('facilitator')}
-                              className="text-xs font-semibold text-[#541A83] hover:text-[#7626A8] hover:underline shrink-0"
+                              className="text-xs font-semibold text-[#4B1C75] hover:text-[#32114E] hover:underline shrink-0"
                             >
                               Ganti
                             </button>
@@ -1632,7 +1632,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           <button
                             type="button"
                             onClick={() => setSearchTarget('facilitator')}
-                            className={`w-full text-center py-2.5 px-4 rounded-xl border text-xs font-semibold text-[#541A83] hover:bg-[#F8F2FD] transition-colors ${attemptedStage2Submit ? 'border-[#DC4C5A] bg-[#FDECEF]/30' : 'border-[#D8CCE6] bg-white'}`}
+                            className={`w-full text-center py-2.5 px-4 rounded-xl border text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors ${attemptedStage2Submit ? 'border-[#DC4C5A] bg-[#FDECEF]/30' : 'border-[#DDC9EB] bg-white'}`}
                           >
                             + Pilih Facilitator
                           </button>
@@ -1646,33 +1646,33 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       </div>
 
                       {/* Department Head */}
-                      <div className={`rounded-2xl border bg-white p-5 transition-colors ${attemptedStage2Submit && !deptHead ? 'border-[#DC4C5A] bg-[#FDECEF]/15' : 'border-[#E8E0EF]'}`}>
+                      <div className={`rounded-2xl border bg-white p-5 transition-colors ${attemptedStage2Submit && !deptHead ? 'border-[#DC4C5A] bg-[#FDECEF]/15' : 'border-[#E8E1EF]'}`}>
                         <div className="flex items-center justify-between gap-2 mb-2">
                           <div className="flex items-center gap-2">
-                            <ShieldCheck className="h-4 w-4 text-[#541A83]" />
-                            <h2 className="text-sm font-bold text-[#211333]">
+                            <ShieldCheck className="h-4 w-4 text-[#4B1C75]" />
+                            <h2 className="text-sm font-bold text-[#241B2B]">
                               Department Head <span className="text-[#DC4C5A]">*</span>
                             </h2>
                           </div>
-                          <span className="text-[10.5px] font-semibold text-[#541A83] bg-[#F2E8FC] px-2.5 py-0.5 rounded-full">
+                          <span className="text-[10.5px] font-semibold text-[#4B1C75] bg-[#F1EAF8] px-2.5 py-0.5 rounded-full">
                             Wajib (Minimal 1)
                           </span>
                         </div>
-                        <p className="text-[11.5px] text-[#746A80] mb-3.5 leading-relaxed">
+                        <p className="text-[11.5px] text-[#756B7D] mb-3.5 leading-relaxed">
                           Sponsor dan pemberi persetujuan resmi di tingkat departemen.
                         </p>
 
                         {deptHead ? (
-                          <div className="p-3 rounded-xl border border-[#D5BBEF] bg-[#F8F2FD] flex items-center justify-between gap-2">
+                          <div className="p-3 rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] flex items-center justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="text-xs font-bold text-[#211333] truncate">{deptHead.namaLengkap}</p>
-                              <p className="text-[11px] font-mono text-[#746A80]">NIP: {deptHead.nip}</p>
-                              <p className="text-[11px] text-[#541A83] font-medium truncate">{deptHead.jabatan || 'Dept Head'}</p>
+                              <p className="text-xs font-bold text-[#241B2B] truncate">{deptHead.namaLengkap}</p>
+                              <p className="text-[11px] font-mono text-[#756B7D]">NIP: {deptHead.nip}</p>
+                              <p className="text-[11px] text-[#4B1C75] font-medium truncate">{deptHead.jabatan || 'Dept Head'}</p>
                             </div>
                             <button
                               type="button"
                               onClick={() => setSearchTarget('deptHead')}
-                              className="text-xs font-semibold text-[#541A83] hover:text-[#7626A8] hover:underline shrink-0"
+                              className="text-xs font-semibold text-[#4B1C75] hover:text-[#32114E] hover:underline shrink-0"
                             >
                               Ganti
                             </button>
@@ -1681,7 +1681,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           <button
                             type="button"
                             onClick={() => setSearchTarget('deptHead')}
-                            className={`w-full text-center py-2.5 px-4 rounded-xl border text-xs font-semibold text-[#541A83] hover:bg-[#F8F2FD] transition-colors ${attemptedStage2Submit ? 'border-[#DC4C5A] bg-[#FDECEF]/30' : 'border-[#D8CCE6] bg-white'}`}
+                            className={`w-full text-center py-2.5 px-4 rounded-xl border text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors ${attemptedStage2Submit ? 'border-[#DC4C5A] bg-[#FDECEF]/30' : 'border-[#DDC9EB] bg-white'}`}
                           >
                             + Pilih Department Head
                           </button>
@@ -1696,21 +1696,21 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                     </div>
 
                     {/* 5. Kontak Resmi Circle */}
-                    <div className="rounded-2xl border border-[#E8E0EF] bg-white p-5 sm:p-6">
-                      <div className="flex items-center gap-2 mb-4 pb-3 border-b border-[#EFEBF5]">
-                        <Mail className="h-4 w-4 text-[#541A83]" />
-                        <h2 className="text-sm sm:text-base font-bold text-[#211333] font-heading">
+                    <div className="rounded-2xl border border-[#E8E1EF] bg-white p-5 sm:p-6">
+                      <div className="flex items-center gap-2 mb-4 pb-3 border-b border-[#E8E1EF]">
+                        <Mail className="h-4 w-4 text-[#4B1C75]" />
+                        <h2 className="text-sm sm:text-base font-bold text-[#241B2B] font-heading">
                           Informasi Kontak Circle
                         </h2>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                          <label htmlFor="reg-contact-email" className="block text-xs font-bold text-[#211333] mb-1.5">
+                          <label htmlFor="reg-contact-email" className="block text-xs font-bold text-[#241B2B] mb-1.5">
                             Email Resmi Circle <span className="text-[#DC4C5A]">*</span>
                           </label>
                           <div className="relative">
-                            <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9B90A8]" />
+                            <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#756B7D]" />
                             <input
                               id="reg-contact-email"
                               type="email"
@@ -1718,10 +1718,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                               value={contactEmail}
                               onChange={(e) => setContactEmail(e.target.value)}
                               placeholder="contoh: qcc@company.com"
-                              className={`w-full rounded-xl border bg-white py-2.5 pl-10 pr-3.5 text-xs sm:text-sm text-[#211333] placeholder-[#9B90A8] transition-colors focus:outline-none focus:ring-2 ${
+                              className={`w-full rounded-xl border bg-white py-2.5 pl-10 pr-3.5 text-xs sm:text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 ${
                                 attemptedStage2Submit && (!contactEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim()))
                                   ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
-                                  : 'border-[#E8E0EF] focus:border-[#7626A8] focus:ring-[#A34BE0]/20'
+                                  : 'border-[#E8E1EF] focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
                               }`}
                             />
                           </div>
@@ -1731,16 +1731,16 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                               <span>Email resmi Circle wajib diisi dengan alamat email yang valid.</span>
                             </p>
                           ) : (
-                            <p className="mt-1 text-[11px] text-[#746A80]">Untuk notifikasi jadwal konvensi & evaluasi.</p>
+                            <p className="mt-1 text-[11px] text-[#756B7D]">Untuk notifikasi jadwal konvensi & evaluasi.</p>
                           )}
                         </div>
 
                         <div>
-                          <label htmlFor="reg-contact-phone" className="block text-xs font-bold text-[#211333] mb-1.5">
+                          <label htmlFor="reg-contact-phone" className="block text-xs font-bold text-[#241B2B] mb-1.5">
                             Nomor WhatsApp / Telepon <span className="text-[#DC4C5A]">*</span>
                           </label>
                           <div className="relative">
-                            <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9B90A8]" />
+                            <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#756B7D]" />
                             <input
                               id="reg-contact-phone"
                               type="tel"
@@ -1748,10 +1748,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                               value={contactPhone}
                               onChange={(e) => setContactPhone(e.target.value)}
                               placeholder="contoh: 0812-3456-7890"
-                              className={`w-full rounded-xl border bg-white py-2.5 pl-10 pr-3.5 text-xs sm:text-sm text-[#211333] placeholder-[#9B90A8] transition-colors focus:outline-none focus:ring-2 ${
+                              className={`w-full rounded-xl border bg-white py-2.5 pl-10 pr-3.5 text-xs sm:text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 ${
                                 attemptedStage2Submit && (!contactPhone.trim() || !/^[0-9+\-\s()]{8,20}$/.test(contactPhone.trim()))
                                   ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
-                                  : 'border-[#E8E0EF] focus:border-[#7626A8] focus:ring-[#A34BE0]/20'
+                                  : 'border-[#E8E1EF] focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
                               }`}
                             />
                           </div>
@@ -1761,7 +1761,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                               <span>Nomor WhatsApp/Telepon Circle wajib diisi minimal 8 digit angka.</span>
                             </p>
                           ) : (
-                            <p className="mt-1 text-[11px] text-[#746A80]">Nomor kontak PIC Circle (minimal 8 digit).</p>
+                            <p className="mt-1 text-[11px] text-[#756B7D]">Nomor kontak PIC Circle (minimal 8 digit).</p>
                           )}
                         </div>
                       </div>
@@ -1775,7 +1775,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           setCurrentStage(1);
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
-                        className="hidden sm:inline-flex items-center gap-2 rounded-full border border-[#D8CCE6] bg-white hover:bg-[#F8F2FD] text-[#541A83] py-2.5 px-4 text-xs sm:text-sm font-semibold transition-colors min-h-[42px]"
+                        className="hidden sm:inline-flex items-center gap-2 rounded-full border border-[#DDC9EB] bg-white hover:bg-[#F8F5FC] text-[#4B1C75] py-2.5 px-4 text-xs sm:text-sm font-semibold transition-colors min-h-[42px]"
                       >
                         <ArrowLeft className="h-4 w-4" />
                         <span>Kembali ke Informasi Circle</span>
@@ -1785,7 +1785,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                         <button
                           type="button"
                           onClick={handleSaveDraft}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#C8B1E4] bg-white hover:bg-[#F8F2FD] text-[#541A83] py-2.5 px-4 text-xs sm:text-sm font-semibold transition-colors min-h-[42px]"
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DDC9EB] bg-white hover:bg-[#F8F5FC] text-[#4B1C75] py-2.5 px-4 text-xs sm:text-sm font-semibold transition-colors min-h-[42px]"
                         >
                           <Save className="h-4 w-4" />
                           <span>Simpan Draft</span>
@@ -1793,7 +1793,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                         <button
                           type="button"
                           onClick={handleProceedToStage3}
-                          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6A1B9A] hover:bg-[#541A83] text-white py-2.5 px-5 sm:px-6 text-xs sm:text-sm font-semibold transition-colors min-h-[42px]"
+                          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] text-white py-2.5 px-5 sm:px-6 text-xs sm:text-sm font-semibold transition-colors min-h-[42px]"
                         >
                           <span className="hidden sm:inline">Lanjut ke Periksa Data</span>
                           <span className="sm:hidden">Lanjut</span>
@@ -1808,38 +1808,38 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                     STAGE 3: PERIKSA DATA PENDAFTARAN & SUBMIT (AICON 2027)
                     ======================================================== */}
                 {currentStage === 3 && (
-                  <div className="rounded-2xl border border-[#E8E0EF] bg-white p-5 sm:p-7">
+                  <div className="rounded-2xl border border-[#E8E1EF] bg-white p-5 sm:p-7">
                     {/* Card Header */}
-                    <div className="flex items-center justify-between gap-3 mb-2 pb-4 border-b border-[#EFEBF5]">
+                    <div className="flex items-center justify-between gap-3 mb-2 pb-4 border-b border-[#E8E1EF]">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <FileCheck2 className="h-5 w-5 text-[#541A83] shrink-0" />
-                        <h2 className="text-base sm:text-lg font-bold text-[#211333] font-heading truncate">
+                        <FileCheck2 className="h-5 w-5 text-[#4B1C75] shrink-0" />
+                        <h2 className="text-base sm:text-lg font-bold text-[#241B2B] font-heading truncate">
                           <span className="hidden sm:inline">Tahap 3 — Periksa Data Pendaftaran</span>
                           <span className="sm:hidden">Ringkasan Pendaftaran</span>
                         </h2>
                       </div>
-                      <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold text-[#541A83] bg-[#F8F2FD] border border-[#D5BBEF] px-3 py-1 rounded-full">
+                      <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold text-[#4B1C75] bg-[#F1EAF8] border border-[#DDC9EB] px-3 py-1 rounded-full">
                         Pratinjau Final
                       </span>
                     </div>
 
-                    <p className="text-xs text-[#746A80] mb-5">
+                    <p className="text-xs text-[#756B7D] mb-5">
                       Periksa kelengkapan seluruh data sebelum mengirim pendaftaran. Anda dapat mengubah bagian terkait jika terdapat kesalahan.
                     </p>
 
                     <div className="space-y-3 text-xs">
                       {/* 1. Nama Circle & Periode */}
-                      <div className="p-3.5 sm:p-4 rounded-xl bg-white border border-[#E8E0EF] flex items-center justify-between gap-3">
+                      <div className="p-3.5 sm:p-4 rounded-xl bg-white border border-[#E8E1EF] flex items-center justify-between gap-3">
                         <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1 flex-col sm:flex-row">
-                          <div className="flex items-center gap-2 sm:w-48 shrink-0 text-[#211333] font-bold">
-                            <Users className="h-4 w-4 text-[#541A83] shrink-0" />
+                          <div className="flex items-center gap-2 sm:w-48 shrink-0 text-[#241B2B] font-bold">
+                            <Users className="h-4 w-4 text-[#4B1C75] shrink-0" />
                             <span>Nama Circle & Periode</span>
                           </div>
                           <div className="min-w-0">
-                            <p className="font-bold text-sm text-[#211333] truncate">
-                              {circleName.trim() || <span className="text-[#9B90A8] italic">Belum diisi</span>}
+                            <p className="font-bold text-sm text-[#241B2B] truncate">
+                              {circleName.trim() || <span className="text-[#756B7D] italic">Belum diisi</span>}
                             </p>
-                            <p className="text-[11.5px] text-[#746A80] mt-0.5">
+                            <p className="text-[11.5px] text-[#756B7D] mt-0.5">
                               {effectivePeriod.periodName} ({effectivePeriod.periodId})
                             </p>
                           </div>
@@ -1847,7 +1847,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                         <button
                           type="button"
                           onClick={() => setCurrentStage(1)}
-                          className="text-xs font-semibold text-[#541A83] hover:text-[#7626A8] inline-flex items-center gap-1 shrink-0 px-2.5 py-1 rounded-lg hover:bg-[#F2E8FC] transition-colors"
+                          className="text-xs font-semibold text-[#4B1C75] hover:text-[#32114E] inline-flex items-center gap-1 shrink-0 px-2.5 py-1 rounded-lg hover:bg-[#F8F5FC] transition-colors"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                           <span>Ubah</span>
@@ -1855,22 +1855,22 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       </div>
 
                       {/* 2. Hierarki Organisasi */}
-                      <div className="p-3.5 sm:p-4 rounded-xl bg-white border border-[#E8E0EF] flex items-center justify-between gap-3">
+                      <div className="p-3.5 sm:p-4 rounded-xl bg-white border border-[#E8E1EF] flex items-center justify-between gap-3">
                         <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1 flex-col sm:flex-row">
-                          <div className="flex items-center gap-2 sm:w-48 shrink-0 text-[#211333] font-bold">
-                            <Layers className="h-4 w-4 text-[#541A83] shrink-0" />
+                          <div className="flex items-center gap-2 sm:w-48 shrink-0 text-[#241B2B] font-bold">
+                            <Layers className="h-4 w-4 text-[#4B1C75] shrink-0" />
                             <span>Hierarki Organisasi</span>
                           </div>
-                          <div className="flex items-center gap-1.5 flex-wrap font-semibold text-[#211333]">
-                            <span className="bg-[#FAF8FC] border border-[#E8E0EF] px-2.5 py-1 rounded-lg text-[11.5px]">
+                          <div className="flex items-center gap-1.5 flex-wrap font-semibold text-[#241B2B]">
+                            <span className="bg-[#F8F5FD] border border-[#E8E1EF] px-2.5 py-1 rounded-lg text-[11.5px]">
                               Div: {selectedDivisi || '-'}
                             </span>
-                            <span className="text-[#9B90A8]">&gt;</span>
-                            <span className="bg-[#FAF8FC] border border-[#E8E0EF] px-2.5 py-1 rounded-lg text-[11.5px]">
+                            <span className="text-[#756B7D]">&gt;</span>
+                            <span className="bg-[#F8F5FD] border border-[#E8E1EF] px-2.5 py-1 rounded-lg text-[11.5px]">
                               Sub Div: {selectedSubDivisi || '-'}
                             </span>
-                            <span className="text-[#9B90A8]">&gt;</span>
-                            <span className="bg-[#F2E8FC] border border-[#D5BBEF] text-[#541A83] px-2.5 py-1 rounded-lg text-[11.5px]">
+                            <span className="text-[#756B7D]">&gt;</span>
+                            <span className="bg-[#F1EAF8] border border-[#DDC9EB] text-[#4B1C75] px-2.5 py-1 rounded-lg text-[11.5px]">
                               Dept: {selectedDepartemen || '-'}
                             </span>
                           </div>
@@ -1878,7 +1878,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                         <button
                           type="button"
                           onClick={() => setCurrentStage(1)}
-                          className="text-xs font-semibold text-[#541A83] hover:text-[#7626A8] inline-flex items-center gap-1 shrink-0 px-2.5 py-1 rounded-lg hover:bg-[#F2E8FC] transition-colors"
+                          className="text-xs font-semibold text-[#4B1C75] hover:text-[#32114E] inline-flex items-center gap-1 shrink-0 px-2.5 py-1 rounded-lg hover:bg-[#F8F5FC] transition-colors"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                           <span>Ubah</span>
@@ -1888,10 +1888,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       {/* 3. Leadership & Authorities (3-Column Grid matching Mockup) */}
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         {/* Circle Leader */}
-                        <div className="p-3.5 rounded-xl bg-white border border-[#E8E0EF]">
+                        <div className="p-3.5 rounded-xl bg-white border border-[#E8E1EF]">
                           <div className="flex items-center justify-between gap-2 mb-2">
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-[#746A80]">
-                              <User className="h-3.5 w-3.5 text-[#541A83]" />
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-[#756B7D]">
+                              <User className="h-3.5 w-3.5 text-[#4B1C75]" />
                               <span>Circle Leader</span>
                             </span>
                             {leader ? (
@@ -1900,16 +1900,16 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                                 <span>Lengkap</span>
                               </span>
                             ) : (
-                              <button type="button" onClick={() => setCurrentStage(2)} className="text-[11px] font-semibold text-[#541A83] hover:underline">
+                              <button type="button" onClick={() => setCurrentStage(2)} className="text-[11px] font-semibold text-[#4B1C75] hover:underline">
                                 Pilih
                               </button>
                             )}
                           </div>
                           {leader ? (
                             <div>
-                              <p className="font-bold text-[#211333] uppercase">{leader.namaLengkap}</p>
-                              <p className="font-mono text-[11px] text-[#746A80] mt-0.5">NIP: {leader.nip}</p>
-                              <p className="text-[11px] font-semibold text-[#7626A8] mt-1 uppercase leading-snug">
+                              <p className="font-bold text-[#241B2B] uppercase">{leader.namaLengkap}</p>
+                              <p className="font-mono text-[11px] text-[#756B7D] mt-0.5">NIP: {leader.nip}</p>
+                              <p className="text-[11px] font-semibold text-[#4B1C75] mt-1 uppercase leading-snug">
                                 {leader.jabatan || 'Circle Leader'}
                               </p>
                             </div>
@@ -1919,10 +1919,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                         </div>
 
                         {/* Facilitator */}
-                        <div className="p-3.5 rounded-xl bg-white border border-[#E8E0EF]">
+                        <div className="p-3.5 rounded-xl bg-white border border-[#E8E1EF]">
                           <div className="flex items-center justify-between gap-2 mb-2">
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-[#746A80]">
-                              <Compass className="h-3.5 w-3.5 text-[#541A83]" />
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-[#756B7D]">
+                              <Compass className="h-3.5 w-3.5 text-[#4B1C75]" />
                               <span>Facilitator</span>
                             </span>
                             {facilitator ? (
@@ -1931,16 +1931,16 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                                 <span>Lengkap</span>
                               </span>
                             ) : (
-                              <button type="button" onClick={() => setCurrentStage(2)} className="text-[11px] font-semibold text-[#541A83] hover:underline">
+                              <button type="button" onClick={() => setCurrentStage(2)} className="text-[11px] font-semibold text-[#4B1C75] hover:underline">
                                 Pilih
                               </button>
                             )}
                           </div>
                           {facilitator ? (
                             <div>
-                              <p className="font-bold text-[#211333] uppercase">{facilitator.namaLengkap}</p>
-                              <p className="font-mono text-[11px] text-[#746A80] mt-0.5">NIP: {facilitator.nip}</p>
-                              <p className="text-[11px] font-semibold text-[#7626A8] mt-1 uppercase leading-snug">
+                              <p className="font-bold text-[#241B2B] uppercase">{facilitator.namaLengkap}</p>
+                              <p className="font-mono text-[11px] text-[#756B7D] mt-0.5">NIP: {facilitator.nip}</p>
+                              <p className="text-[11px] font-semibold text-[#4B1C75] mt-1 uppercase leading-snug">
                                 {facilitator.jabatan || 'Facilitator'}
                               </p>
                             </div>
@@ -1950,10 +1950,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                         </div>
 
                         {/* Department Head */}
-                        <div className="p-3.5 rounded-xl bg-white border border-[#E8E0EF]">
+                        <div className="p-3.5 rounded-xl bg-white border border-[#E8E1EF]">
                           <div className="flex items-center justify-between gap-2 mb-2">
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-[#746A80]">
-                              <ShieldCheck className="h-3.5 w-3.5 text-[#541A83]" />
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-[#756B7D]">
+                              <ShieldCheck className="h-3.5 w-3.5 text-[#4B1C75]" />
                               <span>Department Head</span>
                             </span>
                             {deptHead ? (
@@ -1962,16 +1962,16 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                                 <span>Lengkap</span>
                               </span>
                             ) : (
-                              <button type="button" onClick={() => setCurrentStage(2)} className="text-[11px] font-semibold text-[#541A83] hover:underline">
+                              <button type="button" onClick={() => setCurrentStage(2)} className="text-[11px] font-semibold text-[#4B1C75] hover:underline">
                                 Pilih
                               </button>
                             )}
                           </div>
                           {deptHead ? (
                             <div>
-                              <p className="font-bold text-[#211333] uppercase">{deptHead.namaLengkap}</p>
-                              <p className="font-mono text-[11px] text-[#746A80] mt-0.5">NIP: {deptHead.nip}</p>
-                              <p className="text-[11px] font-semibold text-[#7626A8] mt-1 uppercase leading-snug">
+                              <p className="font-bold text-[#241B2B] uppercase">{deptHead.namaLengkap}</p>
+                              <p className="font-mono text-[11px] text-[#756B7D] mt-0.5">NIP: {deptHead.nip}</p>
+                              <p className="text-[11px] font-semibold text-[#4B1C75] mt-1 uppercase leading-snug">
                                 {deptHead.jabatan || 'Department Head'}
                               </p>
                             </div>
@@ -1982,26 +1982,26 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       </div>
 
                       {/* 4. Anggota Circle */}
-                      <div className="p-3.5 sm:p-4 rounded-xl bg-white border border-[#E8E0EF] flex items-start justify-between gap-3">
+                      <div className="p-3.5 sm:p-4 rounded-xl bg-white border border-[#E8E1EF] flex items-start justify-between gap-3">
                         <div className="flex items-start gap-3 min-w-0 flex-1 flex-col sm:flex-row">
-                          <div className="flex items-center gap-2 sm:w-48 shrink-0 text-[#211333] font-bold sm:pt-0.5">
-                            <Users className="h-4 w-4 text-[#541A83] shrink-0" />
+                          <div className="flex items-center gap-2 sm:w-48 shrink-0 text-[#241B2B] font-bold sm:pt-0.5">
+                            <Users className="h-4 w-4 text-[#4B1C75] shrink-0" />
                             <span>Anggota Circle</span>
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="text-[#746A80] mb-2">
+                            <p className="text-[#756B7D] mb-2">
                               Anggota Circle ({members.length} orang) – Total Anggota Circle:{' '}
-                              <strong className="text-[#211333]">{totalCircleHeadcount}</strong> (1 Leader + {members.length} Anggota)
+                              <strong className="text-[#241B2B]">{totalCircleHeadcount}</strong> (1 Leader + {members.length} Anggota)
                             </p>
                             {members.length > 0 ? (
                               <div className="flex flex-wrap gap-1.5">
                                 {members.map((m, i) => (
                                   <span
                                     key={m.employeeId}
-                                    className="inline-flex items-center gap-1.5 bg-[#FAF8FC] border border-[#E8E0EF] px-2.5 py-1 rounded-full text-[11px]"
+                                    className="inline-flex items-center gap-1.5 bg-[#F8F5FD] border border-[#E8E1EF] px-2.5 py-1 rounded-full text-[11px]"
                                   >
-                                    <strong className="text-[#211333] uppercase">{i + 1}. {m.namaLengkap}</strong>
-                                    <span className="font-mono text-[10px] text-[#746A80]">({m.nip})</span>
+                                    <strong className="text-[#241B2B] uppercase">{i + 1}. {m.namaLengkap}</strong>
+                                    <span className="font-mono text-[10px] text-[#756B7D]">({m.nip})</span>
                                   </span>
                                 ))}
                               </div>
@@ -2013,7 +2013,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                         <button
                           type="button"
                           onClick={() => setCurrentStage(2)}
-                          className="text-xs font-semibold text-[#541A83] hover:text-[#7626A8] inline-flex items-center gap-1 shrink-0 px-2.5 py-1 rounded-lg hover:bg-[#F2E8FC] transition-colors"
+                          className="text-xs font-semibold text-[#4B1C75] hover:text-[#32114E] inline-flex items-center gap-1 shrink-0 px-2.5 py-1 rounded-lg hover:bg-[#F8F5FC] transition-colors"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                           <span>Ubah</span>
@@ -2021,22 +2021,22 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       </div>
 
                       {/* 5. Kontak Circle */}
-                      <div className="p-3.5 sm:p-4 rounded-xl bg-white border border-[#E8E0EF] flex items-center justify-between gap-3">
+                      <div className="p-3.5 sm:p-4 rounded-xl bg-white border border-[#E8E1EF] flex items-center justify-between gap-3">
                         <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1 flex-col sm:flex-row">
-                          <div className="flex items-center gap-2 sm:w-48 shrink-0 text-[#211333] font-bold">
-                            <Mail className="h-4 w-4 text-[#541A83] shrink-0" />
+                          <div className="flex items-center gap-2 sm:w-48 shrink-0 text-[#241B2B] font-bold">
+                            <Mail className="h-4 w-4 text-[#4B1C75] shrink-0" />
                             <span>Kontak Circle</span>
                           </div>
-                          <p className="text-[#746A80] break-all sm:break-normal">
-                            Email: <strong className="text-[#211333]">{contactEmail || '-'}</strong>
-                            <span className="mx-2 text-[#D8CCE6]">|</span>
-                            Telp/WA: <strong className="text-[#211333]">{contactPhone || '-'}</strong>
+                          <p className="text-[#756B7D] break-all sm:break-normal">
+                            Email: <strong className="text-[#241B2B]">{contactEmail || '-'}</strong>
+                            <span className="mx-2 text-[#DDC9EB]">|</span>
+                            Telp/WA: <strong className="text-[#241B2B]">{contactPhone || '-'}</strong>
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => setCurrentStage(2)}
-                          className="text-xs font-semibold text-[#541A83] hover:text-[#7626A8] inline-flex items-center gap-1 shrink-0 px-2.5 py-1 rounded-lg hover:bg-[#F2E8FC] transition-colors"
+                          className="text-xs font-semibold text-[#4B1C75] hover:text-[#32114E] inline-flex items-center gap-1 shrink-0 px-2.5 py-1 rounded-lg hover:bg-[#F8F5FC] transition-colors"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                           <span>Ubah</span>
@@ -2045,8 +2045,8 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                     </div>
 
                     {/* Info Banner */}
-                    <div className="mt-4 rounded-xl bg-[#F8F2FD] border border-[#E8E0EF] p-3 text-xs text-[#541A83] flex items-start gap-2">
-                      <Info className="h-4 w-4 text-[#7626A8] shrink-0 mt-0.5" />
+                    <div className="mt-4 rounded-xl bg-[#F1EAF8] border border-[#E8E1EF] p-3 text-xs text-[#4B1C75] flex items-start gap-2">
+                      <Info className="h-4 w-4 text-[#4B1C75] shrink-0 mt-0.5" />
                       <span>
                         <strong>{isGasBackendConfigured() ? 'Keterangan Sistem:' : 'Keterangan Prototipe:'}</strong>{' '}
                         {isGasBackendConfigured()
@@ -2056,12 +2056,12 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                     </div>
 
                     {/* Final Submission Actions (Integrated inside card — 100% Mockup Match) */}
-                    <div className="mt-6 pt-5 border-t border-[#EFEBF5] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                    <div className="mt-6 pt-5 border-t border-[#E8E1EF] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                         <button
                           type="submit"
                           disabled={isSubmitting || effectivePeriod.status !== 'OPEN'}
-                          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6A1B9A] hover:bg-[#541A83] text-white py-3 px-6 text-sm font-semibold transition-colors disabled:bg-[#D8CCE6] disabled:cursor-not-allowed min-h-[44px]"
+                          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] text-white py-3 px-6 text-sm font-semibold transition-colors disabled:bg-[#E8E1EF] disabled:cursor-not-allowed min-h-[44px]"
                         >
                           {isSubmitting ? (
                             <>
@@ -2079,7 +2079,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                         <button
                           type="button"
                           onClick={handleSaveDraft}
-                          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#C8B1E4] bg-white hover:bg-[#F8F2FD] text-[#541A83] py-3 px-4 text-sm font-semibold transition-colors min-h-[44px]"
+                          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#DDC9EB] bg-white hover:bg-[#F8F5FC] text-[#4B1C75] py-3 px-4 text-sm font-semibold transition-colors min-h-[44px]"
                         >
                           <Save className="h-4 w-4" />
                           <span>Simpan Draft</span>
@@ -2092,7 +2092,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           setCurrentStage(2);
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
-                        className="inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold text-[#541A83] hover:text-[#7626A8] py-2"
+                        className="inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold text-[#4B1C75] hover:text-[#32114E] py-2"
                       >
                         <ArrowLeft className="h-4 w-4" />
                         <span>Kembali ke Susunan Personel</span>
@@ -2105,7 +2105,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
           )}
 
           {/* Prototype Simulator Footnote (Unobtrusive) */}
-          <div className="mt-12 pt-4 border-t border-[#E2E8F0] flex items-center justify-between text-[11px] text-[#94A3B8] flex-wrap gap-2">
+          <div className="mt-12 pt-4 border-t border-[#E8E1EF] flex items-center justify-between text-[11px] text-[#756B7D] flex-wrap gap-2">
             <span>AICON Quality Management System · Prototipe Frontend</span>
             <div className="flex items-center gap-2">
               <span>Simulasi Periode Ditutup:</span>

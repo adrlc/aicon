@@ -5,7 +5,7 @@ export const StatsBar: React.FC = () => {
   return (
     <section
       id="event-snapshot"
-      className="relative bg-[#F8F5FC] pb-14 sm:pb-16"
+      className="relative bg-[#161233] pb-14 sm:pb-16"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Flat Enterprise Event Snapshot Card */}

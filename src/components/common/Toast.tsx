@@ -111,9 +111,9 @@ export const ToastContainer: React.FC<{
         } else if (toast.type === 'warning') {
           borderClass = 'border-[#D39E00]';
           bgClass = 'bg-[#FFC107]';
-          textClass = 'text-[#212529]';
-          icon = <AlertTriangle className="h-5 w-5 text-[#212529] shrink-0" />;
-          closeClass = 'text-[#212529]/80 hover:text-[#212529] hover:bg-black/10';
+          textClass = 'text-[#241B2B]';
+          icon = <AlertTriangle className="h-5 w-5 text-[#241B2B] shrink-0" />;
+          closeClass = 'text-[#241B2B]/80 hover:text-[#241B2B] hover:bg-black/10';
         } else if (toast.type === 'error') {
           borderClass = 'border-[#B02A37]';
           bgClass = 'bg-[#DC3545]';

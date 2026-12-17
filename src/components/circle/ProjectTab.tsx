@@ -65,14 +65,14 @@ export const ProjectTab: React.FC<ProjectTabProps> = ({
       {/* If Project Not Started (PRD Section 45) */}
       {!project && !isCreating && (
         <div className="surface-card p-8 sm:p-12 text-center">
-          <div className="h-16 w-16 rounded-full bg-[#E0F2FE] border border-[#BAE6FD] flex items-center justify-center mx-auto text-[#008FA8] mb-4">
+          <div className="h-16 w-16 rounded-full bg-[#F1EAF8] border border-[#DDC9EB] flex items-center justify-center mx-auto text-[#4B1C75] mb-4">
             <FileText className="h-8 w-8" />
           </div>
           {/* PRD Exact Empty State String */}
-          <h2 className="text-2xl font-black text-[#0F172A] font-heading">
+          <h2 className="text-2xl font-black text-[#241B2B] font-heading">
             Project Not Started
           </h2>
-          <p className="mt-2 text-sm text-[#475569] max-w-md mx-auto">
+          <p className="mt-2 text-sm text-[#756B7D] max-w-md mx-auto">
             Your Circle has not created a project yet.
           </p>
 
@@ -88,8 +88,8 @@ export const ProjectTab: React.FC<ProjectTabProps> = ({
             </button>
           </div>
 
-          <div className="mt-10 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-4 max-w-xl mx-auto text-xs text-[#64748B] text-left">
-            <strong className="font-bold text-[#0F172A] block mb-1">About QCC Risalah:</strong>
+          <div className="mt-10 rounded-xl bg-[#F8F5FD] border border-[#E8E1EF] p-4 max-w-xl mx-auto text-xs text-[#756B7D] text-left">
+            <strong className="font-bold text-[#241B2B] block mb-1">About QCC Risalah:</strong>
             Circle Leader initializes the project report following the standardized 8-step PDCA methodology. After project completion, the committee reviews the documentation to finalize category classification.
           </div>
         </div>
@@ -98,11 +98,11 @@ export const ProjectTab: React.FC<ProjectTabProps> = ({
       {/* Creation Modal / Form Inline */}
       {isCreating && (
         <div className="surface-card p-6 sm:p-8">
-          <div className="border-b border-[#E2E8F0] pb-4 mb-6">
-            <h3 className="text-xl font-black text-[#0F172A] font-heading">
+          <div className="border-b border-[#E8E1EF] pb-4 mb-6">
+            <h3 className="text-xl font-black text-[#241B2B] font-heading">
               Initialize Circle Project / Risalah
             </h3>
-            <p className="text-xs text-[#475569] mt-0.5">
+            <p className="text-xs text-[#756B7D] mt-0.5">
               Establish project reference for {participation.circleNameSnapshot} (Convention {participation.conventionId}).
             </p>
           </div>
@@ -115,7 +115,7 @@ export const ProjectTab: React.FC<ProjectTabProps> = ({
 
           <form onSubmit={handleCreateProject} className="space-y-4">
             <div>
-              <label className="block text-xs font-bold text-[#0F172A]">
+              <label className="block text-xs font-bold text-[#241B2B]">
                 Project / Risalah Title *
               </label>
               <input
@@ -124,18 +124,18 @@ export const ProjectTab: React.FC<ProjectTabProps> = ({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Elimination of Welding Micro-Spatter Defect Using Synchronized Gas Nozzle"
-                className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 px-3.5 text-sm text-[#0F172A] focus:border-[#008FA8] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#008FA8]/20"
+                className="mt-1 w-full rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] py-2.5 px-3.5 text-sm text-[#241B2B] focus:border-[#8B3FC7] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#8B3FC7]/20"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#0F172A]">
+              <label className="block text-xs font-bold text-[#241B2B]">
                 Improvement Theme
               </label>
               <select
                 value={theme}
                 onChange={(e) => setTheme(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 px-3.5 text-sm text-[#0F172A] focus:border-[#008FA8] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#008FA8]/20"
+                className="mt-1 w-full rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] py-2.5 px-3.5 text-sm text-[#241B2B] focus:border-[#8B3FC7] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#8B3FC7]/20"
               >
                 <option value="Quality Defect & Scrap Reduction">Quality Defect & Scrap Reduction</option>
                 <option value="Productivity & Cycle-Time Optimization">Productivity & Cycle-Time Optimization</option>
@@ -147,7 +147,7 @@ export const ProjectTab: React.FC<ProjectTabProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#0F172A]">
+              <label className="block text-xs font-bold text-[#241B2B]">
                 Brief Problem & Scope Summary
               </label>
               <textarea
@@ -155,7 +155,7 @@ export const ProjectTab: React.FC<ProjectTabProps> = ({
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
                 placeholder="Describe current shopfloor pain point, root cause investigation hypothesis, or expected improvement target..."
-                className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 px-3.5 text-sm text-[#0F172A] focus:border-[#008FA8] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#008FA8]/20"
+                className="mt-1 w-full rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] py-2.5 px-3.5 text-sm text-[#241B2B] focus:border-[#8B3FC7] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#8B3FC7]/20"
               />
             </div>
 
@@ -163,7 +163,7 @@ export const ProjectTab: React.FC<ProjectTabProps> = ({
               <button
                 type="button"
                 onClick={() => setIsCreating(false)}
-                className="rounded-full border border-[#CBD5E1] bg-white px-5 py-2.5 text-xs font-bold text-[#475569] hover:bg-[#F8FAFC]"
+                className="rounded-full border border-[#E8E1EF] bg-white px-5 py-2.5 text-xs font-bold text-[#756B7D] hover:bg-[#F8F5FC]"
               >
                 Cancel
               </button>
@@ -182,17 +182,17 @@ export const ProjectTab: React.FC<ProjectTabProps> = ({
       {project && (
         <div className="space-y-6">
           {/* Main Project Card */}
-          <div className="surface-card p-6 sm:p-8 border-t-4 border-t-[#008FA8]">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E2E8F0] pb-4">
+          <div className="surface-card p-6 sm:p-8 border-t-4 border-t-[#8B3FC7]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E8E1EF] pb-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-black text-[#008FA8] bg-[#E0F2FE] px-2.5 py-0.5 rounded-full">
+                  <span className="font-mono text-xs font-black text-[#4B1C75] bg-[#F1EAF8] px-2.5 py-0.5 rounded-full">
                     {project.projectId}
                   </span>
-                  <span className="text-xs text-[#64748B]">·</span>
-                  <span className="text-xs font-bold text-[#475569]">{project.theme}</span>
+                  <span className="text-xs text-[#756B7D]">·</span>
+                  <span className="text-xs font-bold text-[#756B7D]">{project.theme}</span>
                 </div>
-                <h3 className="mt-2 text-xl sm:text-2xl font-black text-[#0F172A] font-heading">
+                <h3 className="mt-2 text-xl sm:text-2xl font-black text-[#241B2B] font-heading">
                   {project.title}
                 </h3>
               </div>
@@ -202,39 +202,39 @@ export const ProjectTab: React.FC<ProjectTabProps> = ({
               </span>
             </div>
 
-            <p className="mt-4 text-sm text-[#475569] leading-relaxed">
+            <p className="mt-4 text-sm text-[#756B7D] leading-relaxed">
               {project.summary}
             </p>
 
             {/* Quick Metrics */}
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4 pt-6 border-t border-[#E2E8F0]">
-              <div className="rounded-xl bg-[#F8FAFC] p-3.5 border border-[#E2E8F0]">
-                <div className="text-[10px] font-bold text-[#64748B] uppercase">Current Phase</div>
-                <div className="text-sm font-bold text-[#0F172A] mt-0.5">{project.stepName}</div>
+            <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4 pt-6 border-t border-[#E8E1EF]">
+              <div className="rounded-xl bg-[#F8F5FD] p-3.5 border border-[#E8E1EF]">
+                <div className="text-[10px] font-bold text-[#756B7D] uppercase">Current Phase</div>
+                <div className="text-sm font-bold text-[#241B2B] mt-0.5">{project.stepName}</div>
               </div>
-              <div className="rounded-xl bg-[#F8FAFC] p-3.5 border border-[#E2E8F0]">
-                <div className="text-[10px] font-bold text-[#64748B] uppercase">Estimated Impact</div>
+              <div className="rounded-xl bg-[#F8F5FD] p-3.5 border border-[#E8E1EF]">
+                <div className="text-[10px] font-bold text-[#756B7D] uppercase">Estimated Impact</div>
                 <div className="text-sm font-bold text-emerald-600 mt-0.5">{project.targetSaving || 'Rp 148,500,000 / yr'}</div>
               </div>
-              <div className="rounded-xl bg-[#F8FAFC] p-3.5 border border-[#E2E8F0]">
-                <div className="text-[10px] font-bold text-[#64748B] uppercase">Last Updated</div>
-                <div className="text-sm font-bold text-[#0F172A] mt-0.5">{project.updatedAt}</div>
+              <div className="rounded-xl bg-[#F8F5FD] p-3.5 border border-[#E8E1EF]">
+                <div className="text-[10px] font-bold text-[#756B7D] uppercase">Last Updated</div>
+                <div className="text-sm font-bold text-[#241B2B] mt-0.5">{project.updatedAt}</div>
               </div>
             </div>
           </div>
 
           {/* 8-Step PDCA Roadmap Breakdown */}
           <div className="surface-card p-6 sm:p-8">
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-4 mb-6">
+            <div className="flex items-center justify-between border-b border-[#E8E1EF] pb-4 mb-6">
               <div>
-                <h4 className="text-base font-bold text-[#0F172A] font-heading">
+                <h4 className="text-base font-bold text-[#241B2B] font-heading">
                   Standard 8-Step PDCA Methodology Progress
                 </h4>
-                <p className="text-xs text-[#475569]">
+                <p className="text-xs text-[#756B7D]">
                   Step-by-step audit of continuous improvement documentation.
                 </p>
               </div>
-              <span className="font-mono text-xs font-bold text-[#008FA8]">
+              <span className="font-mono text-xs font-bold text-[#4B1C75]">
                 {project.currentStep} of 8 Steps Complete
               </span>
             </div>
@@ -249,10 +249,10 @@ export const ProjectTab: React.FC<ProjectTabProps> = ({
                     key={stepItem.step}
                     className={`rounded-xl p-4 border transition-all flex items-start justify-between gap-3 ${
                       isCurrent
-                        ? 'border-[#008FA8] bg-[#F0F9FF] shadow-xs'
+                        ? 'border-[#4B1C75] bg-[#F1EAF8] shadow-xs'
                         : isCompleted
-                        ? 'border-[#CBD5E1] bg-white'
-                        : 'border-[#E2E8F0] bg-[#F8FAFC] opacity-60'
+                        ? 'border-[#E8E1EF] bg-white'
+                        : 'border-[#E8E1EF] bg-[#F8F5FD] opacity-60'
                     }`}
                   >
                     <div className="flex items-start gap-3">
@@ -261,18 +261,18 @@ export const ProjectTab: React.FC<ProjectTabProps> = ({
                           isCompleted
                             ? 'bg-emerald-500 text-white'
                             : isCurrent
-                            ? 'bg-[#008FA8] text-white'
-                            : 'bg-[#E2E8F0] text-[#64748B]'
+                            ? 'bg-[#8B3FC7] text-white'
+                            : 'bg-[#E8E1EF] text-[#756B7D]'
                         }`}
                       >
                         {isCompleted ? <CheckCircle2 className="h-4 w-4" /> : stepItem.step}
                       </div>
                       <div>
-                        <div className="text-xs font-bold text-[#0F172A]">
+                        <div className="text-xs font-bold text-[#241B2B]">
                           {stepItem.name}
                         </div>
-                        <div className="mt-0.5 text-[10px] text-[#64748B]">
-                          Cycle Stage: <strong className="text-[#008FA8]">{stepItem.pdca}</strong>
+                        <div className="mt-0.5 text-[10px] text-[#756B7D]">
+                          Cycle Stage: <strong className="text-[#4B1C75]">{stepItem.pdca}</strong>
                         </div>
                       </div>
                     </div>
@@ -282,8 +282,8 @@ export const ProjectTab: React.FC<ProjectTabProps> = ({
                         isCompleted
                           ? 'bg-emerald-100 text-emerald-800'
                           : isCurrent
-                          ? 'bg-[#008FA8] text-white'
-                          : 'bg-[#E2E8F0] text-[#64748B]'
+                          ? 'bg-[#8B3FC7] text-white'
+                          : 'bg-[#E8E1EF] text-[#756B7D]'
                       }`}
                     >
                       {isCompleted ? 'Done' : isCurrent ? 'Active' : 'Pending'}

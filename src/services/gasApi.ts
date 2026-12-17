@@ -463,6 +463,6 @@ export function gasSubmitReviewerDecision(params: {
   actorId: string;
   actorName: string;
   stepLabel?: string;
-}): Promise<GasResponse<{ record: GasReviewRecord }>> {
+}): Promise<GasResponse<{ record: GasReviewRecord; cascadedRecords?: GasReviewRecord[] }>> {
   return callGasAction('reviewer.submitDecision', params);
 }

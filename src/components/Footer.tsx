@@ -29,7 +29,7 @@ export const Footer: React.FC<FooterProps> = ({
   const currentYear = new Date().getFullYear().toString();
 
   return (
-    <footer className="border-t border-[#3A2256] bg-[#211333] text-[#C8BBD6]">
+    <footer className="border-t border-[#32114E] bg-[#1B092C] text-[#DDC9EB]">
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
           {/* Brand Column */}
@@ -39,7 +39,7 @@ export const Footer: React.FC<FooterProps> = ({
               <h3 className="text-base font-bold text-white font-heading">
                 ADR Innovation Convention
               </h3>
-              <p className="text-xs text-[#C084FC] font-medium mt-0.5">
+              <p className="text-xs text-[#C5A4DD] font-medium mt-0.5">
                 Driving Improvement. Creating Impact.
               </p>
             </div>
@@ -55,7 +55,7 @@ export const Footer: React.FC<FooterProps> = ({
                 <a
                   href="#about"
                   onClick={(e) => handleNav(e, 'about')}
-                  className="inline-block py-1 text-[#C8BBD6] hover:text-white transition-colors"
+                  className="inline-block py-1 text-[#DDC9EB] hover:text-white transition-colors"
                 >
                   About AICON
                 </a>
@@ -64,7 +64,7 @@ export const Footer: React.FC<FooterProps> = ({
                 <a
                   href="#programs"
                   onClick={(e) => handleNav(e, 'programs')}
-                  className="inline-block py-1 text-[#C8BBD6] hover:text-white transition-colors"
+                  className="inline-block py-1 text-[#DDC9EB] hover:text-white transition-colors"
                 >
                   Programs
                 </a>
@@ -73,7 +73,7 @@ export const Footer: React.FC<FooterProps> = ({
                 <a
                   href="#journey"
                   onClick={(e) => handleNav(e, 'journey')}
-                  className="inline-block py-1 text-[#C8BBD6] hover:text-white transition-colors"
+                  className="inline-block py-1 text-[#DDC9EB] hover:text-white transition-colors"
                 >
                   Journey
                 </a>
@@ -82,7 +82,7 @@ export const Footer: React.FC<FooterProps> = ({
                 <a
                   href="#announcements"
                   onClick={(e) => handleNav(e, 'announcements')}
-                  className="inline-block py-1 text-[#C8BBD6] hover:text-white transition-colors"
+                  className="inline-block py-1 text-[#DDC9EB] hover:text-white transition-colors"
                 >
                   Announcements
                 </a>
@@ -91,7 +91,7 @@ export const Footer: React.FC<FooterProps> = ({
                 <a
                   href="#faq"
                   onClick={(e) => handleNav(e, 'faq')}
-                  className="inline-block py-1 text-[#C8BBD6] hover:text-white transition-colors"
+                  className="inline-block py-1 text-[#DDC9EB] hover:text-white transition-colors"
                 >
                   FAQ
                 </a>
@@ -109,7 +109,7 @@ export const Footer: React.FC<FooterProps> = ({
                 <button
                   type="button"
                   onClick={onSelectQcc}
-                  className="inline-block py-1 text-[#C8BBD6] hover:text-white transition-colors text-left focus:outline-none focus-visible:underline"
+                  className="inline-block py-1 text-[#DDC9EB] hover:text-white transition-colors text-left focus:outline-none focus-visible:underline"
                 >
                   QCC
                 </button>
@@ -118,7 +118,7 @@ export const Footer: React.FC<FooterProps> = ({
                 <button
                   type="button"
                   onClick={onSelectQcp}
-                  className="inline-block py-1 text-[#C8BBD6] hover:text-white transition-colors text-left focus:outline-none focus-visible:underline"
+                  className="inline-block py-1 text-[#DDC9EB] hover:text-white transition-colors text-left focus:outline-none focus-visible:underline"
                 >
                   QCP
                 </button>
@@ -136,7 +136,7 @@ export const Footer: React.FC<FooterProps> = ({
                 <button
                   type="button"
                   onClick={onOpenLogin}
-                  className="inline-block py-1 text-[#C8BBD6] hover:text-white transition-colors text-left focus:outline-none focus-visible:underline"
+                  className="inline-block py-1 text-[#DDC9EB] hover:text-white transition-colors text-left focus:outline-none focus-visible:underline"
                 >
                   Login
                 </button>
@@ -145,7 +145,7 @@ export const Footer: React.FC<FooterProps> = ({
                 <button
                   type="button"
                   onClick={onOpenSignup}
-                  className="inline-block py-1 text-[#C084FC] hover:text-white transition-colors text-left font-semibold focus:outline-none focus-visible:underline"
+                  className="inline-block py-1 text-[#C5A4DD] hover:text-white transition-colors text-left font-semibold focus:outline-none focus-visible:underline"
                 >
                   Registration
                 </button>
@@ -155,7 +155,7 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
 
         {/* Bottom Bar with Dynamic Current Calendar Year */}
-        <div className="mt-12 border-t border-[#3A2256] pt-6 text-xs text-[#9E8FB2] text-left">
+        <div className="mt-12 border-t border-[#32114E] pt-6 text-xs text-[#C5A4DD] text-left">
           <p>© {currentYear} ADR Innovation Convention. All rights reserved.</p>
         </div>
       </div>

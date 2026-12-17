@@ -106,7 +106,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
   ];
 
   return (
-    <div className="min-h-screen bg-white text-[#0F172A] pb-24 font-sans">
+    <div className="min-h-screen bg-white text-[#241B2B] pb-24 font-sans">
       {/* ─────────────────────────────────────────────────────────────
           TOP STICKY ACTION & BREADCRUMB BAR
       ───────────────────────────────────────────────────────────── */}
@@ -115,7 +115,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
           <button
             type="button"
             onClick={onBackToOverview}
-            className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-[#0284C7] transition-colors"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-[#32114E] transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Kembali ke Beranda AICON</span>
@@ -128,7 +128,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
             <button
               type="button"
               onClick={onOpenRegisterQcp}
-              className="rounded-full bg-[#0F172A] hover:bg-[#0284C7] text-white text-xs font-bold py-2 px-4 transition-colors"
+              className="rounded-full bg-[#8B3FC7] hover:bg-[#762EAA] text-white text-xs font-bold py-2 px-4 transition-colors"
             >
               Daftarkan Project
             </button>
@@ -142,14 +142,14 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
         ───────────────────────────────────────────────────────────── */}
         <section aria-labelledby="section-overview">
           <div className="border-b border-slate-200 pb-10">
-            <div className="flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-[#0284C7] mb-3">
-              <span className="h-2 w-2 rounded-full bg-[#0284C7]" />
+            <div className="flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-[#4B1C75] mb-3">
+              <span className="h-2 w-2 rounded-full bg-[#8B3FC7]" />
               <span>QCP · {CURRENT_EVENT.edition}</span>
             </div>
 
             <h1
               id="section-overview"
-              className="text-3xl sm:text-5xl font-black text-[#0F172A] tracking-tight font-heading leading-tight"
+              className="text-3xl sm:text-5xl font-black text-[#241B2B] tracking-tight font-heading leading-tight"
             >
               Quality Control Project
             </h1>
@@ -174,7 +174,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
           <div className="mb-6">
             <h2
               id="section-glance"
-              className="text-2xl sm:text-3xl font-black text-[#0F172A] tracking-tight font-heading"
+              className="text-2xl sm:text-3xl font-black text-[#241B2B] tracking-tight font-heading"
             >
               At a Glance
             </h2>
@@ -194,7 +194,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
                   <dt className="w-44 shrink-0 text-xs font-bold uppercase tracking-wider text-slate-500">
                     {item.label}
                   </dt>
-                  <dd className="text-sm sm:text-base font-semibold text-[#0F172A]">
+                  <dd className="text-sm sm:text-base font-semibold text-[#241B2B]">
                     {item.value}
                   </dd>
                 </div>
@@ -210,7 +210,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
           <div className="mb-6">
             <h2
               id="section-team"
-              className="text-2xl sm:text-3xl font-black text-[#0F172A] tracking-tight font-heading"
+              className="text-2xl sm:text-3xl font-black text-[#241B2B] tracking-tight font-heading"
             >
               Team Structure
             </h2>
@@ -226,7 +226,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
                     Peran
                   </span>
-                  <span className="text-base sm:text-lg font-bold text-[#0F172A]">
+                  <span className="text-base sm:text-lg font-bold text-[#241B2B]">
                     {r.role}
                   </span>
                 </div>
@@ -235,7 +235,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block sm:hidden">
                     Ketentuan Level
                   </span>
-                  <span className="inline-block font-semibold text-sm sm:text-base text-[#0284C7] bg-sky-50 px-3 py-1 rounded-md border border-sky-100">
+                  <span className="inline-block font-semibold text-sm sm:text-base text-[#32114E] bg-[#F1EAF8] px-3 py-1 rounded-md border border-[#DDC9EB]">
                     {r.level}
                   </span>
                 </div>
@@ -251,7 +251,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
           <div className="mb-6">
             <h2
               id="section-dmaic"
-              className="text-2xl sm:text-3xl font-black text-[#0F172A] tracking-tight font-heading"
+              className="text-2xl sm:text-3xl font-black text-[#241B2B] tracking-tight font-heading"
             >
               DMAIC
             </h2>
@@ -268,10 +268,10 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
                       : ''
                   } ${idx > 0 ? 'sm:pl-4' : ''}`}
                 >
-                  <span className="font-mono text-sm font-bold text-[#0284C7] shrink-0 w-8">
+                  <span className="font-mono text-sm font-bold text-[#4B1C75] shrink-0 w-8">
                     {phase.num}
                   </span>
-                  <span className="text-sm sm:text-base font-bold text-[#0F172A] tracking-tight">
+                  <span className="text-sm sm:text-base font-bold text-[#241B2B] tracking-tight">
                     {phase.title}
                   </span>
                 </li>
@@ -287,7 +287,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
           <div className="mb-6">
             <h2
               id="section-journey"
-              className="text-2xl sm:text-3xl font-black text-[#0F172A] tracking-tight font-heading"
+              className="text-2xl sm:text-3xl font-black text-[#241B2B] tracking-tight font-heading"
             >
               Participation Journey
             </h2>
@@ -299,14 +299,14 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
               {journeyStages.map((stage, idx) => (
                 <li key={stage.num} className="relative flex flex-col">
                   <div className="flex items-start gap-3 sm:block">
-                    <div className="flex items-center justify-center w-8 h-8 rounded-full bg-slate-100 text-[#0284C7] font-mono text-xs font-bold border border-slate-300 shrink-0">
+                    <div className="flex items-center justify-center w-8 h-8 rounded-full bg-slate-100 text-[#4B1C75] font-mono text-xs font-bold border border-slate-300 shrink-0">
                       {stage.num}
                     </div>
                     {idx < journeyStages.length - 1 && (
                       <div className="hidden sm:block absolute top-4 left-10 right-0 h-px bg-slate-200 -z-0" />
                     )}
                     <div className="sm:mt-4">
-                      <span className="text-sm sm:text-base font-bold text-[#0F172A] block">
+                      <span className="text-sm sm:text-base font-bold text-[#241B2B] block">
                         {stage.title}
                       </span>
                       {stage.detail && (
@@ -329,29 +329,29 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 border-t border-b border-slate-200 py-8">
             {/* SUBMISSION */}
             <div>
-              <span className="text-xs font-bold tracking-wider uppercase text-[#0284C7] block mb-1">
+              <span className="text-xs font-bold tracking-wider uppercase text-[#4B1C75] block mb-1">
                 Submission
               </span>
-              <h3 className="text-lg font-bold text-[#0F172A] mb-2 font-heading">
+              <h3 className="text-lg font-bold text-[#241B2B] mb-2 font-heading">
                 Format Pengumpulan
               </h3>
-              <p className="text-sm font-semibold text-[#0F172A]">
+              <p className="text-sm font-semibold text-[#241B2B]">
                 PDF/PPT per DMAIC
               </p>
             </div>
 
             {/* JUDGING */}
             <div className="border-t md:border-t-0 md:border-l border-slate-200 pt-6 md:pt-0 md:pl-8">
-              <span className="text-xs font-bold tracking-wider uppercase text-[#0284C7] block mb-1">
+              <span className="text-xs font-bold tracking-wider uppercase text-[#4B1C75] block mb-1">
                 Judging
               </span>
-              <h3 className="text-lg font-bold text-[#0F172A] mb-2 font-heading">
+              <h3 className="text-lg font-bold text-[#241B2B] mb-2 font-heading">
                 Penjurian
               </h3>
-              <ul className="space-y-1.5 text-sm font-semibold text-[#0F172A]">
+              <ul className="space-y-1.5 text-sm font-semibold text-[#241B2B]">
                 {judgingCategories.map((cat) => (
                   <li key={cat} className="flex items-center gap-2">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#0284C7]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#8B3FC7]" />
                     <span>{cat}</span>
                   </li>
                 ))}
@@ -360,11 +360,11 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
 
             {/* SCHEDULE */}
             <div className="border-t md:border-t-0 md:border-l border-slate-200 pt-6 md:pt-0 md:pl-8">
-              <span className="text-xs font-bold tracking-wider uppercase text-[#0284C7] block mb-1">
+              <span className="text-xs font-bold tracking-wider uppercase text-[#4B1C75] block mb-1">
                 Schedule
               </span>
-              <h3 className="text-lg font-bold text-[#0F172A] mb-2 font-heading flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-[#0284C7]" />
+              <h3 className="text-lg font-bold text-[#241B2B] mb-2 font-heading flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-[#4B1C75]" />
                 <span>Jadwal Pelaksanaan</span>
               </h3>
               <p className="text-sm font-medium text-slate-600">
@@ -381,7 +381,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
           <div className="mb-6">
             <h2
               id="section-faq"
-              className="text-2xl sm:text-3xl font-black text-[#0F172A] tracking-tight font-heading"
+              className="text-2xl sm:text-3xl font-black text-[#241B2B] tracking-tight font-heading"
             >
               FAQ Singkat
             </h2>
@@ -389,7 +389,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
 
           <div className="border-t border-b border-slate-200 divide-y divide-slate-200">
             <div className="py-5">
-              <h3 className="text-sm sm:text-base font-bold text-[#0F172A] mb-1">
+              <h3 className="text-sm sm:text-base font-bold text-[#241B2B] mb-1">
                 Apa metode yang digunakan?
               </h3>
               <p className="text-sm text-slate-600">
@@ -398,7 +398,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
             </div>
 
             <div className="py-5">
-              <h3 className="text-sm sm:text-base font-bold text-[#0F172A] mb-1">
+              <h3 className="text-sm sm:text-base font-bold text-[#241B2B] mb-1">
                 Siapa yang dapat mendaftar?
               </h3>
               <p className="text-sm text-slate-600">
@@ -416,7 +416,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
             <div>
               <h2
                 id="section-cta"
-                className="text-2xl sm:text-3xl font-black text-[#0F172A] tracking-tight font-heading"
+                className="text-2xl sm:text-3xl font-black text-[#241B2B] tracking-tight font-heading"
               >
                 Daftarkan Project Anda
               </h2>
@@ -426,7 +426,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
               <button
                 type="button"
                 onClick={onOpenRegisterQcp}
-                className="inline-flex items-center gap-2 rounded-full bg-[#0F172A] hover:bg-[#0284C7] text-white text-sm font-bold py-3 px-6 transition-colors shadow-sm"
+                className="inline-flex items-center gap-2 rounded-full bg-[#8B3FC7] hover:bg-[#762EAA] text-white text-sm font-bold py-3 px-6 transition-colors shadow-sm"
               >
                 <span>Daftarkan Project</span>
                 <ArrowRight className="h-4 w-4" />
@@ -436,7 +436,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
                 <button
                   type="button"
                   onClick={onGoToCompare}
-                  className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white hover:bg-slate-100 text-[#0F172A] text-sm font-bold py-3 px-5 transition-colors"
+                  className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white hover:bg-slate-100 text-[#241B2B] text-sm font-bold py-3 px-5 transition-colors"
                 >
                   <span>Bandingkan dengan QCC</span>
                   <ChevronRight className="h-4 w-4 text-slate-400" />

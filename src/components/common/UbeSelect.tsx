@@ -64,18 +64,18 @@ export const UbeSelect: React.FC<UbeSelectProps> = ({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen(prev => !prev)}
-        className={`w-full h-11 rounded-xl border bg-white px-3.5 text-xs sm:text-[13px] font-medium text-[#211333] shadow-2xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+        className={`w-full h-11 rounded-xl border bg-white px-3.5 text-xs sm:text-[13px] font-medium text-[#241B2B] shadow-2xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
           open
-            ? 'border-[#7626A8] ring-2 ring-[#F2E8FC]'
-            : 'border-[#E8E0EF] hover:border-[#C9B3E0]'
+            ? 'border-[#4B1C75] ring-2 ring-[#F1EAF8]'
+            : 'border-[#E8E1EF] hover:border-[#DDC9EB]'
         } ${buttonClassName}`}
       >
         <span className="truncate text-left">
           {selectedOption ? selectedOption.label : placeholder}
         </span>
         <ChevronDown
-          className={`h-4 w-4 text-[#746A80] shrink-0 transition-transform duration-150 ${
-            open ? 'rotate-180 text-[#7626A8]' : ''
+          className={`h-4 w-4 text-[#756B7D] shrink-0 transition-transform duration-150 ${
+            open ? 'rotate-180 text-[#4B1C75]' : ''
           }`}
         />
       </button>
@@ -83,7 +83,7 @@ export const UbeSelect: React.FC<UbeSelectProps> = ({
       {open && (
         <div
           role="listbox"
-          className={`absolute z-40 mt-1.5 min-w-full w-max max-w-[300px] max-h-64 overflow-y-auto rounded-xl border border-[#E8E0EF] bg-white p-1.5 shadow-[0_14px_34px_-10px_rgba(33,19,51,0.22)] ${
+          className={`absolute z-40 mt-1.5 min-w-full w-max max-w-[300px] max-h-64 overflow-y-auto rounded-xl border border-[#E8E1EF] bg-white p-1.5 shadow-[0_14px_34px_-10px_rgba(33,19,51,0.22)] ${
             alignMenu === 'right' ? 'right-0' : 'left-0'
           }`}
         >
@@ -101,12 +101,12 @@ export const UbeSelect: React.FC<UbeSelectProps> = ({
                 }}
                 className={`w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors ${
                   isSelected
-                    ? 'bg-[#F2E8FC] text-[#541A83] font-bold'
-                    : 'text-[#211333] font-medium hover:bg-[#FAF7FE]'
+                    ? 'bg-[#F1EAF8] text-[#4B1C75] font-bold'
+                    : 'text-[#241B2B] font-medium hover:bg-[#F8F5FC]'
                 }`}
               >
                 <span className="truncate">{opt.label}</span>
-                {isSelected && <Check className="h-3.5 w-3.5 text-[#7626A8] shrink-0" />}
+                {isSelected && <Check className="h-3.5 w-3.5 text-[#4B1C75] shrink-0" />}
               </button>
             );
           })}

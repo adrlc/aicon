@@ -318,13 +318,13 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8F5FC] text-[#211333]">
+    <div className="min-h-screen flex flex-col bg-[#F8F5FD] text-[#241B2B]">
       {/* Optional top persistent bar when logged-in user is browsing landing page */}
       {currentCircleUser && (
-        <div className="bg-[#541A83] text-white py-2 px-4 border-b border-white/10 text-xs">
+        <div className="bg-[#4B1C75] text-white py-2 px-4 border-b border-white/10 text-xs">
           <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-[#F2E8FC]" />
+              <ShieldCheck className="h-4 w-4 text-[#F1EAF8]" />
               <span>
                 Sesi aktif: <strong className="text-white">{currentCircleUser.circleName}</strong> [{currentCircleUser.circleId}]
               </span>
@@ -332,7 +332,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleGoToDashboard}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-[#F2E8FC] text-[#541A83] px-3.5 py-1 font-semibold text-xs transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-[#F1EAF8] text-[#32114E] px-3.5 py-1 font-semibold text-xs transition-colors"
             >
               <LayoutDashboard className="h-3.5 w-3.5" />
               <span>Buka Workspace</span>

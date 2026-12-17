@@ -1755,25 +1755,25 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
   const renderCellInput = (field: FieldDefinition, row: StructuredRow, rowIndex: number, column: TableColumn) => {
     const options = getLinkedOptions(field, column);
     const value = row[column.id] ?? '';
-    if (options.length > 0) return <select aria-label={`${column.label}, baris ${rowIndex + 1}`} value={value} onChange={event => updateTableCell(field.id, rowIndex, column.id, event.target.value)} className="w-full min-w-0 rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"><option value="">Pilih {column.label.toLowerCase()}...</option>{options.map(option => <option key={option} value={option}>{option}</option>)}</select>;
-    return <input aria-label={`${column.label}, baris ${rowIndex + 1}`} type={column.inputType ?? 'text'} value={value} onChange={event => updateTableCell(field.id, rowIndex, column.id, event.target.value)} placeholder={column.placeholder} className="w-full min-w-0 rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-2 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none focus:border-[#008FA8]" />;
+    if (options.length > 0) return <select aria-label={`${column.label}, baris ${rowIndex + 1}`} value={value} onChange={event => updateTableCell(field.id, rowIndex, column.id, event.target.value)} className="w-full min-w-0 rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"><option value="">Pilih {column.label.toLowerCase()}...</option>{options.map(option => <option key={option} value={option}>{option}</option>)}</select>;
+    return <input aria-label={`${column.label}, baris ${rowIndex + 1}`} type={column.inputType ?? 'text'} value={value} onChange={event => updateTableCell(field.id, rowIndex, column.id, event.target.value)} placeholder={column.placeholder} className="w-full min-w-0 rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-2 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none focus:border-[#8B3FC7]" />;
   };
   const renderGenericTable = (field: FieldDefinition) => {
     const rows = structuredTables[activeStep]?.[field.id] ?? [];
     return <div className="space-y-3">
       {/* Small screens use labeled row cards so fields remain readable; wide screens retain the spreadsheet-like table. */}
       <div className="space-y-2 md:hidden">
-        {rows.map((row, rowIndex) => <div key={rowIndex} className="rounded-xl border border-[#DCE5EC] bg-[#F8FAFC] p-3 space-y-3">
-          <div className="flex items-center justify-between"><span className="text-[11px] font-bold text-[#526477]">Baris {rowIndex + 1}</span><button type="button" onClick={() => removeTableRow(field.id, rowIndex)} className="text-[11px] font-semibold text-rose-600">Hapus</button></div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{field.table?.map(column => <label key={column.id} className="block min-w-0"><span className="mb-1 block text-[11px] font-semibold text-[#526477]">{column.label}</span>{renderCellInput(field, row, rowIndex, column)}</label>)}</div>
+        {rows.map((row, rowIndex) => <div key={rowIndex} className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3 space-y-3">
+          <div className="flex items-center justify-between"><span className="text-[11px] font-bold text-[#756B7D]">Baris {rowIndex + 1}</span><button type="button" onClick={() => removeTableRow(field.id, rowIndex)} className="text-[11px] font-semibold text-rose-600">Hapus</button></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{field.table?.map(column => <label key={column.id} className="block min-w-0"><span className="mb-1 block text-[11px] font-semibold text-[#756B7D]">{column.label}</span>{renderCellInput(field, row, rowIndex, column)}</label>)}</div>
         </div>)}
-        {rows.length === 0 && <div className="rounded-xl border border-dashed border-[#DCE5EC] px-4 py-6 text-center text-xs text-[#94A3B8]">Belum ada data. Tambahkan baris untuk mulai mengisi.</div>}
+        {rows.length === 0 && <div className="rounded-xl border border-dashed border-[#E8E1EF] px-4 py-6 text-center text-xs text-[#756B7D]">Belum ada data. Tambahkan baris untuk mulai mengisi.</div>}
       </div>
-      <div className="hidden md:block overflow-x-auto rounded-xl border border-[#DCE5EC]"><table className="min-w-full border-collapse text-left text-xs"><thead className="bg-[#F8FAFC]"><tr>{field.table?.map(column => <th key={column.id} className="border-b border-r border-[#E8EEF3] px-3 py-2.5 font-semibold text-[#526477] whitespace-nowrap">{column.label}</th>)}<th className="border-b border-[#E8EEF3] px-3 py-2.5 text-[#526477]">Aksi</th></tr></thead><tbody>
-        {rows.map((row, rowIndex) => <tr key={rowIndex} className="align-top">{field.table?.map(column => <td key={column.id} className="min-w-[145px] border-b border-r border-[#EEF2F6] p-1.5">{renderCellInput(field, row, rowIndex, column)}</td>)}<td className="border-b border-[#EEF2F6] p-1.5"><button type="button" onClick={() => removeTableRow(field.id, rowIndex)} className="rounded-lg px-2 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50">Hapus</button></td></tr>)}
-        {rows.length === 0 && <tr><td colSpan={(field.table?.length ?? 0) + 1} className="px-4 py-5 text-center text-xs text-[#94A3B8]">Belum ada data. Klik “Tambah baris” untuk mulai mengisi.</td></tr>}
+      <div className="hidden md:block overflow-x-auto rounded-xl border border-[#E8E1EF]"><table className="min-w-full border-collapse text-left text-xs"><thead className="bg-[#F8F5FD]"><tr>{field.table?.map(column => <th key={column.id} className="border-b border-r border-[#E8E1EF] px-3 py-2.5 font-semibold text-[#756B7D] whitespace-nowrap">{column.label}</th>)}<th className="border-b border-[#E8E1EF] px-3 py-2.5 text-[#756B7D]">Aksi</th></tr></thead><tbody>
+        {rows.map((row, rowIndex) => <tr key={rowIndex} className="align-top">{field.table?.map(column => <td key={column.id} className="min-w-[145px] border-b border-r border-[#F8F5FD] p-1.5">{renderCellInput(field, row, rowIndex, column)}</td>)}<td className="border-b border-[#F8F5FD] p-1.5"><button type="button" onClick={() => removeTableRow(field.id, rowIndex)} className="rounded-lg px-2 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50">Hapus</button></td></tr>)}
+        {rows.length === 0 && <tr><td colSpan={(field.table?.length ?? 0) + 1} className="px-4 py-5 text-center text-xs text-[#756B7D]">Belum ada data. Klik “Tambah baris” untuk mulai mengisi.</td></tr>}
       </tbody></table></div>
-      <button type="button" onClick={() => addTableRow(field.id)} className="inline-flex items-center gap-2 rounded-full border border-[#B8E2E8] bg-[#F0FAFB] px-3 py-2 text-xs font-semibold text-[#006F80] hover:bg-[#E3F6F8]">+ Tambah baris</button>
+      <button type="button" onClick={() => addTableRow(field.id)} className="inline-flex items-center gap-2 rounded-full border border-[#DDC9EB] bg-[#F1EAF8] px-3 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F1EAF8]">+ Tambah baris</button>
     </div>;
   };
 
@@ -1794,15 +1794,15 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
               <div
                 key={rowId}
                 className={`rounded-xl border p-3.5 space-y-3 transition ${
-                  isCritical ? 'border-amber-300 bg-amber-50/40' : 'border-[#DCE5EC] bg-[#F8FAFC]'
+                  isCritical ? 'border-amber-300 bg-amber-50/40' : 'border-[#E8E1EF] bg-[#F8F5FD]'
                 }`}
               >
-                <div className="flex items-center justify-between border-b border-[#E8EEF3] pb-2">
+                <div className="flex items-center justify-between border-b border-[#E8E1EF] pb-2">
                   <div className="flex items-center gap-2">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#008FA8] text-xs font-bold text-white shadow-2xs">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#8B3FC7] text-xs font-bold text-white shadow-2xs">
                       {index + 1}
                     </span>
-                    <span className="text-xs font-bold text-[#243447]">
+                    <span className="text-xs font-bold text-[#241B2B]">
                       Proses #{index + 1}
                     </span>
                     {isCritical && (
@@ -1820,7 +1820,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                       disabled={index === 0}
                       title={index === 0 ? 'Sudah berada di urutan pertama' : 'Pindahkan baris ke atas'}
                       aria-label={`Pindahkan proses ${index + 1} ke atas`}
-                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#DCE5EC] bg-white text-[#526477] hover:bg-[#F1F5F9] hover:text-[#1E293B] disabled:opacity-30 disabled:cursor-not-allowed transition"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B] disabled:opacity-30 disabled:cursor-not-allowed transition"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </button>
@@ -1830,7 +1830,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                       disabled={index === rows.length - 1}
                       title={index === rows.length - 1 ? 'Sudah berada di urutan terakhir' : 'Pindahkan baris ke bawah'}
                       aria-label={`Pindahkan proses ${index + 1} ke bawah`}
-                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#DCE5EC] bg-white text-[#526477] hover:bg-[#F1F5F9] hover:text-[#1E293B] disabled:opacity-30 disabled:cursor-not-allowed transition"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B] disabled:opacity-30 disabled:cursor-not-allowed transition"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
                     </button>
@@ -1849,37 +1849,37 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
                 <div className="space-y-2.5">
                   <label className="block">
-                    <span className="mb-1 block text-[11px] font-semibold text-[#526477]">
+                    <span className="mb-1 block text-[11px] font-semibold text-[#756B7D]">
                       Nama Proses <span className="text-rose-600">*</span>
                     </span>
                     <input
                       value={row.activity ?? ''}
                       onChange={e => updateProcessFlowCell(index, 'activity', e.target.value)}
                       placeholder="Contoh: Penerimaan Material, Stamping, Welding, Inspeksi"
-                      className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none focus:border-[#008FA8]"
+                      className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none focus:border-[#8B3FC7]"
                     />
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-[11px] font-semibold text-[#526477]">
+                    <span className="mb-1 block text-[11px] font-semibold text-[#756B7D]">
                       Kondisi / Temuan Proses
                     </span>
                     <input
                       value={row.condition ?? ''}
                       onChange={e => updateProcessFlowCell(index, 'condition', e.target.value)}
                       placeholder="Kondisi normal atau temuan aktual pada proses"
-                      className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none focus:border-[#008FA8]"
+                      className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none focus:border-[#8B3FC7]"
                     />
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-[11px] font-semibold text-[#526477]">
+                    <span className="mb-1 block text-[11px] font-semibold text-[#756B7D]">
                       Titik Kritis?
                     </span>
                     <select
                       value={row.critical ?? ''}
                       onChange={e => updateProcessFlowCell(index, 'critical', e.target.value)}
-                      className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                      className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                     >
                       <option value="">Pilih...</option>
                       <option value="Ya">Ya (Titik Kritis)</option>
@@ -1893,69 +1893,69 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
         </div>
 
         {/* Wide screens: Table layout */}
-        <div className="hidden md:block overflow-x-auto rounded-xl border border-[#DCE5EC] bg-white shadow-2xs">
+        <div className="hidden md:block overflow-x-auto rounded-xl border border-[#E8E1EF] bg-white shadow-2xs">
           <table className="min-w-full border-collapse text-left text-xs">
-            <thead className="bg-[#F8FAFC]">
+            <thead className="bg-[#F8F5FD]">
               <tr>
-                <th className="w-16 border-b border-r border-[#E8EEF3] px-3 py-2.5 text-center font-bold text-[#526477] whitespace-nowrap">
+                <th className="w-16 border-b border-r border-[#E8E1EF] px-3 py-2.5 text-center font-bold text-[#756B7D] whitespace-nowrap">
                   Urutan
                 </th>
-                <th className="min-w-[220px] border-b border-r border-[#E8EEF3] px-3 py-2.5 font-bold text-[#526477]">
+                <th className="min-w-[220px] border-b border-r border-[#E8E1EF] px-3 py-2.5 font-bold text-[#756B7D]">
                   Nama Proses
                 </th>
-                <th className="min-w-[260px] border-b border-r border-[#E8EEF3] px-3 py-2.5 font-bold text-[#526477]">
+                <th className="min-w-[260px] border-b border-r border-[#E8E1EF] px-3 py-2.5 font-bold text-[#756B7D]">
                   Kondisi / Temuan Proses
                 </th>
-                <th className="w-36 min-w-[120px] border-b border-r border-[#E8EEF3] px-3 py-2.5 text-center font-bold text-[#526477]">
+                <th className="w-36 min-w-[120px] border-b border-r border-[#E8E1EF] px-3 py-2.5 text-center font-bold text-[#756B7D]">
                   Titik Kritis?
                 </th>
-                <th className="w-36 border-b border-[#E8EEF3] px-3 py-2.5 text-center font-bold text-[#526477] whitespace-nowrap">
+                <th className="w-36 border-b border-[#E8E1EF] px-3 py-2.5 text-center font-bold text-[#756B7D] whitespace-nowrap">
                   Aksi
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#EEF2F6]">
+            <tbody className="divide-y divide-[#F8F5FD]">
               {rows.map((row, index) => {
                 const rowId = row.id || `pf-${index + 1}`;
                 const isCritical = (row.critical ?? '').trim() === 'Ya';
                 return (
-                  <tr key={rowId} className={`transition ${isCritical ? 'bg-amber-50/30' : 'hover:bg-[#F8FAFC]'}`}>
+                  <tr key={rowId} className={`transition ${isCritical ? 'bg-amber-50/30' : 'hover:bg-[#F8F5FC]'}`}>
                     {/* Urutan Otomatis */}
-                    <td className="border-r border-[#EEF2F6] px-3 py-2 text-center align-middle">
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#E8F7F9] font-black text-[#006F80] text-xs">
+                    <td className="border-r border-[#F8F5FD] px-3 py-2 text-center align-middle">
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#F1EAF8] font-black text-[#4B1C75] text-xs">
                         {index + 1}
                       </span>
                     </td>
 
                     {/* Nama Proses */}
-                    <td className="border-r border-[#EEF2F6] p-2 align-middle">
+                    <td className="border-r border-[#F8F5FD] p-2 align-middle">
                       <input
                         value={row.activity ?? ''}
                         onChange={e => updateProcessFlowCell(index, 'activity', e.target.value)}
                         placeholder="Contoh: Penerimaan Material, Stamping, Welding..."
-                        className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-2 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                        className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-2 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
                       />
                     </td>
 
                     {/* Kondisi / Temuan Proses */}
-                    <td className="border-r border-[#EEF2F6] p-2 align-middle">
+                    <td className="border-r border-[#F8F5FD] p-2 align-middle">
                       <input
                         value={row.condition ?? ''}
                         onChange={e => updateProcessFlowCell(index, 'condition', e.target.value)}
                         placeholder="Kondisi normal atau temuan aktual pada proses"
-                        className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-2 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                        className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-2 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
                       />
                     </td>
 
                     {/* Titik Kritis? */}
-                    <td className="border-r border-[#EEF2F6] p-2 align-middle text-center">
+                    <td className="border-r border-[#F8F5FD] p-2 align-middle text-center">
                       <select
                         value={row.critical ?? ''}
                         onChange={e => updateProcessFlowCell(index, 'critical', e.target.value)}
                         className={`w-full rounded-lg border px-2.5 py-2 text-xs outline-none transition ${
                           isCritical
                             ? 'border-amber-400 bg-amber-50 text-amber-900 font-bold focus:border-amber-500'
-                            : 'border-[#DCE5EC] bg-white text-[#243447] focus:border-[#008FA8]'
+                            : 'border-[#E8E1EF] bg-white text-[#241B2B] focus:border-[#8B3FC7]'
                         }`}
                       >
                         <option value="">Pilih...</option>
@@ -1973,7 +1973,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                           disabled={index === 0}
                           title={index === 0 ? 'Sudah berada di urutan pertama' : 'Pindahkan baris ke atas'}
                           aria-label={`Pindahkan proses ${index + 1} ke atas`}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE5EC] bg-white text-[#526477] hover:bg-[#F1F5F9] hover:text-[#1E293B] disabled:opacity-25 disabled:cursor-not-allowed transition"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B] disabled:opacity-25 disabled:cursor-not-allowed transition"
                         >
                           <ArrowUp className="h-3.5 w-3.5" />
                         </button>
@@ -1983,7 +1983,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                           disabled={index === rows.length - 1}
                           title={index === rows.length - 1 ? 'Sudah berada di urutan terakhir' : 'Pindahkan baris ke bawah'}
                           aria-label={`Pindahkan proses ${index + 1} ke bawah`}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE5EC] bg-white text-[#526477] hover:bg-[#F1F5F9] hover:text-[#1E293B] disabled:opacity-25 disabled:cursor-not-allowed transition"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B] disabled:opacity-25 disabled:cursor-not-allowed transition"
                         >
                           <ArrowDown className="h-3.5 w-3.5" />
                         </button>
@@ -2011,7 +2011,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
         <button
           type="button"
           onClick={addProcessFlowRow}
-          className="inline-flex items-center gap-2 rounded-full border border-[#B8E2E8] bg-[#F0FAFB] px-4 py-2 text-xs font-semibold text-[#006F80] hover:bg-[#E3F6F8] transition shadow-2xs"
+          className="inline-flex items-center gap-2 rounded-full border border-[#DDC9EB] bg-[#F1EAF8] px-4 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F1EAF8] transition shadow-2xs"
         >
           <Plus className="h-3.5 w-3.5" />
           <span>Tambah Proses</span>
@@ -2048,21 +2048,21 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                 key={rowId}
                 className={`rounded-xl border bg-white p-4 sm:p-5 transition shadow-2xs space-y-4 ${
                   isInfluential
-                    ? 'border-[#008FA8] ring-1 ring-[#008FA8]/20 bg-linear-to-b from-white to-[#F0FAFB]/30'
-                    : 'border-[#DCE5EC] hover:border-[#CBD5E1]'
+                    ? 'border-[#4B1C75] ring-1 ring-[#DDC9EB]/20 bg-linear-to-b from-white to-[#F8F5FD]/30'
+                    : 'border-[#E8E1EF] hover:border-[#E8E1EF]'
                 }`}
               >
                 {/* Header Kartu */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF2F6] pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F8F5FD] pb-3">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#008FA8] text-xs font-black text-white shadow-2xs">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#8B3FC7] text-xs font-black text-white shadow-2xs">
                       {index + 1}
                     </span>
                     <div>
-                      <h4 className="text-sm font-bold text-[#1E293B]">
+                      <h4 className="text-sm font-bold text-[#241B2B]">
                         Observasi {index + 1}
                       </h4>
-                      <p className="text-[10px] text-[#64748B]">
+                      <p className="text-[10px] text-[#756B7D]">
                         Pengamatan kondisi aktual 4M+1E di lapangan
                       </p>
                     </div>
@@ -2098,13 +2098,13 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   {/* Baris 1: Faktor 4M+1E & Objek Diamati */}
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5">
                     <div className="md:col-span-4">
-                      <label className="block text-xs font-semibold text-[#334155] mb-1">
+                      <label className="block text-xs font-semibold text-[#241B2B] mb-1">
                         Faktor 4M+1E <span className="text-rose-600">*</span>
                       </label>
                       <select
                         value={row.factor ?? ''}
                         onChange={e => updateObservationCell(index, 'factor', e.target.value)}
-                        className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2.5 text-xs text-[#243447] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                        className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2.5 text-xs text-[#241B2B] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
                       >
                         <option value="">Pilih faktor 4M+1E...</option>
                         <option value="Man">Man (Manusia / Operator)</option>
@@ -2116,7 +2116,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                     </div>
 
                     <div className="md:col-span-8">
-                      <label className="block text-xs font-semibold text-[#334155] mb-1">
+                      <label className="block text-xs font-semibold text-[#241B2B] mb-1">
                         Objek yang Diamati <span className="text-rose-600">*</span>
                       </label>
                       <input
@@ -2124,7 +2124,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                         value={row.object ?? ''}
                         onChange={e => updateObservationCell(index, 'object', e.target.value)}
                         placeholder="Contoh: Suhu nozzle mesin welding, kecepatan conveyor, kebersihan cetakan"
-                        className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2.5 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                        className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2.5 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
                       />
                     </div>
                   </div>
@@ -2132,7 +2132,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   {/* Baris 2: Standar & Aktual */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     <div>
-                      <label className="block text-xs font-semibold text-[#334155] mb-1">
+                      <label className="block text-xs font-semibold text-[#241B2B] mb-1">
                         Standar / Parameter Acuan
                       </label>
                       <textarea
@@ -2140,12 +2140,12 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                         value={row.standard ?? ''}
                         onChange={e => updateObservationCell(index, 'standard', e.target.value)}
                         placeholder="Kondisi standar yang seharusnya berlaku (SOP, spesifikasi teknis, batas parameter)..."
-                        className="w-full resize-y rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2.5 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                        className="w-full resize-y rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2.5 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-[#334155] mb-1">
+                      <label className="block text-xs font-semibold text-[#241B2B] mb-1">
                         Aktual / Temuan Lapangan <span className="text-rose-600">*</span>
                       </label>
                       <textarea
@@ -2153,7 +2153,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                         value={row.actual ?? ''}
                         onChange={e => updateObservationCell(index, 'actual', e.target.value)}
                         placeholder="Fakta atau temuan nyata hasil observasi langsung di lapangan..."
-                        className="w-full resize-y rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2.5 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                        className="w-full resize-y rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2.5 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
                       />
                     </div>
                   </div>
@@ -2161,19 +2161,19 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   {/* Baris 3: Tanggal Pengamatan dan PIC */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     <div>
-                      <label className="block text-xs font-semibold text-[#334155] mb-1">
+                      <label className="block text-xs font-semibold text-[#241B2B] mb-1">
                         Tanggal Pengamatan
                       </label>
                       <input
                         type="date"
                         value={row.placeDate ?? ''}
                         onChange={e => updateObservationCell(index, 'placeDate', e.target.value)}
-                        className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2.5 text-xs text-[#243447] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                        className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2.5 text-xs text-[#241B2B] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-[#334155] mb-1">
+                      <label className="block text-xs font-semibold text-[#241B2B] mb-1">
                         PIC Pengamatan
                       </label>
                       <input
@@ -2181,14 +2181,14 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                         value={row.pic ?? ''}
                         onChange={e => updateObservationCell(index, 'pic', e.target.value)}
                         placeholder="Nama / jabatan personil pengamat"
-                        className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2.5 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                        className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2.5 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
                       />
                     </div>
                   </div>
 
                   {/* Baris 4: Status Pengaruh terhadap Masalah */}
-                  <div className="rounded-lg border border-[#E8EEF3] bg-[#F8FAFC] p-3.5 space-y-2">
-                    <label className="block text-xs font-bold text-[#334155]">
+                  <div className="rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] p-3.5 space-y-2">
+                    <label className="block text-xs font-bold text-[#241B2B]">
                       Status Pengaruh terhadap Masalah
                     </label>
                     <div className="flex flex-wrap items-center gap-2">
@@ -2196,7 +2196,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                         className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold cursor-pointer transition ${
                           row.influential === 'Ya'
                             ? 'border-amber-400 bg-amber-50 text-amber-900 shadow-2xs ring-1 ring-amber-400'
-                            : 'border-[#DCE5EC] bg-white text-[#526477] hover:bg-[#F8FAFC]'
+                            : 'border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC]'
                         }`}
                       >
                         <input
@@ -2205,7 +2205,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                           value="Ya"
                           checked={row.influential === 'Ya'}
                           onChange={() => updateObservationCell(index, 'influential', 'Ya')}
-                          className="h-3.5 w-3.5 accent-[#008FA8]"
+                          className="h-3.5 w-3.5 accent-[#8B3FC7]"
                         />
                         <span>Berpengaruh</span>
                       </label>
@@ -2214,7 +2214,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                         className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold cursor-pointer transition ${
                           row.influential === 'Tidak'
                             ? 'border-slate-400 bg-slate-100 text-slate-800 shadow-2xs ring-1 ring-slate-400'
-                            : 'border-[#DCE5EC] bg-white text-[#526477] hover:bg-[#F8FAFC]'
+                            : 'border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC]'
                         }`}
                       >
                         <input
@@ -2223,7 +2223,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                           value="Tidak"
                           checked={row.influential === 'Tidak'}
                           onChange={() => updateObservationCell(index, 'influential', 'Tidak')}
-                          className="h-3.5 w-3.5 accent-[#008FA8]"
+                          className="h-3.5 w-3.5 accent-[#8B3FC7]"
                         />
                         <span>Tidak berpengaruh</span>
                       </label>
@@ -2232,7 +2232,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                         className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold cursor-pointer transition ${
                           !row.influential
                             ? 'border-slate-300 bg-slate-50 text-slate-600 shadow-2xs'
-                            : 'border-[#DCE5EC] bg-white text-[#94A3B8] hover:bg-[#F8FAFC]'
+                            : 'border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC]'
                         }`}
                       >
                         <input
@@ -2241,7 +2241,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                           value=""
                           checked={!row.influential}
                           onChange={() => updateObservationCell(index, 'influential', '')}
-                          className="h-3.5 w-3.5 accent-[#008FA8]"
+                          className="h-3.5 w-3.5 accent-[#8B3FC7]"
                         />
                         <span>Belum ditentukan</span>
                       </label>
@@ -2258,7 +2258,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   {/* Baris 5: Bukti Pengamatan (Foto / Gambar) */}
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="block text-xs font-semibold text-[#334155]">
+                      <label className="block text-xs font-semibold text-[#241B2B]">
                         Bukti Pengamatan / Referensi (Foto / Gambar)
                       </label>
                       {row.evidence && (row.evidence.startsWith('data:image/') || row.evidence.startsWith('http') || row.evidence.startsWith('blob:') || row.evidence.startsWith('/')) && (
@@ -2276,12 +2276,12 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
                       if (isImage) {
                         return (
-                          <div className="rounded-xl border border-[#DCE5EC] bg-[#F8FAFC] p-3 sm:p-4 space-y-3">
+                          <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3 sm:p-4 space-y-3">
                             <div className="flex flex-col sm:flex-row sm:items-center gap-3.5">
                               {/* Thumbnail preview with zoom on click */}
                               <div
                                 onClick={() => setPreviewModalImage({ url: evidenceVal, title: `Bukti Pengamatan Observasi ${index + 1}: ${row.object || 'Kondisi 4M+1E'}` })}
-                                className="relative group cursor-pointer h-28 w-44 sm:h-24 sm:w-36 rounded-xl overflow-hidden border border-[#DCE5EC] bg-white shadow-2xs shrink-0"
+                                className="relative group cursor-pointer h-28 w-44 sm:h-24 sm:w-36 rounded-xl overflow-hidden border border-[#E8E1EF] bg-white shadow-2xs shrink-0"
                                 title="Klik untuk memperbesar gambar"
                               >
                                 <img
@@ -2298,10 +2298,10 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                               {/* Info and Actions */}
                               <div className="flex-1 min-w-0 space-y-2">
                                 <div>
-                                  <p className="text-xs font-bold text-[#1E293B] truncate" title={row.evidenceName || 'foto-observasi.jpg'}>
+                                  <p className="text-xs font-bold text-[#241B2B] truncate" title={row.evidenceName || 'foto-observasi.jpg'}>
                                     {row.evidenceName || 'foto-observasi.jpg'}
                                   </p>
-                                  <p className="text-[11px] text-[#64748B] mt-0.5">
+                                  <p className="text-[11px] text-[#756B7D] mt-0.5">
                                     Foto bukti temuan lapangan telah dilampirkan.
                                   </p>
                                 </div>
@@ -2310,9 +2310,9 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                                   {/* Ganti foto button */}
                                   <label
                                     htmlFor={`obs-file-input-${rowId}`}
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE5EC] bg-white px-3 py-1.5 text-xs font-semibold text-[#243447] hover:bg-[#F1F5F9] hover:border-[#008FA8] cursor-pointer transition shadow-2xs"
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs font-semibold text-[#241B2B] hover:bg-[#F8F5FC] hover:border-[#8B3FC7] cursor-pointer transition shadow-2xs"
                                   >
-                                    <Camera className="h-3.5 w-3.5 text-[#008FA8]" />
+                                    <Camera className="h-3.5 w-3.5 text-[#4B1C75]" />
                                     <span>Ganti Foto</span>
                                   </label>
                                   <input
@@ -2331,9 +2331,9 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => setPreviewModalImage({ url: evidenceVal, title: `Bukti Pengamatan Observasi ${index + 1}: ${row.object || 'Kondisi 4M+1E'}` })}
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE5EC] bg-white px-3 py-1.5 text-xs font-semibold text-[#526477] hover:bg-[#F1F5F9] transition shadow-2xs"
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC] transition shadow-2xs"
                                   >
-                                    <Eye className="h-3.5 w-3.5 text-[#008FA8]" />
+                                    <Eye className="h-3.5 w-3.5 text-[#4B1C75]" />
                                     <span>Lihat Penuh</span>
                                   </button>
 
@@ -2354,13 +2354,13 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                             </div>
 
                             {/* Caption foto opsional */}
-                            <div className="pt-2 border-t border-[#E8EEF3]">
+                            <div className="pt-2 border-t border-[#E8E1EF]">
                               <input
                                 type="text"
                                 value={row.evidenceCaption ?? ''}
                                 onChange={e => updateObservationCell(index, 'evidenceCaption', e.target.value)}
                                 placeholder="Keterangan singkat foto / nomor check sheet (opsional)..."
-                                className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                                className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
                               />
                             </div>
                           </div>
@@ -2394,7 +2394,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                               const file = e.dataTransfer.files?.[0];
                               if (file) handleEvidenceImageUpload(index, file);
                             }}
-                            className="relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#B8E2E8] bg-[#F8FAFC] hover:bg-[#F0FAFB] hover:border-[#008FA8] p-5 sm:p-6 text-center transition group cursor-pointer shadow-2xs"
+                            className="relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F8F5FC] hover:border-[#8B3FC7] p-5 sm:p-6 text-center transition group cursor-pointer shadow-2xs"
                           >
                             <input
                               id={`obs-file-input-${rowId}`}
@@ -2407,16 +2407,16 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                                 e.target.value = '';
                               }}
                             />
-                            <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#E8F7F9] text-[#008FA8] group-hover:scale-110 transition duration-150 mb-2 shadow-2xs">
+                            <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#F1EAF8] text-[#4B1C75] group-hover:scale-110 transition duration-150 mb-2 shadow-2xs">
                               <Upload className="h-5 w-5" />
                             </div>
-                            <p className="text-xs sm:text-sm font-bold text-[#1E293B]">
+                            <p className="text-xs sm:text-sm font-bold text-[#241B2B]">
                               Klik atau seret file foto/gambar bukti ke sini
                             </p>
-                            <p className="mt-1 text-[11px] text-[#64748B] max-w-md">
+                            <p className="mt-1 text-[11px] text-[#756B7D] max-w-md">
                               Lampirkan foto temuan lapangan, kondisi visual aktual 4M+1E, atau foto check sheet (format PNG, JPG, WebP)
                             </p>
-                            <div className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#008FA8] px-4 py-2 text-xs font-semibold text-white shadow-2xs group-hover:bg-[#007F91] transition">
+                            <div className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#8B3FC7] px-4 py-2 text-xs font-semibold text-white shadow-2xs group-hover:bg-[#8B3FC7] transition">
                               <Camera className="h-3.5 w-3.5" />
                               <span>Pilih File Gambar</span>
                             </div>
@@ -2435,7 +2435,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
         <button
           type="button"
           onClick={addObservationRow}
-          className="inline-flex items-center gap-2 rounded-lg border border-[#B8E2E8] bg-[#F0FAFB] px-5 py-2.5 text-xs font-bold text-[#006F80] hover:bg-[#E3F6F8] transition shadow-2xs"
+          className="inline-flex items-center gap-2 rounded-lg border border-[#DDC9EB] bg-[#F1EAF8] px-5 py-2.5 text-xs font-bold text-[#4B1C75] hover:bg-[#F1EAF8] transition shadow-2xs"
         >
           <Plus className="h-4 w-4" />
           <span>Tambah Observasi</span>
@@ -2468,22 +2468,22 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
     return (
       <div className="space-y-4">
-        <div className="rounded-xl border border-[#DCE5EC] bg-[#F8FAFC] p-4 sm:p-5 space-y-4">
-          <div className="border-b border-[#E8EEF3] pb-3">
+        <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-4 sm:p-5 space-y-4">
+          <div className="border-b border-[#E8E1EF] pb-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#008FA8] text-white shadow-2xs">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#8B3FC7] text-white shadow-2xs">
                   <Sparkles className="h-4 w-4" />
                 </div>
-                <h4 className="text-sm font-bold text-[#1E293B]">
+                <h4 className="text-sm font-bold text-[#241B2B]">
                   Ringkasan Hasil Observasi
                 </h4>
               </div>
-              <span className="text-[11px] font-semibold text-[#64748B]">
+              <span className="text-[11px] font-semibold text-[#756B7D]">
                 {influentialItems.length} faktor berpengaruh{needsClarificationItems.length > 0 ? ` · ${needsClarificationItems.length} perlu klarifikasi` : ''}
               </span>
             </div>
-            <p className="mt-1 text-xs text-[#64748B]">
+            <p className="mt-1 text-xs text-[#756B7D]">
               Ringkasan kondisi aktual berdasarkan status pengaruh yang ditetapkan pada setiap observasi.
             </p>
           </div>
@@ -2491,7 +2491,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
           {/* 1. Kelompok Faktor Berpengaruh */}
           <div className="space-y-2.5">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#006F80]">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#4B1C75]">
                 Faktor Berpengaruh
               </span>
               <span className="rounded-full bg-amber-100 border border-amber-200 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
@@ -2516,7 +2516,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                           <span className="text-[10px] font-bold text-slate-400">
                             #{cardIndex}
                           </span>
-                          <h5 className="text-xs font-bold text-[#1E293B]">
+                          <h5 className="text-xs font-bold text-[#241B2B]">
                             {itemObject}
                           </h5>
                           {itemFactor && (
@@ -2525,12 +2525,12 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                             </span>
                           )}
                           {item.pic && (
-                            <span className="text-[11px] text-[#64748B]">
+                            <span className="text-[11px] text-[#756B7D]">
                               · PIC: {item.pic}
                             </span>
                           )}
                         </div>
-                        <p className="text-xs leading-relaxed text-[#475569]">
+                        <p className="text-xs leading-relaxed text-[#756B7D]">
                           {itemActual}
                         </p>
                         <p className="text-[10px] text-amber-800/90 font-medium">
@@ -2549,11 +2549,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                 })}
               </div>
             ) : (
-              <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-white p-4 text-center">
-                <p className="text-xs text-[#64748B]">
+              <div className="rounded-xl border border-dashed border-[#E8E1EF] bg-white p-4 text-center">
+                <p className="text-xs text-[#756B7D]">
                   Belum ada kondisi aktual yang ditandai berpengaruh terhadap masalah.
                 </p>
-                <p className="mt-0.5 text-[11px] text-[#94A3B8]">
+                <p className="mt-0.5 text-[11px] text-[#756B7D]">
                   Tentukan status <strong>Berpengaruh</strong> pada kartu observasi di tab Observasi untuk menjadikannya kandidat analisis di Step 4.
                 </p>
               </div>
@@ -2562,9 +2562,9 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
           {/* 2. Kelompok Perlu Klarifikasi (Hanya tampil jika ada) */}
           {needsClarificationItems.length > 0 && (
-            <div className="space-y-2.5 pt-3 border-t border-[#EEF2F6]">
+            <div className="space-y-2.5 pt-3 border-t border-[#F8F5FD]">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#756B7D]">
                   Perlu Klarifikasi
                 </span>
                 <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
@@ -2581,14 +2581,14 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   return (
                     <div
                       key={`summary-clarify-${item.id || idx}`}
-                      className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-2xs"
+                      className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 rounded-xl border border-[#E8E1EF] bg-white p-3.5 shadow-2xs"
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[10px] font-bold text-slate-400">
                             #{cardIndex}
                           </span>
-                          <h5 className="text-xs font-bold text-[#1E293B]">
+                          <h5 className="text-xs font-bold text-[#241B2B]">
                             {itemObject}
                           </h5>
                           {itemFactor && (
@@ -2598,7 +2598,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                           )}
                         </div>
                         {itemActual && (
-                          <p className="text-xs leading-relaxed text-[#64748B]">
+                          <p className="text-xs leading-relaxed text-[#756B7D]">
                             {itemActual}
                           </p>
                         )}
@@ -2621,8 +2621,8 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
           )}
 
           {/* Rujukan ke Step 4 */}
-          <div className="pt-2 text-[11px] text-[#64748B] flex items-center gap-1.5">
-            <Info className="h-3.5 w-3.5 text-[#008FA8] shrink-0" />
+          <div className="pt-2 text-[11px] text-[#756B7D] flex items-center gap-1.5">
+            <Info className="h-3.5 w-3.5 text-[#4B1C75] shrink-0" />
             <span>Kondisi aktual berstatus Berpengaruh di atas menjadi kandidat rujukan pada Analisa Sebab Akibat (Why-Why) di Step 4.</span>
           </div>
         </div>
@@ -2650,15 +2650,15 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
     return (
       <div className="space-y-5">
         {/* Step 2 Tab Navigation */}
-        <div className="rounded-xl border border-[#DCE5EC] bg-[#F8FAFC] p-3 sm:p-4">
+        <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3 sm:p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h4 className="text-sm font-bold text-[#243447]">Bagian Analisis Step 2</h4>
-              <p className="mt-1 text-xs text-[#64748B]">
+              <h4 className="text-sm font-bold text-[#241B2B]">Bagian Analisis Step 2</h4>
+              <p className="mt-1 text-xs text-[#756B7D]">
                 Pilih tab untuk mengisi alur proses, mencatat observasi lapangan, atau melihat faktor pengaruh.
               </p>
             </div>
-            <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-[#64748B]">
+            <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-[#756B7D]">
               Tab {tabs.findIndex(t => t.id === activeStep2Tab) + 1} / {tabs.length}
             </span>
           </div>
@@ -2674,14 +2674,14 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   aria-pressed={active}
                   className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                     active
-                      ? 'border-[#008FA8] bg-[#E8F7F9] text-[#006F80] shadow-2xs'
-                      : 'border-[#DCE5EC] bg-white text-[#526477] hover:bg-[#F1F5F9]'
+                      ? 'border-[#4B1C75] bg-[#F1EAF8] text-[#4B1C75] shadow-2xs'
+                      : 'border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC]'
                   }`}
                 >
                   <span>{tab.label}</span>
                   {tab.count > 0 && (
                     <span className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                      active ? 'bg-[#008FA8] text-white' : 'bg-[#F1F5F9] text-[#64748B]'
+                      active ? 'bg-[#8B3FC7] text-white' : 'bg-[#F8F5FD] text-[#756B7D]'
                     }`}>
                       {tab.count}
                     </span>
@@ -2695,8 +2695,8 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
         {/* Tab Content */}
         <section className="space-y-4">
           <div>
-            <h4 className="text-sm font-bold text-[#243447]">{currentTab.title}</h4>
-            <p className="mt-1 text-xs leading-relaxed text-[#64748B]">{currentTab.desc}</p>
+            <h4 className="text-sm font-bold text-[#241B2B]">{currentTab.title}</h4>
+            <p className="mt-1 text-xs leading-relaxed text-[#756B7D]">{currentTab.desc}</p>
           </div>
 
           {activeStep2Tab === 'flow' && flowField && renderProcessFlowTable(flowField)}
@@ -2914,18 +2914,18 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
     return (
       <div className="space-y-6">
         {/* Step 1 Context Alignment Banner */}
-        <div className="rounded-xl border border-[#B8E2E8] bg-[#F0FAFB] p-4 sm:p-5">
+        <div className="rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] p-4 sm:p-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <span className="rounded bg-[#008FA8] px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider">
+                <span className="rounded bg-[#8B3FC7] px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider">
                   Keterkaitan Step 1 → Step 3
                 </span>
-                <h4 className="text-xs sm:text-sm font-bold text-[#006F80]">
+                <h4 className="text-xs sm:text-sm font-bold text-[#4B1C75]">
                   Rujukan Analisis Tema & Pareto
                 </h4>
               </div>
-              <p className="text-xs text-[#31566A] leading-relaxed">
+              <p className="text-xs text-[#241B2B] leading-relaxed">
                 {themeContext ? (
                   <><strong>Tema QCC:</strong> {themeContext}</>
                 ) : (
@@ -2942,7 +2942,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
             <button
               type="button"
               onClick={importStep1ContextToStep3}
-              className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-lg border border-[#008FA8] bg-white px-3.5 py-2 text-xs font-bold text-[#006F80] hover:bg-[#E8F7F9] shadow-2xs transition"
+              className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-lg border border-[#4B1C75] bg-white px-3.5 py-2 text-xs font-bold text-[#4B1C75] hover:bg-[#F8F5FC] shadow-2xs transition"
             >
               <Lightbulb className="h-4 w-4 text-amber-500 shrink-0" />
               <span>Gunakan Konteks Step 1 sebagai Indikator Target</span>
@@ -2951,15 +2951,15 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
         </div>
 
         {/* Bagian A: Indikator & Arah Target */}
-        <div className="rounded-xl border border-[#DCE5EC] bg-white p-4 sm:p-6 shadow-xs space-y-5">
-          <div className="border-b border-[#F1F5F9] pb-3">
+        <div className="rounded-xl border border-[#E8E1EF] bg-white p-4 sm:p-6 shadow-xs space-y-5">
+          <div className="border-b border-[#F8F5FD] pb-3">
             <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#E8F7F9] text-xs font-bold text-[#008FA8]">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#F1EAF8] text-xs font-bold text-[#4B1C75]">
                 A
               </span>
-              <h4 className="text-sm font-bold text-[#1E293B]">Indikator Utama & Arah KPI</h4>
+              <h4 className="text-sm font-bold text-[#241B2B]">Indikator Utama & Arah KPI</h4>
             </div>
-            <p className="mt-1 text-xs text-[#64748B]">
+            <p className="mt-1 text-xs text-[#756B7D]">
               Tentukan indikator terukur yang menjadi tolok ukur keberhasilan aktivitas QCC serta arah perbaikannya.
             </p>
           </div>
@@ -2967,7 +2967,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Nama Indikator */}
             <div>
-              <label htmlFor="target-metric" className="block text-xs font-bold text-[#334155] mb-1.5">
+              <label htmlFor="target-metric" className="block text-xs font-bold text-[#241B2B] mb-1.5">
                 Nama Indikator Utama <span className="text-rose-600">*</span>
               </label>
               <input
@@ -2976,16 +2976,16 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                 value={metric}
                 onChange={e => updateField('targetMetric', e.target.value)}
                 placeholder="Contoh: Defect Porosity Welding Line 2, Rejection Rate, Downtime Mesin"
-                className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2.5 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2.5 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
               />
-              <p className="mt-1 text-[11px] text-[#94A3B8]">
+              <p className="mt-1 text-[11px] text-[#756B7D]">
                 Nama indikator harus spesifik mengukur parameter yang ingin diperbaiki.
               </p>
             </div>
 
             {/* Satuan Ukur + Quick Chips */}
             <div>
-              <label htmlFor="target-unit" className="block text-xs font-bold text-[#334155] mb-1.5">
+              <label htmlFor="target-unit" className="block text-xs font-bold text-[#241B2B] mb-1.5">
                 Satuan Ukur Indikator <span className="text-rose-600">*</span>
               </label>
               <input
@@ -2994,10 +2994,10 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                 value={unit}
                 onChange={e => updateField('targetUnit', e.target.value)}
                 placeholder="%, pcs, menit, ppm, Rp, jam, unit"
-                className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2.5 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2.5 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
               />
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] text-[#94A3B8]">Pilih cepat:</span>
+                <span className="text-[10px] text-[#756B7D]">Pilih cepat:</span>
                 {['%', 'pcs', 'menit', 'ppm', 'Rp', 'jam', 'unit', 'kg'].map(chip => (
                   <button
                     key={chip}
@@ -3005,8 +3005,8 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                     onClick={() => updateField('targetUnit', chip)}
                     className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
                       unit === chip
-                        ? 'border-[#008FA8] bg-[#E8F7F9] text-[#006F80]'
-                        : 'border-[#E2E8F0] bg-white text-[#64748B] hover:bg-[#F8FAFC]'
+                        ? 'border-[#4B1C75] bg-[#F1EAF8] text-[#4B1C75]'
+                        : 'border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC]'
                     }`}
                   >
                     {chip}
@@ -3018,7 +3018,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
           {/* Arah Indikator / Arah KPI */}
           <div>
-            <label className="block text-xs font-bold text-[#334155] mb-2">
+            <label className="block text-xs font-bold text-[#241B2B] mb-2">
               Arah Perbaikan KPI <span className="text-rose-600">*</span>
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3026,8 +3026,8 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
               <label
                 className={`flex items-start gap-3 rounded-lg border p-3.5 cursor-pointer transition ${
                   isDecreasing
-                    ? 'border-[#008FA8] bg-[#E8F7F9] ring-1 ring-[#008FA8]'
-                    : 'border-[#DCE5EC] bg-white hover:bg-[#F8FAFC]'
+                    ? 'border-[#4B1C75] bg-[#F1EAF8] ring-1 ring-[#DDC9EB]'
+                    : 'border-[#E8E1EF] bg-white hover:bg-[#F8F5FC]'
                 }`}
               >
                 <input
@@ -3036,16 +3036,16 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   value="Semakin rendah semakin baik"
                   checked={isDecreasing}
                   onChange={() => updateField('targetDirection', 'Semakin rendah semakin baik')}
-                  className="mt-0.5 h-4 w-4 accent-[#008FA8]"
+                  className="mt-0.5 h-4 w-4 accent-[#8B3FC7]"
                 />
                 <div className="space-y-1">
                   <div className="flex items-center gap-1.5">
                     <TrendingDown className="h-4 w-4 text-teal-700" />
-                    <span className="text-xs font-bold text-[#1E293B]">
+                    <span className="text-xs font-bold text-[#241B2B]">
                       Semakin rendah semakin baik (Penurunan)
                     </span>
                   </div>
-                  <p className="text-[11px] leading-relaxed text-[#64748B]">
+                  <p className="text-[11px] leading-relaxed text-[#756B7D]">
                     Untuk pengurangan masalah: defect rate, downtime mesin, reject, klaim, scrap, cycle time, waste, cost loss.
                   </p>
                 </div>
@@ -3055,8 +3055,8 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
               <label
                 className={`flex items-start gap-3 rounded-lg border p-3.5 cursor-pointer transition ${
                   !isDecreasing
-                    ? 'border-[#008FA8] bg-[#E8F7F9] ring-1 ring-[#008FA8]'
-                    : 'border-[#DCE5EC] bg-white hover:bg-[#F8FAFC]'
+                    ? 'border-[#4B1C75] bg-[#F1EAF8] ring-1 ring-[#DDC9EB]'
+                    : 'border-[#E8E1EF] bg-white hover:bg-[#F8F5FC]'
                 }`}
               >
                 <input
@@ -3065,16 +3065,16 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   value="Semakin tinggi semakin baik"
                   checked={!isDecreasing}
                   onChange={() => updateField('targetDirection', 'Semakin tinggi semakin baik')}
-                  className="mt-0.5 h-4 w-4 accent-[#008FA8]"
+                  className="mt-0.5 h-4 w-4 accent-[#8B3FC7]"
                 />
                 <div className="space-y-1">
                   <div className="flex items-center gap-1.5">
                     <TrendingUp className="h-4 w-4 text-emerald-700" />
-                    <span className="text-xs font-bold text-[#1E293B]">
+                    <span className="text-xs font-bold text-[#241B2B]">
                       Semakin tinggi semakin baik (Peningkatan)
                     </span>
                   </div>
-                  <p className="text-[11px] leading-relaxed text-[#64748B]">
+                  <p className="text-[11px] leading-relaxed text-[#756B7D]">
                     Untuk peningkatan hasil: OEE, yield produksi, produktivitas, kepuasan pelanggan, availability mesin.
                   </p>
                 </div>
@@ -3084,7 +3084,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
           {/* Sumber / Metode Ukur */}
           <div>
-            <label htmlFor="target-source" className="block text-xs font-bold text-[#334155] mb-1.5">
+            <label htmlFor="target-source" className="block text-xs font-bold text-[#241B2B] mb-1.5">
               Sumber Data & Metode Pengukuran
             </label>
             <input
@@ -3093,47 +3093,47 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
               value={targetSource}
               onChange={e => updateField('targetSource', e.target.value)}
               placeholder="Contoh: Log sheet inspeksi QC harian Line 2, Dashboard SAP ERP PP Module, Stopwatch WI-04"
-              className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2.5 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+              className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2.5 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
             />
           </div>
         </div>
 
         {/* Bagian B: Data Before / Kondisi Awal (Baseline) */}
-        <div className="rounded-xl border border-[#DCE5EC] bg-white p-4 sm:p-6 shadow-xs space-y-5">
-          <div className="border-b border-[#F1F5F9] pb-3">
+        <div className="rounded-xl border border-[#E8E1EF] bg-white p-4 sm:p-6 shadow-xs space-y-5">
+          <div className="border-b border-[#F8F5FD] pb-3">
             <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#E8F7F9] text-xs font-bold text-[#008FA8]">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#F1EAF8] text-xs font-bold text-[#4B1C75]">
                 B
               </span>
-              <h4 className="text-sm font-bold text-[#1E293B]">Data Before / Kondisi Awal (Baseline)</h4>
+              <h4 className="text-sm font-bold text-[#241B2B]">Data Before / Kondisi Awal (Baseline)</h4>
             </div>
-            <p className="mt-1 text-xs text-[#64748B]">
+            <p className="mt-1 text-xs text-[#756B7D]">
               Catat data sebelum perbaikan secara sekuensial dan kronologis sebagai dasar penetapan target.
             </p>
           </div>
 
           {/* Educational Scope Notice */}
-          <div className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3.5 flex items-start gap-2.5">
-            <Info className="h-4 w-4 text-[#008FA8] shrink-0 mt-0.5" />
-            <p className="text-xs leading-relaxed text-[#475569]">
+          <div className="rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] p-3.5 flex items-start gap-2.5">
+            <Info className="h-4 w-4 text-[#4B1C75] shrink-0 mt-0.5" />
+            <p className="text-xs leading-relaxed text-[#756B7D]">
               <strong>Perhatian:</strong> Step 3 hanya mencatat data kondisi awal sebelum perbaikan (baseline) dan penetapan target perbaikan. <strong>Data aktual sesudah perbaikan dicatat pada Step 7 (Evaluasi Hasil).</strong>
             </p>
           </div>
 
           {/* Skala Waktu & Rentang Periode Generator */}
-          <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-4">
+          <div className="rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <label className="block text-xs font-bold text-[#334155]">
+                <label className="block text-xs font-bold text-[#241B2B]">
                   Pilih Skala Waktu Pengamatan Baseline
                 </label>
-                <p className="text-[11px] text-[#64748B]">
+                <p className="text-[11px] text-[#756B7D]">
                   Sistem otomatis membentuk deret waktu yang runtut, berurutan, dan tanpa duplikasi.
                 </p>
               </div>
 
               {/* Segmented Time Scale Buttons */}
-              <div className="inline-flex rounded-lg border border-[#CBD5E1] bg-white p-1">
+              <div className="inline-flex rounded-lg border border-[#E8E1EF] bg-white p-1">
                 {(['Bulan', 'Minggu', 'Hari', 'Tahun'] as const).map(scale => (
                   <button
                     key={scale}
@@ -3141,8 +3141,8 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                     onClick={() => handleStep3ScaleChange(scale)}
                     className={`rounded-md px-3 py-1.5 text-xs font-bold transition ${
                       step3TimeScale === scale
-                        ? 'bg-[#008FA8] text-white shadow-2xs'
-                        : 'text-[#64748B] hover:text-[#1E293B]'
+                        ? 'bg-[#8B3FC7] text-white shadow-2xs'
+                        : 'text-[#756B7D] hover:text-[#241B2B]'
                     }`}
                   >
                     {scale}
@@ -3152,11 +3152,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
             </div>
 
             {/* Rentang Periode Inputs */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#EEF2F6]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#F8F5FD]">
               {step3TimeScale === 'Bulan' && (
                 <>
                   <div>
-                    <label htmlFor="range-start-month" className="block text-[11px] font-bold text-[#475569] mb-1">
+                    <label htmlFor="range-start-month" className="block text-[11px] font-bold text-[#756B7D] mb-1">
                       Bulan Mulai
                     </label>
                     <input
@@ -3164,11 +3164,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                       type="month"
                       value={step3RangeStart}
                       onChange={e => updateField('rangeStart', e.target.value)}
-                      className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                      className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                     />
                   </div>
                   <div>
-                    <label htmlFor="range-end-month" className="block text-[11px] font-bold text-[#475569] mb-1">
+                    <label htmlFor="range-end-month" className="block text-[11px] font-bold text-[#756B7D] mb-1">
                       Bulan Selesai
                     </label>
                     <input
@@ -3176,7 +3176,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                       type="month"
                       value={step3RangeEnd}
                       onChange={e => updateField('rangeEnd', e.target.value)}
-                      className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                      className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                     />
                   </div>
                 </>
@@ -3204,67 +3204,67 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                 return (
                   <>
                     <div>
-                      <label className="block text-[11px] font-bold text-[#475569] mb-1">
+                      <label className="block text-[11px] font-bold text-[#756B7D] mb-1">
                         Minggu Mulai
                       </label>
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <span className="block text-[10px] text-[#64748B] mb-0.5">Tahun</span>
+                          <span className="block text-[10px] text-[#756B7D] mb-0.5">Tahun</span>
                           <input
                             type="number"
                             min="2020"
                             max="2035"
                             value={startYear}
                             onChange={e => setStart(parseInt(e.target.value, 10) || startYear, startWeek)}
-                            className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                            className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                           />
                         </div>
                         <div>
-                          <span className="block text-[10px] text-[#64748B] mb-0.5">Minggu (1–52)</span>
+                          <span className="block text-[10px] text-[#756B7D] mb-0.5">Minggu (1–52)</span>
                           <input
                             type="number"
                             min="1"
                             max="52"
                             value={startWeek}
                             onChange={e => setStart(startYear, parseInt(e.target.value, 10) || 1)}
-                            className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                            className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                           />
                         </div>
                       </div>
-                      <div className="mt-1 text-[10px] font-semibold text-[#008FA8]">
+                      <div className="mt-1 text-[10px] font-semibold text-[#4B1C75]">
                         {formatPeriodLabel('Minggu', `${startYear}-W${String(startWeek).padStart(2, '0')}`)}
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-[#475569] mb-1">
+                      <label className="block text-[11px] font-bold text-[#756B7D] mb-1">
                         Minggu Selesai
                       </label>
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <span className="block text-[10px] text-[#64748B] mb-0.5">Tahun</span>
+                          <span className="block text-[10px] text-[#756B7D] mb-0.5">Tahun</span>
                           <input
                             type="number"
                             min="2020"
                             max="2035"
                             value={endYear}
                             onChange={e => setEnd(parseInt(e.target.value, 10) || endYear, endWeek)}
-                            className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                            className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                           />
                         </div>
                         <div>
-                          <span className="block text-[10px] text-[#64748B] mb-0.5">Minggu (1–52)</span>
+                          <span className="block text-[10px] text-[#756B7D] mb-0.5">Minggu (1–52)</span>
                           <input
                             type="number"
                             min="1"
                             max="52"
                             value={endWeek}
                             onChange={e => setEnd(endYear, parseInt(e.target.value, 10) || 1)}
-                            className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                            className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                           />
                         </div>
                       </div>
-                      <div className="mt-1 text-[10px] font-semibold text-[#008FA8]">
+                      <div className="mt-1 text-[10px] font-semibold text-[#4B1C75]">
                         {formatPeriodLabel('Minggu', `${endYear}-W${String(endWeek).padStart(2, '0')}`)}
                       </div>
                     </div>
@@ -3275,7 +3275,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
               {step3TimeScale === 'Hari' && (
                 <>
                   <div>
-                    <label htmlFor="range-start-day" className="block text-[11px] font-bold text-[#475569] mb-1">
+                    <label htmlFor="range-start-day" className="block text-[11px] font-bold text-[#756B7D] mb-1">
                       Tanggal Mulai
                     </label>
                     <input
@@ -3283,11 +3283,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                       type="date"
                       value={step3RangeStart}
                       onChange={e => updateField('rangeStart', e.target.value)}
-                      className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                      className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                     />
                   </div>
                   <div>
-                    <label htmlFor="range-end-day" className="block text-[11px] font-bold text-[#475569] mb-1">
+                    <label htmlFor="range-end-day" className="block text-[11px] font-bold text-[#756B7D] mb-1">
                       Tanggal Selesai
                     </label>
                     <input
@@ -3295,7 +3295,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                       type="date"
                       value={step3RangeEnd}
                       onChange={e => updateField('rangeEnd', e.target.value)}
-                      className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                      className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                     />
                   </div>
                 </>
@@ -3304,7 +3304,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
               {step3TimeScale === 'Tahun' && (
                 <>
                   <div>
-                    <label htmlFor="range-start-year" className="block text-[11px] font-bold text-[#475569] mb-1">
+                    <label htmlFor="range-start-year" className="block text-[11px] font-bold text-[#756B7D] mb-1">
                       Tahun Mulai
                     </label>
                     <input
@@ -3314,11 +3314,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                       max="2050"
                       value={step3RangeStart}
                       onChange={e => updateField('rangeStart', e.target.value)}
-                      className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                      className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                     />
                   </div>
                   <div>
-                    <label htmlFor="range-end-year" className="block text-[11px] font-bold text-[#475569] mb-1">
+                    <label htmlFor="range-end-year" className="block text-[11px] font-bold text-[#756B7D] mb-1">
                       Tahun Selesai
                     </label>
                     <input
@@ -3328,7 +3328,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                       max="2050"
                       value={step3RangeEnd}
                       onChange={e => updateField('rangeEnd', e.target.value)}
-                      className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                      className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                     />
                   </div>
                 </>
@@ -3351,10 +3351,10 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
           {/* Sequential Baseline Periods Table */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h5 className="text-xs font-bold text-[#334155]">
+              <h5 className="text-xs font-bold text-[#241B2B]">
                 Daftar Input Nilai Baseline per Periode
               </h5>
-              <span className="text-[11px] text-[#64748B]">
+              <span className="text-[11px] text-[#756B7D]">
                 Total: <strong>{totalPeriods} periode</strong> · Terisi:{' '}
                 <strong className={isBaselineComplete ? 'text-emerald-700' : 'text-amber-700'}>
                   {filledCount}/{totalPeriods}
@@ -3374,10 +3374,10 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                 )}
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-[#DCE5EC]">
+              <div className="overflow-x-auto rounded-xl border border-[#E8E1EF]">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-bold text-[#475569]">
+                    <tr className="border-b border-[#E8E1EF] bg-[#F8F5FD] text-[11px] font-bold text-[#756B7D]">
                       <th className="py-2.5 px-3 w-12 text-center">No</th>
                       <th className="py-2.5 px-3 min-w-[160px]">Periode Pengamatan</th>
                       <th className="py-2.5 px-3 min-w-[160px]">Nilai Baseline</th>
@@ -3385,15 +3385,15 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                       <th className="py-2.5 px-3 w-32 text-center">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#EEF2F6] bg-white">
+                  <tbody className="divide-y divide-[#F8F5FD] bg-white">
                     {periodsWithValues.map((p, idx) => {
                       const isFilled = p.value.trim() !== '' && Number.isFinite(Number(p.value));
                       return (
-                        <tr key={p.periodKey} className="hover:bg-[#F8FAFC]/80 transition">
-                          <td className="py-2 px-3 text-center text-[#94A3B8] font-semibold">
+                        <tr key={p.periodKey} className="hover:bg-[#F8F5FC]/80 transition">
+                          <td className="py-2 px-3 text-center text-[#756B7D] font-semibold">
                             {idx + 1}
                           </td>
-                          <td className="py-2 px-3 font-semibold text-[#1E293B]">
+                          <td className="py-2 px-3 font-semibold text-[#241B2B]">
                             {p.periodLabel}
                           </td>
                           <td className="py-2 px-3">
@@ -3403,11 +3403,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                               value={p.value}
                               onChange={e => updateBaselinePeriodValue(p.periodKey, p.periodLabel, e.target.value)}
                               placeholder="Masukkan nilai numerik"
-                              className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-1.5 text-xs text-[#243447] placeholder:text-[#CBD5E1] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                              className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs text-[#241B2B] placeholder:text-[#E8E1EF] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
                             />
                           </td>
                           <td className="py-2 px-3 text-center">
-                            <span className="inline-flex rounded-md bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-bold text-[#475569]">
+                            <span className="inline-flex rounded-md bg-[#F8F5FD] px-2 py-0.5 text-[10px] font-bold text-[#756B7D]">
                               {unit || '—'}
                             </span>
                           </td>
@@ -3433,30 +3433,30 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
             {/* Baseline Summary Metrics Strip */}
             {filledCount > 0 && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-                <div className="rounded-xl border border-[#E2E8F0] bg-white p-3">
-                  <span className="block text-[10px] font-bold uppercase text-[#64748B]">Periode Terisi</span>
-                  <span className="mt-0.5 block text-base font-extrabold text-[#1E293B]">
-                    {filledCount} <span className="text-xs font-normal text-[#94A3B8]">/ {totalPeriods}</span>
+                <div className="rounded-xl border border-[#E8E1EF] bg-white p-3">
+                  <span className="block text-[10px] font-bold uppercase text-[#756B7D]">Periode Terisi</span>
+                  <span className="mt-0.5 block text-base font-extrabold text-[#241B2B]">
+                    {filledCount} <span className="text-xs font-normal text-[#756B7D]">/ {totalPeriods}</span>
                   </span>
                 </div>
-                <div className="rounded-xl border border-[#B8E2E8] bg-[#F0FAFB] p-3">
-                  <span className="block text-[10px] font-bold uppercase text-[#006F80]">Baseline Rata-rata</span>
-                  <span className="mt-0.5 block text-base font-extrabold text-[#006F80]">
+                <div className="rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] p-3">
+                  <span className="block text-[10px] font-bold uppercase text-[#4B1C75]">Baseline Rata-rata</span>
+                  <span className="mt-0.5 block text-base font-extrabold text-[#4B1C75]">
                     {baselineStats.avg !== null ? baselineStats.avg.toFixed(1) : '—'}{' '}
-                    <span className="text-xs font-semibold text-[#008FA8]">{unit}</span>
+                    <span className="text-xs font-semibold text-[#4B1C75]">{unit}</span>
                   </span>
                 </div>
-                <div className="rounded-xl border border-[#E2E8F0] bg-white p-3">
-                  <span className="block text-[10px] font-bold uppercase text-[#64748B]">Rentang Nilai (Min / Max)</span>
-                  <span className="mt-0.5 block text-sm font-bold text-[#334155]">
+                <div className="rounded-xl border border-[#E8E1EF] bg-white p-3">
+                  <span className="block text-[10px] font-bold uppercase text-[#756B7D]">Rentang Nilai (Min / Max)</span>
+                  <span className="mt-0.5 block text-sm font-bold text-[#241B2B]">
                     {baselineStats.min !== null ? baselineStats.min.toLocaleString('id-ID') : '—'} / {baselineStats.max !== null ? baselineStats.max.toLocaleString('id-ID') : '—'}
                   </span>
                 </div>
-                <div className="rounded-xl border border-[#E2E8F0] bg-white p-3">
-                  <span className="block text-[10px] font-bold uppercase text-[#64748B]">Nilai Periode Terakhir</span>
-                  <span className="mt-0.5 block text-base font-extrabold text-[#1E293B]">
+                <div className="rounded-xl border border-[#E8E1EF] bg-white p-3">
+                  <span className="block text-[10px] font-bold uppercase text-[#756B7D]">Nilai Periode Terakhir</span>
+                  <span className="mt-0.5 block text-base font-extrabold text-[#241B2B]">
                     {baselineStats.last !== null ? baselineStats.last.toLocaleString('id-ID') : '—'}{' '}
-                    <span className="text-xs font-normal text-[#64748B]">{unit}</span>
+                    <span className="text-xs font-normal text-[#756B7D]">{unit}</span>
                   </span>
                 </div>
               </div>
@@ -3465,15 +3465,15 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
         </div>
 
         {/* Bagian C: Penentuan Target Sasaran */}
-        <div className="rounded-xl border border-[#DCE5EC] bg-white p-4 sm:p-6 shadow-xs space-y-5">
-          <div className="border-b border-[#F1F5F9] pb-3">
+        <div className="rounded-xl border border-[#E8E1EF] bg-white p-4 sm:p-6 shadow-xs space-y-5">
+          <div className="border-b border-[#F8F5FD] pb-3">
             <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#E8F7F9] text-xs font-bold text-[#008FA8]">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#F1EAF8] text-xs font-bold text-[#4B1C75]">
                 C
               </span>
-              <h4 className="text-sm font-bold text-[#1E293B]">Penentuan Target Sasaran & Landasan</h4>
+              <h4 className="text-sm font-bold text-[#241B2B]">Penentuan Target Sasaran & Landasan</h4>
             </div>
-            <p className="mt-1 text-xs text-[#64748B]">
+            <p className="mt-1 text-xs text-[#756B7D]">
               Tetapkan angka target perbaikan yang SMART (Specific, Measurable, Achievable, Relevant, Time-bound) beserta landasan perhitungannya.
             </p>
           </div>
@@ -3481,14 +3481,14 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Landasan Penetapan Target */}
             <div>
-              <label htmlFor="target-basis" className="block text-xs font-bold text-[#334155] mb-1.5">
+              <label htmlFor="target-basis" className="block text-xs font-bold text-[#241B2B] mb-1.5">
                 Landasan Penetapan Target <span className="text-rose-600">*</span>
               </label>
               <select
                 id="target-basis"
                 value={targetBasis}
                 onChange={e => updateField('targetBasis', e.target.value)}
-                className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2.5 text-xs text-[#243447] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2.5 text-xs text-[#241B2B] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
               >
                 <option value="">Pilih landasan penetapan target</option>
                 <option value="Berdasarkan Tren / Data Historis">Berdasarkan Tren / Data Historis</option>
@@ -3503,10 +3503,10 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
             {/* Periode Target Terstruktur */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-bold text-[#334155]">
+                <label className="block text-xs font-bold text-[#241B2B]">
                   Periode Target Sasaran <span className="text-rose-600">*</span>
                 </label>
-                <span className="text-[10px] font-semibold text-[#008FA8] bg-[#E8F7F9] px-2 py-0.5 rounded-full">
+                <span className="text-[10px] font-semibold text-[#4B1C75] bg-[#F1EAF8] px-2 py-0.5 rounded-full">
                   Skala: {step3TimeScale}
                 </span>
               </div>
@@ -3518,7 +3518,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                     type="month"
                     value={normalizedTargetPeriod}
                     onChange={e => updateField('targetPeriod', e.target.value)}
-                    className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2.5 text-xs text-[#243447] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                    className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2.5 text-xs text-[#241B2B] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
                   />
                 </div>
               )}
@@ -3536,25 +3536,25 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                 return (
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <span className="block text-[10px] text-[#64748B] mb-0.5">Tahun Target</span>
+                      <span className="block text-[10px] text-[#756B7D] mb-0.5">Tahun Target</span>
                       <input
                         type="number"
                         min="2020"
                         max="2035"
                         value={targetYear}
                         onChange={e => setTargetWeek(parseInt(e.target.value, 10) || targetYear, targetWeek)}
-                        className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                        className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                       />
                     </div>
                     <div>
-                      <span className="block text-[10px] text-[#64748B] mb-0.5">Minggu Target (1–52)</span>
+                      <span className="block text-[10px] text-[#756B7D] mb-0.5">Minggu Target (1–52)</span>
                       <input
                         type="number"
                         min="1"
                         max="52"
                         value={targetWeek}
                         onChange={e => setTargetWeek(targetYear, parseInt(e.target.value, 10) || 1)}
-                        className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                        className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                       />
                     </div>
                   </div>
@@ -3568,7 +3568,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                     type="date"
                     value={normalizedTargetPeriod}
                     onChange={e => updateField('targetPeriod', e.target.value)}
-                    className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2.5 text-xs text-[#243447] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                    className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2.5 text-xs text-[#241B2B] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
                   />
                 </div>
               )}
@@ -3583,14 +3583,14 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                     value={normalizedTargetPeriod}
                     onChange={e => updateField('targetPeriod', e.target.value)}
                     placeholder="Contoh: 2027"
-                    className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2.5 text-xs text-[#243447] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                    className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2.5 text-xs text-[#241B2B] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
                   />
                 </div>
               )}
 
               <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
-                <span className="text-[#64748B]">Label tampilan target:</span>
-                <span className="font-bold text-[#006F80] bg-[#F0FAFB] border border-[#B8E2E8] px-2 py-0.5 rounded-md">
+                <span className="text-[#756B7D]">Label tampilan target:</span>
+                <span className="font-bold text-[#4B1C75] bg-[#F1EAF8] border border-[#DDC9EB] px-2 py-0.5 rounded-md">
                   {targetPeriodDisplayLabel || 'Belum dipilih'}
                 </span>
               </div>
@@ -3599,7 +3599,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
           {/* Nilai Target yang Ingin Dicapai */}
           <div>
-            <label htmlFor="target-goal" className="block text-xs font-bold text-[#334155] mb-1.5">
+            <label htmlFor="target-goal" className="block text-xs font-bold text-[#241B2B] mb-1.5">
               Nilai Target Sasaran <span className="text-rose-600">*</span>
             </label>
             <div className="relative">
@@ -3610,9 +3610,9 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                 value={targetVal}
                 onChange={e => updateField('targetGoal', e.target.value)}
                 placeholder="Contoh: 5.0"
-                className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2.5 pr-16 text-sm font-bold text-[#243447] placeholder:font-normal placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2.5 pr-16 text-sm font-bold text-[#241B2B] placeholder:font-normal placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
               />
-              <span className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-md bg-[#F1F5F9] px-2 py-0.5 text-xs font-bold text-[#64748B]">
+              <span className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-md bg-[#F8F5FD] px-2 py-0.5 text-xs font-bold text-[#756B7D]">
                 {unit || 'Satuan'}
               </span>
             </div>
@@ -3659,7 +3659,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
           {/* Penjelasan Landasan & SMART Criteria */}
           <div>
-            <label htmlFor="target-method" className="block text-xs font-bold text-[#334155] mb-1.5">
+            <label htmlFor="target-method" className="block text-xs font-bold text-[#241B2B] mb-1.5">
               Alasan Penetapan Target & Kriteria SMART
             </label>
             <textarea
@@ -3668,7 +3668,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
               value={targetMethod}
               onChange={e => updateField('targetMethod', e.target.value)}
               placeholder="Jelaskan alasan penetapan target secara kuantitatif (Specific, Measurable, Achievable, Relevant, Time-bound). Contoh: Target penurunan defect porosity sebesar 50% ditetapkan berdasarkan kapasitas desain mold serta kesepakatan engineering dan tim produksi."
-              className="w-full resize-y rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-3 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+              className="w-full resize-y rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-3 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
             />
           </div>
         </div>
@@ -3676,10 +3676,10 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
         {/* Bagian D: Preview Grafik Tren Baseline & Garis Target */}
         <div className="space-y-3">
           <div className="flex items-center gap-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#E8F7F9] text-xs font-bold text-[#008FA8]">
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#F1EAF8] text-xs font-bold text-[#4B1C75]">
               D
             </span>
-            <h4 className="text-sm font-bold text-[#1E293B]">Visualisasi Grafik Tren Baseline & Target</h4>
+            <h4 className="text-sm font-bold text-[#241B2B]">Visualisasi Grafik Tren Baseline & Target</h4>
           </div>
 
           <Step3TargetTrendChart
@@ -3696,28 +3696,28 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
         {/* Bagian E: Indikator Pendukung (Opsional Accordion) */}
         {supportingField && (
-          <div className="rounded-xl border border-[#DCE5EC] bg-white overflow-hidden shadow-xs">
+          <div className="rounded-xl border border-[#E8E1EF] bg-white overflow-hidden shadow-xs">
             <button
               type="button"
               onClick={() => setShowStep3Supporting(prev => !prev)}
-              className="w-full flex items-center justify-between px-5 py-4 text-left hover:bg-[#F8FAFC] transition"
+              className="w-full flex items-center justify-between px-5 py-4 text-left hover:bg-[#F8F5FC] transition"
             >
               <div className="flex items-center gap-2.5">
-                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#F1F5F9] text-xs font-bold text-[#64748B]">
+                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#F8F5FD] text-xs font-bold text-[#756B7D]">
                   E
                 </span>
                 <div>
-                  <h5 className="text-xs font-bold text-[#1E293B]">Indikator Pendukung (Opsional)</h5>
-                  <p className="text-[11px] text-[#64748B]">
+                  <h5 className="text-xs font-bold text-[#241B2B]">Indikator Pendukung (Opsional)</h5>
+                  <p className="text-[11px] text-[#756B7D]">
                     Tambahkan indikator tambahan bila circle ingin memonitor aspek sekunder (misal: biaya, waktu, atau safety).
                   </p>
                 </div>
               </div>
-              <ChevronDown className={`h-4 w-4 text-[#64748B] transition-transform ${showStep3Supporting ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`h-4 w-4 text-[#756B7D] transition-transform ${showStep3Supporting ? 'rotate-180' : ''}`} />
             </button>
 
             {showStep3Supporting && (
-              <div className="border-t border-[#EEF2F6] p-5 space-y-4">
+              <div className="border-t border-[#F8F5FD] p-5 space-y-4">
                 {renderGenericTable(supportingField)}
               </div>
             )}
@@ -3937,20 +3937,20 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
             <div
               key={index}
               className={`rounded-xl border p-3 space-y-3 ${
-                row.focus === 'Ya' ? 'border-[#8ED7E0] bg-[#F0FAFB]' : 'border-[#DCE5EC] bg-[#F8FAFC]'
+                row.focus === 'Ya' ? 'border-[#DDC9EB] bg-[#F1EAF8]' : 'border-[#E8E1EF] bg-[#F8F5FD]'
               }`}
             >
               <div className="flex items-center justify-between">
-                <label className={`flex items-center gap-2 text-xs font-semibold ${kpiReport.focusCount !== 1 ? 'text-amber-800' : 'text-[#334155]'}`}>
+                <label className={`flex items-center gap-2 text-xs font-semibold ${kpiReport.focusCount !== 1 ? 'text-amber-800' : 'text-[#241B2B]'}`}>
                   <input
                     aria-label={`Pilih KPI fokus baris ${index + 1}`}
                     type="radio"
                     name="risalah-kpi-focus-mobile"
                     checked={row.focus === 'Ya'}
                     onChange={() => kpiRows.forEach((_, i) => updateStep1Row('kpis', i, 'focus', i === index ? 'Ya' : 'Tidak'))}
-                    className="h-4 w-4 accent-[#008FA8]"
+                    className="h-4 w-4 accent-[#8B3FC7]"
                   />
-                  <span>KPI fokus {row.focus === 'Ya' && <strong className="text-[#008FA8]">(Utama)</strong>}</span>
+                  <span>KPI fokus {row.focus === 'Ya' && <strong className="text-[#4B1C75]">(Utama)</strong>}</span>
                 </label>
                 <button type="button" onClick={() => removeTableRow('kpis', index)} className="text-xs font-semibold text-rose-600">
                   Hapus
@@ -3958,7 +3958,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
               </div>
 
               <label className="block">
-                <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#526477]">
+                <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#756B7D]">
                   <span>Nama indikator KPI <span className="text-rose-600">*</span></span>
                   {isFieldInvalid(index, 'name') && <span className="text-rose-600 font-normal">Wajib diisi</span>}
                 </span>
@@ -3967,14 +3967,14 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   onChange={e => updateStep1Row('kpis', index, 'name', e.target.value)}
                   placeholder="Nama indikator (contoh: Defect Rate)"
                   className={`w-full min-w-0 rounded-lg border bg-white px-3 py-2 text-xs outline-none transition ${
-                    isFieldInvalid(index, 'name') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#DCE5EC] focus:border-[#008FA8]'
+                    isFieldInvalid(index, 'name') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#E8E1EF] focus:border-[#8B3FC7]'
                   }`}
                 />
               </label>
 
               <div className="grid grid-cols-2 gap-2">
                 <label className="block">
-                  <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#526477]">
+                  <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#756B7D]">
                     <span>Target <span className="text-rose-600">*</span></span>
                     {isFieldInvalid(index, 'target') && <span className="text-rose-600 font-normal">Wajib angka</span>}
                   </span>
@@ -3984,12 +3984,12 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                     onChange={e => updateStep1Row('kpis', index, 'target', e.target.value)}
                     placeholder="0"
                     className={`w-full min-w-0 rounded-lg border bg-white px-2.5 py-2 text-xs outline-none transition ${
-                      isFieldInvalid(index, 'target') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#DCE5EC] focus:border-[#008FA8]'
+                      isFieldInvalid(index, 'target') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#E8E1EF] focus:border-[#8B3FC7]'
                     }`}
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#526477]">
+                  <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#756B7D]">
                     <span>Aktual <span className="text-rose-600">*</span></span>
                     {isFieldInvalid(index, 'actual') && <span className="text-rose-600 font-normal">Wajib angka</span>}
                   </span>
@@ -3999,20 +3999,20 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                     onChange={e => updateStep1Row('kpis', index, 'actual', e.target.value)}
                     placeholder="0"
                     className={`w-full min-w-0 rounded-lg border bg-white px-2.5 py-2 text-xs outline-none transition ${
-                      isFieldInvalid(index, 'actual') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#DCE5EC] focus:border-[#008FA8]'
+                      isFieldInvalid(index, 'actual') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#E8E1EF] focus:border-[#8B3FC7]'
                     }`}
                   />
                 </label>
               </div>
 
-              <div className="rounded-lg bg-white px-3 py-2 text-xs text-[#526477] border border-[#E8EEF3]">
-                Perkiraan pencapaian: <strong className="text-[#006F80]">{getKpiAchievement(row)}</strong>{' '}
+              <div className="rounded-lg bg-white px-3 py-2 text-xs text-[#756B7D] border border-[#E8E1EF]">
+                Perkiraan pencapaian: <strong className="text-[#4B1C75]">{getKpiAchievement(row)}</strong>{' '}
                 <span className="text-[10px]">(sesuai arah KPI)</span>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <label className="block">
-                  <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#526477]">
+                  <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#756B7D]">
                     <span>Satuan <span className="text-rose-600">*</span></span>
                     {isFieldInvalid(index, 'unit') && <span className="text-rose-600 font-normal">Wajib</span>}
                   </span>
@@ -4021,12 +4021,12 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                     onChange={e => updateStep1Row('kpis', index, 'unit', e.target.value)}
                     placeholder="%, pcs, jam"
                     className={`w-full min-w-0 rounded-lg border bg-white px-2.5 py-2 text-xs outline-none transition ${
-                      isFieldInvalid(index, 'unit') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#DCE5EC] focus:border-[#008FA8]'
+                      isFieldInvalid(index, 'unit') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#E8E1EF] focus:border-[#8B3FC7]'
                     }`}
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#526477]">
+                  <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#756B7D]">
                     <span>Arah KPI <span className="text-rose-600">*</span></span>
                     {isFieldInvalid(index, 'direction') && <span className="text-rose-600 font-normal">Pilih arah</span>}
                   </span>
@@ -4034,7 +4034,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                     value={row.direction ?? ''}
                     onChange={e => updateStep1Row('kpis', index, 'direction', e.target.value)}
                     className={`w-full min-w-0 rounded-lg border bg-white px-2 py-2 text-xs outline-none transition ${
-                      isFieldInvalid(index, 'direction') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#DCE5EC] focus:border-[#008FA8]'
+                      isFieldInvalid(index, 'direction') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#E8E1EF] focus:border-[#8B3FC7]'
                     }`}
                   >
                     <option value="">Pilih arah</option>
@@ -4046,7 +4046,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <label className="block">
-                  <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#526477]">
+                  <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#756B7D]">
                     <span>Sumber data <span className="text-rose-600">*</span></span>
                     {isFieldInvalid(index, 'source') && <span className="text-rose-600 font-normal">Wajib</span>}
                   </span>
@@ -4055,12 +4055,12 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                     onChange={e => updateStep1Row('kpis', index, 'source', e.target.value)}
                     placeholder="Laporan QC Harian"
                     className={`w-full min-w-0 rounded-lg border bg-white px-2.5 py-2 text-xs outline-none transition ${
-                      isFieldInvalid(index, 'source') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#DCE5EC] focus:border-[#008FA8]'
+                      isFieldInvalid(index, 'source') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#E8E1EF] focus:border-[#8B3FC7]'
                     }`}
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#526477]">
+                  <span className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#756B7D]">
                     <span>Periode <span className="text-rose-600">*</span></span>
                     {isFieldInvalid(index, 'period') && <span className="text-rose-600 font-normal">Wajib</span>}
                   </span>
@@ -4069,7 +4069,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                     onChange={e => updateStep1Row('kpis', index, 'period', e.target.value)}
                     placeholder="Jan – Mar 2026"
                     className={`w-full min-w-0 rounded-lg border bg-white px-2.5 py-2 text-xs outline-none transition ${
-                      isFieldInvalid(index, 'period') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#DCE5EC] focus:border-[#008FA8]'
+                      isFieldInvalid(index, 'period') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#E8E1EF] focus:border-[#8B3FC7]'
                     }`}
                   />
                 </label>
@@ -4077,19 +4077,19 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
             </div>
           ))}
           {kpiRows.length === 0 && (
-            <div className="rounded-xl border border-dashed border-[#DCE5EC] p-6 text-center text-xs text-[#94A3B8]">
+            <div className="rounded-xl border border-dashed border-[#E8E1EF] p-6 text-center text-xs text-[#756B7D]">
               Belum ada indikator KPI. Klik “+ Tambah KPI” untuk mulai mengisi.
             </div>
           )}
         </div>
 
         {/* Desktop View: Spreadsheet Table */}
-        <div className="kpi-table hidden md:block overflow-x-auto rounded-xl border border-[#DCE5EC]">
+        <div className="kpi-table hidden md:block overflow-x-auto rounded-xl border border-[#E8E1EF]">
           <table className="w-full border-collapse text-left text-xs">
-            <thead className="bg-[#F8FAFC]">
+            <thead className="bg-[#F8F5FD]">
               <tr>
                 {['Fokus *', 'Nama indikator KPI *', 'Target *', 'Aktual *', 'Pencapaian*', 'Satuan *', 'Arah KPI *', 'Sumber & periode *', ''].map((label, i) => (
-                  <th key={`${label}-${i}`} className="border-b border-r border-[#E8EEF3] px-3 py-2.5 font-semibold text-[#526477] whitespace-nowrap">
+                  <th key={`${label}-${i}`} className="border-b border-r border-[#E8E1EF] px-3 py-2.5 font-semibold text-[#756B7D] whitespace-nowrap">
                     {label}
                   </th>
                 ))}
@@ -4097,75 +4097,75 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
             </thead>
             <tbody>
               {kpiRows.map((row, index) => (
-                <tr key={index} className={`align-middle transition ${row.focus === 'Ya' ? 'bg-[#F0FAFB]/60' : 'hover:bg-[#FAFCFE]'}`}>
+                <tr key={index} className={`align-middle transition ${row.focus === 'Ya' ? 'bg-[#F1EAF8]/60' : 'hover:bg-[#F8F5FD]'}`}>
                   {/* Fokus Radio */}
-                  <td className="border-b border-r border-[#EEF2F6] p-2 text-center">
+                  <td className="border-b border-r border-[#F8F5FD] p-2 text-center">
                     <input
                       aria-label={`KPI fokus baris ${index + 1}`}
                       type="radio"
                       name="risalah-kpi-focus"
                       checked={row.focus === 'Ya'}
                       onChange={() => kpiRows.forEach((_, i) => updateStep1Row('kpis', i, 'focus', i === index ? 'Ya' : 'Tidak'))}
-                      className="h-4 w-4 accent-[#008FA8] cursor-pointer"
+                      className="h-4 w-4 accent-[#8B3FC7] cursor-pointer"
                     />
                   </td>
                   {/* Nama */}
-                  <td className="min-w-[190px] border-b border-r border-[#EEF2F6] p-1.5">
+                  <td className="min-w-[190px] border-b border-r border-[#F8F5FD] p-1.5">
                     <input
                       value={row.name ?? ''}
                       onChange={e => updateStep1Row('kpis', index, 'name', e.target.value)}
                       placeholder="Nama indikator (mis: Defect Rate)"
                       className={`w-full rounded-lg border px-2.5 py-2 text-xs outline-none transition ${
-                        isFieldInvalid(index, 'name') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#DCE5EC] focus:border-[#008FA8]'
+                        isFieldInvalid(index, 'name') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#E8E1EF] focus:border-[#8B3FC7]'
                       }`}
                     />
                   </td>
                   {/* Target */}
-                  <td className="min-w-[85px] border-b border-r border-[#EEF2F6] p-1.5">
+                  <td className="min-w-[85px] border-b border-r border-[#F8F5FD] p-1.5">
                     <input
                       type="number"
                       value={row.target ?? ''}
                       onChange={e => updateStep1Row('kpis', index, 'target', e.target.value)}
                       placeholder="0"
                       className={`w-20 rounded-lg border px-2 py-2 text-xs outline-none transition ${
-                        isFieldInvalid(index, 'target') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#DCE5EC] focus:border-[#008FA8]'
+                        isFieldInvalid(index, 'target') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#E8E1EF] focus:border-[#8B3FC7]'
                       }`}
                     />
                   </td>
                   {/* Aktual */}
-                  <td className="min-w-[85px] border-b border-r border-[#EEF2F6] p-1.5">
+                  <td className="min-w-[85px] border-b border-r border-[#F8F5FD] p-1.5">
                     <input
                       type="number"
                       value={row.actual ?? ''}
                       onChange={e => updateStep1Row('kpis', index, 'actual', e.target.value)}
                       placeholder="0"
                       className={`w-20 rounded-lg border px-2 py-2 text-xs outline-none transition ${
-                        isFieldInvalid(index, 'actual') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#DCE5EC] focus:border-[#008FA8]'
+                        isFieldInvalid(index, 'actual') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#E8E1EF] focus:border-[#8B3FC7]'
                       }`}
                     />
                   </td>
                   {/* Pencapaian */}
-                  <td className="min-w-[95px] border-b border-r border-[#EEF2F6] p-2 text-center font-bold text-[#006F80]">
+                  <td className="min-w-[95px] border-b border-r border-[#F8F5FD] p-2 text-center font-bold text-[#4B1C75]">
                     {getKpiAchievement(row)}
                   </td>
                   {/* Satuan */}
-                  <td className="min-w-[90px] border-b border-r border-[#EEF2F6] p-1.5">
+                  <td className="min-w-[90px] border-b border-r border-[#F8F5FD] p-1.5">
                     <input
                       value={row.unit ?? ''}
                       onChange={e => updateStep1Row('kpis', index, 'unit', e.target.value)}
                       placeholder="% / pcs"
                       className={`w-20 rounded-lg border px-2 py-2 text-xs outline-none transition ${
-                        isFieldInvalid(index, 'unit') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#DCE5EC] focus:border-[#008FA8]'
+                        isFieldInvalid(index, 'unit') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#E8E1EF] focus:border-[#8B3FC7]'
                       }`}
                     />
                   </td>
                   {/* Arah */}
-                  <td className="min-w-[180px] border-b border-r border-[#EEF2F6] p-1.5">
+                  <td className="min-w-[180px] border-b border-r border-[#F8F5FD] p-1.5">
                     <select
                       value={row.direction ?? ''}
                       onChange={e => updateStep1Row('kpis', index, 'direction', e.target.value)}
                       className={`w-full rounded-lg border bg-white px-2 py-2 text-xs outline-none transition ${
-                        isFieldInvalid(index, 'direction') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#DCE5EC] focus:border-[#008FA8]'
+                        isFieldInvalid(index, 'direction') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#E8E1EF] focus:border-[#8B3FC7]'
                       }`}
                     >
                       <option value="">Pilih arah KPI</option>
@@ -4174,13 +4174,13 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                     </select>
                   </td>
                   {/* Sumber & Periode */}
-                  <td className="min-w-[190px] border-b border-r border-[#EEF2F6] p-1.5">
+                  <td className="min-w-[190px] border-b border-r border-[#F8F5FD] p-1.5">
                     <input
                       value={row.source ?? ''}
                       onChange={e => updateStep1Row('kpis', index, 'source', e.target.value)}
                       placeholder="Sumber data (QC Report)"
                       className={`mb-1 w-full rounded-lg border px-2 py-1.5 text-xs outline-none transition ${
-                        isFieldInvalid(index, 'source') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#DCE5EC] focus:border-[#008FA8]'
+                        isFieldInvalid(index, 'source') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#E8E1EF] focus:border-[#8B3FC7]'
                       }`}
                     />
                     <input
@@ -4188,12 +4188,12 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                       onChange={e => updateStep1Row('kpis', index, 'period', e.target.value)}
                       placeholder="Periode (Jan – Mar 2026)"
                       className={`w-full rounded-lg border px-2 py-1.5 text-xs outline-none transition ${
-                        isFieldInvalid(index, 'period') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#DCE5EC] focus:border-[#008FA8]'
+                        isFieldInvalid(index, 'period') ? 'border-rose-400 bg-rose-50/20 focus:border-rose-500' : 'border-[#E8E1EF] focus:border-[#8B3FC7]'
                       }`}
                     />
                   </td>
                   {/* Hapus */}
-                  <td className="border-b border-[#EEF2F6] p-1.5 text-center">
+                  <td className="border-b border-[#F8F5FD] p-1.5 text-center">
                     <button
                       type="button"
                       onClick={() => removeTableRow('kpis', index)}
@@ -4207,7 +4207,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
               ))}
               {kpiRows.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-xs text-[#94A3B8]">
+                  <td colSpan={9} className="px-4 py-8 text-center text-xs text-[#756B7D]">
                     Belum ada indikator KPI. Klik “+ Tambah KPI” di bawah untuk mulai mengisi.
                   </td>
                 </tr>
@@ -4220,11 +4220,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
           <button
             type="button"
             onClick={() => addTableRow('kpis')}
-            className="inline-flex items-center gap-2 rounded-full border border-[#B8E2E8] bg-[#F0FAFB] px-3.5 py-2 text-xs font-semibold text-[#006F80] hover:bg-[#E3F6F8] transition"
+            className="inline-flex items-center gap-2 rounded-full border border-[#DDC9EB] bg-[#F1EAF8] px-3.5 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F1EAF8] transition"
           >
             + Tambah KPI
           </button>
-          <span className="text-[11px] text-[#64748B]">
+          <span className="text-[11px] text-[#756B7D]">
             * Seluruh kolom bertanda bintang wajib diisi dan tepat satu KPI harus dipilih sebagai fokus utama.
           </span>
         </div>
@@ -4238,14 +4238,14 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
     return (
       <div className="space-y-6">
         {/* Section A: Periode Analisis Data */}
-        <div className="rounded-xl border border-[#DCE5EC] bg-[#F8FAFC] p-4 sm:p-5 shadow-xs">
+        <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-4 sm:p-5 shadow-xs">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0 flex-1">
-              <label htmlFor="pareto-period-input" className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#006F80]">
+              <label htmlFor="pareto-period-input" className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#4B1C75]">
                 <span>A. Periode Analisis Data</span>
                 <span className="text-rose-600">*</span>
               </label>
-              <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
+              <p className="mt-1 text-xs leading-relaxed text-[#756B7D]">
                 Periode data berlaku untuk seluruh tingkatan Pareto (Level 1 dan seluruh level breakdown).
               </p>
             </div>
@@ -4256,7 +4256,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                 value={paretoPeriod}
                 onChange={e => handleUpdateParetoPeriod(e.target.value)}
                 placeholder="Contoh: Jan – Des 2024 atau Q1 2024"
-                className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2.5 text-xs text-[#243447] placeholder:text-[#94A3B8] outline-none transition focus:border-[#008FA8] focus:ring-2 focus:ring-[#008FA8]/10"
+                className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2.5 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/10"
               />
             </div>
           </div>
@@ -4284,14 +4284,14 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
             return (
               <div
                 key={level}
-                className="rounded-xl border border-[#DCE5EC] bg-white p-4 sm:p-5 shadow-xs transition"
+                className="rounded-xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-xs transition"
               >
                 {/* Header per level */}
-                <div className="border-b border-[#EEF2F6] pb-4">
+                <div className="border-b border-[#F8F5FD] pb-4">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${isMain ? 'bg-[#008FA8] text-white' : 'bg-[#0F172A] text-white'}`}>
+                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${isMain ? 'bg-[#8B3FC7] text-white' : 'bg-[#4B1C75] text-white'}`}>
                           {isMain ? 'Pareto Utama (Level 1)' : `Breakdown Bertingkat (Level ${level})`}
                         </span>
                         {!isMain && (
@@ -4301,14 +4301,14 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                             {parentValue > 0 && <span className="text-[#3B82F6]">({parentValue.toLocaleString('id-ID')} {paretoUnit})</span>}
                           </span>
                         )}
-                        <span className="rounded-full bg-[#F1F5F9] px-2.5 py-1 text-[11px] font-semibold text-[#475569]">
-                          Total: <strong className="text-[#006F80]">{levelData.total.toLocaleString('id-ID')} {paretoUnit}</strong>
+                        <span className="rounded-full bg-[#F8F5FD] px-2.5 py-1 text-[11px] font-semibold text-[#756B7D]">
+                          Total: <strong className="text-[#4B1C75]">{levelData.total.toLocaleString('id-ID')} {paretoUnit}</strong>
                         </span>
                       </div>
 
                       {/* Judul Analisis Level */}
                       <div className="mt-3">
-                        <label htmlFor={`pareto-title-${level}`} className="mb-1 block text-[11px] font-semibold text-[#526477]">
+                        <label htmlFor={`pareto-title-${level}`} className="mb-1 block text-[11px] font-semibold text-[#756B7D]">
                           Judul Analisis {isMain ? 'Pareto Level 1' : `Breakdown Level ${level}`}
                         </label>
                         <input
@@ -4319,7 +4319,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                             1: { ...(previous[1] ?? {}), [titleKey]: e.target.value }
                           }))}
                           placeholder={isMain ? 'Contoh: Pareto Level 1: Jenis Defect' : `Contoh: Breakdown Level ${level}: Area / Part`}
-                          className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs font-semibold text-[#243447] outline-none transition focus:border-[#008FA8]"
+                          className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs font-semibold text-[#241B2B] outline-none transition focus:border-[#8B3FC7]"
                         />
                       </div>
                     </div>
@@ -4330,7 +4330,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                         type="button"
                         onClick={() => addParetoRowToLevel(level)}
                         disabled={!isMain && !parentName}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#B8E2E8] bg-[#F0FAFB] px-3 py-2 text-xs font-semibold text-[#006F80] hover:bg-[#E3F6F8] disabled:cursor-not-allowed disabled:opacity-40 transition"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#DDC9EB] bg-[#F1EAF8] px-3 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F1EAF8] disabled:cursor-not-allowed disabled:opacity-40 transition"
                       >
                         <Plus className="h-3.5 w-3.5" /> Tambah Kategori
                       </button>
@@ -4366,7 +4366,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                 {/* Body Table & Cards */}
                 <div className="mt-4 space-y-3">
                   {levelData.items.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-[#DCE5EC] bg-[#F8FAFC] px-4 py-8 text-center text-xs text-[#94A3B8]">
+                    <div className="rounded-xl border border-dashed border-[#E8E1EF] bg-[#F8F5FD] px-4 py-8 text-center text-xs text-[#756B7D]">
                       {isMain
                         ? 'Belum ada kategori Pareto utama. Klik "+ Tambah Kategori" untuk mulai mengisi.'
                         : `Belum ada rincian breakdown untuk kategori induk "${parentName || '...' }". Klik "+ Tambah Kategori" untuk menambahkan rincian.`}
@@ -4374,26 +4374,26 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   ) : (
                     <>
                       {/* Desktop Table View */}
-                      <div className="hidden md:block overflow-x-auto rounded-xl border border-[#DCE5EC]">
+                      <div className="hidden md:block overflow-x-auto rounded-xl border border-[#E8E1EF]">
                         <table className="w-full border-collapse text-left text-xs">
-                          <thead className="bg-[#F8FAFC]">
+                          <thead className="bg-[#F8F5FD]">
                             <tr>
-                              <th className="w-14 border-b border-r border-[#E8EEF3] px-3 py-2.5 text-center font-semibold text-[#526477]">
+                              <th className="w-14 border-b border-r border-[#E8E1EF] px-3 py-2.5 text-center font-semibold text-[#756B7D]">
                                 Pilih
                               </th>
-                              <th className="min-w-[200px] border-b border-r border-[#E8EEF3] px-3 py-2.5 font-semibold text-[#526477]">
+                              <th className="min-w-[200px] border-b border-r border-[#E8E1EF] px-3 py-2.5 font-semibold text-[#756B7D]">
                                 Nama Kategori Masalah
                               </th>
-                              <th className="w-32 border-b border-r border-[#E8EEF3] px-3 py-2.5 text-center font-semibold text-[#526477]">
+                              <th className="w-32 border-b border-r border-[#E8E1EF] px-3 py-2.5 text-center font-semibold text-[#756B7D]">
                                 Nilai
                               </th>
-                              <th className="w-28 border-b border-r border-[#E8EEF3] px-3 py-2.5 text-center font-semibold text-[#526477]">
+                              <th className="w-28 border-b border-r border-[#E8E1EF] px-3 py-2.5 text-center font-semibold text-[#756B7D]">
                                 Satuan
                               </th>
-                              <th className="w-24 border-b border-r border-[#E8EEF3] px-3 py-2.5 text-center font-semibold text-[#526477]">
+                              <th className="w-24 border-b border-r border-[#E8E1EF] px-3 py-2.5 text-center font-semibold text-[#756B7D]">
                                 Kum %
                               </th>
-                              <th className="w-16 border-b border-[#E8EEF3] px-3 py-2.5 text-center font-semibold text-[#526477]">
+                              <th className="w-16 border-b border-[#E8E1EF] px-3 py-2.5 text-center font-semibold text-[#756B7D]">
                                 Aksi
                               </th>
                             </tr>
@@ -4404,10 +4404,10 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                               return (
                                 <tr
                                   key={item.row.id}
-                                  className={`align-middle transition ${isChecked ? 'bg-[#F0FAFB]' : 'hover:bg-[#FAFCFE]'}`}
+                                  className={`align-middle transition ${isChecked ? 'bg-[#F1EAF8]' : 'hover:bg-[#F8F5FD]'}`}
                                 >
                                   {/* 1. Pilih (Radio) */}
-                                  <td className="border-b border-r border-[#EEF2F6] p-2 text-center">
+                                  <td className="border-b border-r border-[#F8F5FD] p-2 text-center">
                                     <input
                                       type="radio"
                                       name={`pareto-select-level-${level}`}
@@ -4418,23 +4418,23 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                                         }
                                       }}
                                       aria-label={`Pilih kategori ${item.row.category || index + 1} sebagai fokus breakdown`}
-                                      className="h-4 w-4 accent-[#008FA8] cursor-pointer"
+                                      className="h-4 w-4 accent-[#8B3FC7] cursor-pointer"
                                     />
                                   </td>
 
                                   {/* 2. Nama kategori */}
-                                  <td className="border-b border-r border-[#EEF2F6] p-2">
+                                  <td className="border-b border-r border-[#F8F5FD] p-2">
                                     <input
                                       value={item.row.category ?? ''}
                                       onChange={e => updateParetoRowById(item.row.id, 'category', e.target.value)}
                                       placeholder="Nama kategori masalah"
                                       aria-label={`Nama kategori baris ${index + 1}`}
-                                      className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1.5 text-xs text-[#243447] outline-none transition focus:border-[#008FA8]"
+                                      className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-xs text-[#241B2B] outline-none transition focus:border-[#8B3FC7]"
                                     />
                                   </td>
 
                                   {/* 3. Nilai */}
-                                  <td className="border-b border-r border-[#EEF2F6] p-2">
+                                  <td className="border-b border-r border-[#F8F5FD] p-2">
                                     <input
                                       type="number"
                                       min="0"
@@ -4442,36 +4442,36 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                                       onChange={e => updateParetoRowById(item.row.id, 'value', e.target.value)}
                                       placeholder="0"
                                       aria-label={`Nilai baris ${index + 1}`}
-                                      className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1.5 text-center text-xs font-semibold text-[#243447] outline-none transition focus:border-[#008FA8]"
+                                      className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-center text-xs font-semibold text-[#241B2B] outline-none transition focus:border-[#8B3FC7]"
                                     />
                                   </td>
 
                                   {/* 4. Satuan (editable di Level 1, read-only badge di Level 2+) */}
-                                  <td className="border-b border-r border-[#EEF2F6] p-2 text-center">
+                                  <td className="border-b border-r border-[#F8F5FD] p-2 text-center">
                                     {isMain ? (
                                       <input
                                         value={paretoUnit}
                                         onChange={e => handleUpdateParetoUnit(e.target.value)}
                                         placeholder="pcs / %"
                                         aria-label="Satuan Pareto Level 1"
-                                        className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2 py-1.5 text-center text-xs text-[#243447] outline-none transition focus:border-[#008FA8]"
+                                        className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2 py-1.5 text-center text-xs text-[#241B2B] outline-none transition focus:border-[#8B3FC7]"
                                       />
                                     ) : (
-                                      <span className="inline-flex items-center rounded-lg bg-[#F1F5F9] px-2.5 py-1 text-xs font-semibold text-[#475569]">
+                                      <span className="inline-flex items-center rounded-lg bg-[#F8F5FD] px-2.5 py-1 text-xs font-semibold text-[#756B7D]">
                                         {paretoUnit || '—'}
                                       </span>
                                     )}
                                   </td>
 
                                   {/* 5. Kum % */}
-                                  <td className="border-b border-r border-[#EEF2F6] p-2 text-center">
-                                    <span className="inline-flex items-center rounded-full bg-[#E2E8F0] px-2.5 py-1 text-[11px] font-bold text-[#334155]">
+                                  <td className="border-b border-r border-[#F8F5FD] p-2 text-center">
+                                    <span className="inline-flex items-center rounded-full bg-[#E8E1EF] px-2.5 py-1 text-[11px] font-bold text-[#241B2B]">
                                       {item.cumulative.toFixed(1)}%
                                     </span>
                                   </td>
 
                                   {/* 6. Aksi */}
-                                  <td className="border-b border-[#EEF2F6] p-2 text-center">
+                                  <td className="border-b border-[#F8F5FD] p-2 text-center">
                                     <button
                                       type="button"
                                       onClick={() => removeParetoRowById(item.row.id)}
@@ -4496,10 +4496,10 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                           return (
                             <div
                               key={item.row.id}
-                              className={`rounded-xl border p-3 space-y-2.5 transition ${isChecked ? 'border-[#008FA8] bg-[#F0FAFB]' : 'border-[#DCE5EC] bg-[#F8FAFC]'}`}
+                              className={`rounded-xl border p-3 space-y-2.5 transition ${isChecked ? 'border-[#4B1C75] bg-[#F1EAF8]' : 'border-[#E8E1EF] bg-[#F8F5FD]'}`}
                             >
                               <div className="flex items-center justify-between">
-                                <label className="flex items-center gap-2 text-xs font-semibold text-[#334155] cursor-pointer">
+                                <label className="flex items-center gap-2 text-xs font-semibold text-[#241B2B] cursor-pointer">
                                   <input
                                     type="radio"
                                     name={`pareto-select-mobile-${level}`}
@@ -4509,7 +4509,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                                         setSelectedParetoParents(prev => ({ ...prev, [level]: item.row.category ?? '' }));
                                       }
                                     }}
-                                    className="h-4 w-4 accent-[#008FA8]"
+                                    className="h-4 w-4 accent-[#8B3FC7]"
                                   />
                                   <span>Pilih untuk didalami</span>
                                 </label>
@@ -4524,45 +4524,45 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                               </div>
 
                               <div>
-                                <span className="mb-1 block text-[11px] font-semibold text-[#526477]">Nama Kategori Masalah</span>
+                                <span className="mb-1 block text-[11px] font-semibold text-[#756B7D]">Nama Kategori Masalah</span>
                                 <input
                                   value={item.row.category ?? ''}
                                   onChange={e => updateParetoRowById(item.row.id, 'category', e.target.value)}
                                   placeholder="Nama kategori masalah"
-                                  className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                                 />
                               </div>
 
                               <div className="grid grid-cols-3 gap-2">
                                 <div>
-                                  <span className="mb-1 block text-[11px] font-semibold text-[#526477]">Nilai</span>
+                                  <span className="mb-1 block text-[11px] font-semibold text-[#756B7D]">Nilai</span>
                                   <input
                                     type="number"
                                     min="0"
                                     value={item.row.value ?? ''}
                                     onChange={e => updateParetoRowById(item.row.id, 'value', e.target.value)}
                                     placeholder="0"
-                                    className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2 py-2 text-center text-xs font-semibold text-[#243447]"
+                                    className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2 py-2 text-center text-xs font-semibold text-[#241B2B]"
                                   />
                                 </div>
                                 <div>
-                                  <span className="mb-1 block text-[11px] font-semibold text-[#526477]">Satuan</span>
+                                  <span className="mb-1 block text-[11px] font-semibold text-[#756B7D]">Satuan</span>
                                   {isMain ? (
                                     <input
                                       value={paretoUnit}
                                       onChange={e => handleUpdateParetoUnit(e.target.value)}
                                       placeholder="pcs / %"
-                                      className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2 py-2 text-center text-xs text-[#243447]"
+                                      className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2 py-2 text-center text-xs text-[#241B2B]"
                                     />
                                   ) : (
-                                    <div className="flex h-[34px] items-center justify-center rounded-lg bg-[#F1F5F9] px-2 text-xs font-semibold text-[#475569]">
+                                    <div className="flex h-[34px] items-center justify-center rounded-lg bg-[#F8F5FD] px-2 text-xs font-semibold text-[#756B7D]">
                                       {paretoUnit || '—'}
                                     </div>
                                   )}
                                 </div>
                                 <div>
-                                  <span className="mb-1 block text-[11px] font-semibold text-[#526477]">Kum %</span>
-                                  <div className="flex h-[34px] items-center justify-center rounded-lg bg-[#E2E8F0] px-2 text-xs font-bold text-[#334155]">
+                                  <span className="mb-1 block text-[11px] font-semibold text-[#756B7D]">Kum %</span>
+                                  <div className="flex h-[34px] items-center justify-center rounded-lg bg-[#E8E1EF] px-2 text-xs font-bold text-[#241B2B]">
                                     {item.cumulative.toFixed(1)}%
                                   </div>
                                 </div>
@@ -4596,16 +4596,16 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                         }))}
                         placeholder="Contoh: Kategori ini dipilih karena memiliki dampak biaya paling besar dan menjadi prioritas manajemen, meskipun frekuensinya bukan yang tertinggi."
                         rows={2}
-                        className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs text-[#243447] placeholder:text-[#94A3B8] outline-none focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                        className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
                       />
                     </div>
                   )}
 
                   {/* Visualisasi Grafik Pareto (Level 1) & Breakdown (Level 2+) */}
-                  <div className="mt-5 rounded-xl border border-[#DCE5EC] bg-white p-3.5 shadow-2xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF2F6] pb-2.5">
+                  <div className="mt-5 rounded-xl border border-[#E8E1EF] bg-white p-3.5 shadow-2xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F8F5FD] pb-2.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h5 className="text-xs font-bold text-[#243447]">
+                        <h5 className="text-xs font-bold text-[#241B2B]">
                           {isMain ? 'Visualisasi Grafik Pareto Level 1' : `Visualisasi Grafik Breakdown Level ${level}`}
                         </h5>
                         {!isMain && parentName && (
@@ -4616,13 +4616,13 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                           </span>
                         )}
                       </div>
-                      <span className="text-[11px] text-[#64748B]">
-                        Total {isMain ? 'Pareto' : `Breakdown L${level}`}: <strong className="text-[#006F80]">{levelData.total.toLocaleString('id-ID')} {paretoUnit}</strong>
+                      <span className="text-[11px] text-[#756B7D]">
+                        Total {isMain ? 'Pareto' : `Breakdown L${level}`}: <strong className="text-[#4B1C75]">{levelData.total.toLocaleString('id-ID')} {paretoUnit}</strong>
                       </span>
                     </div>
 
                     {!levelData.hasValues || levelData.items.length === 0 ? (
-                      <p className="py-6 text-center text-xs text-[#94A3B8]">
+                      <p className="py-6 text-center text-xs text-[#756B7D]">
                         {isMain
                           ? 'Grafik Pareto akan terbentuk otomatis setelah kategori memiliki nilai numerik yang valid.'
                           : `Grafik Breakdown Level ${level} akan terbentuk otomatis setelah rincian kategori memiliki nilai numerik yang valid.`}
@@ -4635,17 +4635,17 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                           aria-label={`Grafik ${isMain ? 'Pareto Level 1' : `Breakdown Level ${level}`} kategori masalah dan persentase kumulatif`}
                           className="h-auto w-full min-w-[480px]"
                         >
-                          <text x="8" y="16" fontSize="10" fill="#526477">Nilai</text>
-                          <text x="580" y="16" fontSize="10" fill="#526477">Kumulatif</text>
+                          <text x="8" y="16" fontSize="10" fill="#756B7D">Nilai</text>
+                          <text x="580" y="16" fontSize="10" fill="#756B7D">Kumulatif</text>
                           {[0, 25, 50, 75, 100].map(tick => {
                             const y = 190 - tick * 1.45;
                             return (
                               <g key={tick}>
-                                <line x1="48" x2="570" y1={y} y2={y} stroke="#E8EEF3" strokeWidth="1" />
-                                <text x="40" y={y + 3} fontSize="9" textAnchor="end" fill="#94A3B8">
+                                <line x1="48" x2="570" y1={y} y2={y} stroke="#E8E1EF" strokeWidth="1" />
+                                <text x="40" y={y + 3} fontSize="9" textAnchor="end" fill="#756B7D">
                                   {(levelData.total * tick / 100).toLocaleString('id-ID', { maximumFractionDigits: 0 })}
                                 </text>
-                                <text x="576" y={y + 3} fontSize="9" fill="#94A3B8">{tick}%</text>
+                                <text x="576" y={y + 3} fontSize="9" fill="#756B7D">{tick}%</text>
                               </g>
                             );
                           })}
@@ -4657,11 +4657,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                             const y = 190 - h;
                             return (
                               <g key={`${row.id}-${i}`}>
-                                <rect x={x} y={y} width={barW} height={h} rx="2" fill={isMain ? '#008FA8' : '#0F766E'} />
-                                <text x={x + barW / 2} y={Math.max(27, y - 5)} textAnchor="middle" fontSize="9" fontWeight="600" fill="#334155">
+                                <rect x={x} y={y} width={barW} height={h} rx="2" fill={isMain ? '#8B3FC7' : '#0F766E'} />
+                                <text x={x + barW / 2} y={Math.max(27, y - 5)} textAnchor="middle" fontSize="9" fontWeight="600" fill="#241B2B">
                                   {numericValue.toLocaleString('id-ID')}
                                 </text>
-                                <text x={x + barW / 2} y="207" textAnchor="middle" fontSize="9" fill="#526477">
+                                <text x={x + barW / 2} y="207" textAnchor="middle" fontSize="9" fill="#756B7D">
                                   {(row.category ?? '').length > 12 ? `${(row.category ?? '').slice(0, 11)}…` : (row.category ?? '')}
                                 </text>
                               </g>
@@ -4686,11 +4686,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                               strokeWidth="1.5"
                             />
                           ))}
-                          <line x1="48" x2="570" y1="190" y2="190" stroke="#94A3B8" />
+                          <line x1="48" x2="570" y1="190" y2="190" stroke="#756B7D" />
                         </svg>
-                        <div className="mt-1 flex flex-wrap gap-4 text-[10px] text-[#64748B]">
+                        <div className="mt-1 flex flex-wrap gap-4 text-[10px] text-[#756B7D]">
                           <span className="inline-flex items-center gap-1.5">
-                            <span className={`h-2.5 w-2.5 rounded-sm ${isMain ? 'bg-[#008FA8]' : 'bg-[#0F766E]'}`} /> Nilai / frekuensi
+                            <span className={`h-2.5 w-2.5 rounded-sm ${isMain ? 'bg-[#8B3FC7]' : 'bg-[#0F766E]'}`} /> Nilai / frekuensi
                           </span>
                           <span className="inline-flex items-center gap-1.5">
                             <span className="h-0.5 w-4 bg-amber-600" /> Persentase kumulatif
@@ -4706,10 +4706,10 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
         </div>
 
         {/* Bottom CTA: Tambah Level Breakdown */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-dashed border-[#B8E2E8] bg-[#F0FAFB] p-4 sm:p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-dashed border-[#DDC9EB] bg-[#F1EAF8] p-4 sm:p-5">
           <div>
-            <h5 className="text-xs font-bold text-[#006F80]">Ingin memperdalam analisis masalah?</h5>
-            <p className="mt-0.5 text-xs text-[#526477]">
+            <h5 className="text-xs font-bold text-[#4B1C75]">Ingin memperdalam analisis masalah?</h5>
+            <p className="mt-0.5 text-xs text-[#756B7D]">
               Kategori fokus pada Level {paretoMaxLevel} yang terpilih adalah “<strong>{getActiveSelectedForLevel(paretoMaxLevel) || 'belum ada kategori'}</strong>”.
             </p>
           </div>
@@ -4717,7 +4717,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
             type="button"
             onClick={addNextBreakdownLevel}
             disabled={!getActiveSelectedForLevel(paretoMaxLevel)}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#007F91] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#006F80] disabled:cursor-not-allowed disabled:opacity-40 transition"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#8B3FC7] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#762EAA] disabled:cursor-not-allowed disabled:opacity-40 transition"
           >
             <Plus className="h-4 w-4" /> Tambah Level Breakdown (Level {paretoMaxLevel + 1})
           </button>
@@ -4931,20 +4931,20 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
     ];
     const selected = sections.find(section => section.id === activeStep1Section) ?? sections[0];
     return <div className="space-y-5">
-      <div className="rounded-xl border border-[#DCE5EC] bg-[#F8FAFC] p-3 sm:p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="text-sm font-bold text-[#243447]">Data dan analisis</h4><p className="mt-1 text-xs text-[#64748B]">Pilih bagian yang ingin dikerjakan. Ini adalah subbagian Step 1, bukan step tambahan.</p></div><span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-[#64748B]">Bagian {sections.findIndex(section => section.id === activeStep1Section) + 1} / {sections.length}</span></div>
-        <nav aria-label="Bagian Step 1" className="mt-3 flex flex-wrap gap-2">{sections.map(section => <button key={section.id} type="button" onClick={() => setActiveStep1Section(section.id)} aria-pressed={activeStep1Section === section.id} className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${activeStep1Section === section.id ? 'border-[#008FA8] bg-[#E8F7F9] text-[#006F80]' : 'border-[#DCE5EC] bg-white text-[#526477] hover:bg-[#F1F5F9]'}`}>{section.label}</button>)}</nav>
+      <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3 sm:p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="text-sm font-bold text-[#241B2B]">Data dan analisis</h4><p className="mt-1 text-xs text-[#756B7D]">Pilih bagian yang ingin dikerjakan. Ini adalah subbagian Step 1, bukan step tambahan.</p></div><span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-[#756B7D]">Bagian {sections.findIndex(section => section.id === activeStep1Section) + 1} / {sections.length}</span></div>
+        <nav aria-label="Bagian Step 1" className="mt-3 flex flex-wrap gap-2">{sections.map(section => <button key={section.id} type="button" onClick={() => setActiveStep1Section(section.id)} aria-pressed={activeStep1Section === section.id} className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${activeStep1Section === section.id ? 'border-[#4B1C75] bg-[#F1EAF8] text-[#4B1C75]' : 'border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC]'}`}>{section.label}</button>)}</nav>
       </div>
-      <section className="space-y-4"><div><h4 className="text-sm font-bold text-[#243447]">{selected.title}</h4><p className="mt-1 text-xs leading-relaxed text-[#64748B]">{selected.desc}</p></div>
+      <section className="space-y-4"><div><h4 className="text-sm font-bold text-[#241B2B]">{selected.title}</h4><p className="mt-1 text-xs leading-relaxed text-[#756B7D]">{selected.desc}</p></div>
         {activeStep1Section === 'kpi' && renderStep1KpiTable()}
         {activeStep1Section === 'pareto' && renderParetoHierarchy()}
         {activeStep1Section === 'theme' && (
-          <div className="space-y-4 rounded-xl border border-[#DCE5EC] bg-white p-4 sm:p-5 shadow-xs">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-[#EEF2F6] pb-3">
+          <div className="space-y-4 rounded-xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-xs">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-[#F8F5FD] pb-3">
               <div>
-                <label htmlFor="problem-conclusion-input" className="block text-xs font-bold uppercase tracking-wider text-[#006F80]">
+                <label htmlFor="problem-conclusion-input" className="block text-xs font-bold uppercase tracking-wider text-[#4B1C75]">
                   Kesimpulan Masalah <span className="text-rose-600">*</span>
                 </label>
-                <p className="mt-0.5 text-xs text-[#64748B]">
+                <p className="mt-0.5 text-xs text-[#756B7D]">
                   Hasil akhir analisis yang merangkum Pareto dan rangkaian breakdown hingga level terdalam.
                 </p>
               </div>
@@ -4954,9 +4954,9 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                 <button
                   type="button"
                   onClick={() => updateField('theme', generatedConclusion)}
-                  className="inline-flex items-center gap-1.5 self-start rounded-lg border border-[#B8E2E8] bg-[#F0FAFB] px-3.5 py-2 text-xs font-semibold text-[#006F80] hover:bg-[#E3F6F8] transition"
+                  className="inline-flex items-center gap-1.5 self-start rounded-lg border border-[#DDC9EB] bg-[#F1EAF8] px-3.5 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F1EAF8] transition"
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-[#008FA8]" />
+                  <Sparkles className="h-3.5 w-3.5 text-[#4B1C75]" />
                   {activeValues.theme?.trim() ? 'Perbarui dari Pareto' : 'Buat Kesimpulan dari Pareto'}
                 </button>
               )}
@@ -4964,7 +4964,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
             {/* Notice jika belum ada data Pareto */}
             {!generatedConclusion && (
-              <div className="rounded-lg border border-dashed border-[#DCE5EC] bg-[#F8FAFC] p-3.5 text-xs leading-relaxed text-[#64748B]">
+              <div className="rounded-lg border border-dashed border-[#E8E1EF] bg-[#F8F5FD] p-3.5 text-xs leading-relaxed text-[#756B7D]">
                 Analisis Pareto belum memiliki kategori atau nilai yang cukup. Lengkapi data pada bagian <strong>Pareto & Breakdown</strong> terlebih dahulu untuk dapat menyusun kesimpulan otomatis.
               </div>
             )}
@@ -4987,9 +4987,9 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                 onChange={event => updateField('theme', event.target.value)}
                 placeholder="Kesimpulan masalah akan dirumuskan berdasarkan hasil Pareto dan breakdown yang telah diisi."
                 rows={4}
-                className="w-full min-w-0 resize-y rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-3 text-sm leading-relaxed text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-2 focus:ring-[#008FA8]/10"
+                className="w-full min-w-0 resize-y rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-3 text-sm leading-relaxed text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/10"
               />
-              <p className="text-[11px] text-[#64748B]">
+              <p className="text-[11px] text-[#756B7D]">
                 Anda bebas memperbaiki dan menyempurnakan redaksi kalimat secara manual sesuai kebutuhan laporan.
               </p>
             </div>
@@ -4998,21 +4998,21 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
         {activeStep1Section === 'review' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-[#DCE5EC] bg-white p-3">
-                <p className="text-[11px] text-[#64748B]">KPI terisi</p>
-                <p className="mt-1 text-xl font-bold text-[#243447]">
+              <div className="rounded-xl border border-[#E8E1EF] bg-white p-3">
+                <p className="text-[11px] text-[#756B7D]">KPI terisi</p>
+                <p className="mt-1 text-xl font-bold text-[#241B2B]">
                   {kpiRows.filter(row => Object.values(row).some(value => (value ?? '').trim())).length}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#DCE5EC] bg-white p-3">
-                <p className="text-[11px] text-[#64748B]">Kategori Pareto utama</p>
-                <p className="mt-1 text-xl font-bold text-[#243447]">
+              <div className="rounded-xl border border-[#E8E1EF] bg-white p-3">
+                <p className="text-[11px] text-[#756B7D]">Kategori Pareto utama</p>
+                <p className="mt-1 text-xl font-bold text-[#241B2B]">
                   {getParetoChildren(1).filter(({ row }) => (row.category ?? '').trim()).length}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#DCE5EC] bg-white p-3">
-                <p className="text-[11px] text-[#64748B]">Level breakdown</p>
-                <p className="mt-1 text-xl font-bold text-[#243447]">
+              <div className="rounded-xl border border-[#E8E1EF] bg-white p-3">
+                <p className="text-[11px] text-[#756B7D]">Level breakdown</p>
+                <p className="mt-1 text-xl font-bold text-[#241B2B]">
                   {Math.max(0, paretoMaxLevel - 1)}
                 </p>
               </div>
@@ -5028,7 +5028,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                       <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold ${!kpiReport.isValid ? 'bg-amber-600 text-white' : 'bg-emerald-600 text-white'}`}>
                         {!kpiReport.isValid ? 'Status: Perlu diperbaiki' : 'Status: Lengkap'}
                       </span>
-                      <h5 className="text-xs font-bold text-[#243447]">Validasi Kelengkapan Data KPI</h5>
+                      <h5 className="text-xs font-bold text-[#241B2B]">Validasi Kelengkapan Data KPI</h5>
                     </div>
                     {!kpiReport.isValid && (
                       <button
@@ -5062,29 +5062,29 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
             {/* Pemeriksaan kelengkapan dan konsistensi umum */}
             <div className={`rounded-xl border p-4 ${currentValidation.length ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
-              <h5 className="text-xs font-bold text-[#243447]">Pemeriksaan kelengkapan dan konsistensi lainnya</h5>
+              <h5 className="text-xs font-bold text-[#241B2B]">Pemeriksaan kelengkapan dan konsistensi lainnya</h5>
               {currentValidation.length ? (
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-[#526477]">
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-[#756B7D]">
                   {currentValidation.map((issue, index) => (
                     <li key={`${index}-${issue}`}>{issue}</li>
                   ))}
                 </ul>
               ) : (
-                <p className="mt-2 text-xs leading-relaxed text-[#526477]">
+                <p className="mt-2 text-xs leading-relaxed text-[#756B7D]">
                   Tidak ada masalah yang terdeteksi oleh pemeriksaan dasar. Pastikan angka, sumber, bukti, dan rumusan tema sesuai kondisi sebenarnya.
                 </p>
               )}
             </div>
 
-            <div className="rounded-xl border border-[#DCE5EC] bg-white p-4">
-              <h5 className="text-xs font-bold text-[#243447]">Kesiapan penyajian</h5>
-              <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
+            <div className="rounded-xl border border-[#E8E1EF] bg-white p-4">
+              <h5 className="text-xs font-bold text-[#241B2B]">Kesiapan penyajian</h5>
+              <p className="mt-1 text-xs leading-relaxed text-[#756B7D]">
                 Periksa mode Preview untuk memastikan slide terbaca, grafik dan tabel tidak terpotong, serta konten tidak terlalu padat. Penilaian ini belum memeriksa render slide secara otomatis.
               </p>
               <button
                 type="button"
                 onClick={() => setViewMode('preview')}
-                className="mt-3 rounded-lg border border-[#B8E2E8] bg-[#F0FAFB] px-3 py-2 text-xs font-bold text-[#006F80] hover:bg-[#E8F7F9] transition"
+                className="mt-3 rounded-lg border border-[#DDC9EB] bg-[#F1EAF8] px-3 py-2 text-xs font-bold text-[#4B1C75] hover:bg-[#F8F5FC] transition"
               >
                 Buka Slide Preview (16:9)
               </button>
@@ -5092,7 +5092,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
           </div>
         )}
       </section>
-      <div className="flex items-center justify-between gap-2 border-t border-[#E8EEF3] pt-4"><button type="button" disabled={sections.findIndex(section => section.id === activeStep1Section) === 0} onClick={() => setActiveStep1Section(sections[Math.max(0, sections.findIndex(section => section.id === activeStep1Section) - 1)].id)} className="rounded-lg border border-[#DCE5EC] px-3 py-2 text-xs font-semibold text-[#526477] disabled:opacity-40">Bagian sebelumnya</button><button type="button" disabled={sections.findIndex(section => section.id === activeStep1Section) === sections.length - 1} onClick={() => setActiveStep1Section(sections[Math.min(sections.length - 1, sections.findIndex(section => section.id === activeStep1Section) + 1)].id)} className="rounded-lg bg-[#007F91] px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">Bagian berikutnya</button></div>
+      <div className="flex items-center justify-between gap-2 border-t border-[#E8E1EF] pt-4"><button type="button" disabled={sections.findIndex(section => section.id === activeStep1Section) === 0} onClick={() => setActiveStep1Section(sections[Math.max(0, sections.findIndex(section => section.id === activeStep1Section) - 1)].id)} className="rounded-lg border border-[#E8E1EF] px-3 py-2 text-xs font-semibold text-[#756B7D] disabled:opacity-40">Bagian sebelumnya</button><button type="button" disabled={sections.findIndex(section => section.id === activeStep1Section) === sections.length - 1} onClick={() => setActiveStep1Section(sections[Math.min(sections.length - 1, sections.findIndex(section => section.id === activeStep1Section) + 1)].id)} className="rounded-lg bg-[#8B3FC7] px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">Bagian berikutnya</button></div>
     </div>;
   };
 
@@ -5361,22 +5361,22 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
     }
 
     return (
-      <div className="rounded-2xl border border-[#DCE5EC] bg-white overflow-hidden shadow-sm">
+      <div className="rounded-2xl border border-[#E8E1EF] bg-white overflow-hidden shadow-sm">
         {/* Workspace Slide Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-[#E8EEF3] bg-[#F8FAFC]">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-[#E8E1EF] bg-[#F8F5FD]">
           <div>
-            <div className="flex items-center gap-2 text-sm font-bold text-[#243447]">
-              <Eye className="h-4 w-4 text-[#008FA8]" />
+            <div className="flex items-center gap-2 text-sm font-bold text-[#241B2B]">
+              <Eye className="h-4 w-4 text-[#4B1C75]" />
               <span>Workspace Slide Risalah</span>
             </div>
-            <p className="mt-0.5 text-[10px] text-[#64748B]">
+            <p className="mt-0.5 text-[10px] text-[#756B7D]">
               Step {activeStep} · {slides.length} slide {isStep1 ? '(16:9 Balanced Layout)' : ''}
             </p>
           </div>
           <button
             type="button"
             onClick={addSlide}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#008FA8] px-3 py-2 text-xs font-semibold text-white hover:bg-[#007B91] transition shadow-xs"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B3FC7] px-3 py-2 text-xs font-semibold text-white hover:bg-[#8B3FC7] transition shadow-xs"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Tambah slide</span>
@@ -5384,7 +5384,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
         </div>
 
         {/* Slide Navigation Tab Strip */}
-        <div className="border-b border-[#E8EEF3] px-4 py-2.5 bg-white overflow-hidden">
+        <div className="border-b border-[#E8E1EF] px-4 py-2.5 bg-white overflow-hidden">
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             {slides.map((item, index) => {
               const isCurrent = slide.id === item.id;
@@ -5395,8 +5395,8 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   onClick={() => setActiveSlideId(item.id)}
                   className={`inline-flex items-center justify-center rounded-lg border px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
                     isCurrent
-                      ? 'border-[#008FA8] bg-[#E8F7F9] text-[#006F80]'
-                      : 'border-[#DCE5EC] bg-white text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#1E293B]'
+                      ? 'border-[#4B1C75] bg-[#F1EAF8] text-[#4B1C75]'
+                      : 'border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B]'
                   }`}
                 >
                   Slide {index + 1}
@@ -5408,27 +5408,27 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
         {/* Active Slide Editing Toolbar */}
         <div className="p-3 sm:p-4 space-y-4">
-          <div className="flex flex-col gap-2.5 rounded-xl border border-[#DCE5EC] bg-[#F8FAFC] p-3">
+          <div className="flex flex-col gap-2.5 rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3">
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex-1 min-w-[200px]">
-                <label className="block text-[10px] font-bold uppercase text-[#64748B] mb-0.5">Judul Slide</label>
+                <label className="block text-[10px] font-bold uppercase text-[#756B7D] mb-0.5">Judul Slide</label>
                 <input
                   aria-label="Judul slide"
                   value={slide.title}
                   onChange={event => updateSlide(slide.id, { title: event.target.value })}
-                  className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-1.5 text-xs font-semibold text-[#1E293B] outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs font-semibold text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                   placeholder="Judul slide"
                 />
               </div>
 
               {isStep1 && (
                 <div className="flex-1 min-w-[200px]">
-                  <label className="block text-[10px] font-bold uppercase text-[#64748B] mb-0.5">Subjudul / Catatan (Opsional)</label>
+                  <label className="block text-[10px] font-bold uppercase text-[#756B7D] mb-0.5">Subjudul / Catatan (Opsional)</label>
                   <input
                     aria-label="Subjudul slide"
                     value={slide.subtitle ?? ''}
                     onChange={event => updateSlide(slide.id, { subtitle: event.target.value })}
-                    className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-1.5 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                    className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                     placeholder="Subjudul slide"
                   />
                 </div>
@@ -5439,7 +5439,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   type="button"
                   onClick={() => moveSlide(slide.id, -1)}
                   disabled={slides.findIndex(item => item.id === slide.id) === 0}
-                  className="rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1.5 text-xs font-bold text-[#475569] hover:bg-[#F1F5F9] disabled:opacity-40"
+                  className="rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#756B7D] hover:bg-[#F8F5FC] disabled:opacity-40"
                   title="Geser ke kiri"
                 >
                   ←
@@ -5448,7 +5448,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   type="button"
                   onClick={() => moveSlide(slide.id, 1)}
                   disabled={slides.findIndex(item => item.id === slide.id) === slides.length - 1}
-                  className="rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1.5 text-xs font-bold text-[#475569] hover:bg-[#F1F5F9] disabled:opacity-40"
+                  className="rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#756B7D] hover:bg-[#F8F5FC] disabled:opacity-40"
                   title="Geser ke kanan"
                 >
                   →
@@ -5459,7 +5459,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   disabled={isTemplateSlide}
                   className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
                     isTemplateSlide
-                      ? 'border-[#E2E8F0] bg-[#F1F5F9] text-[#94A3B8] cursor-not-allowed'
+                      ? 'border-[#E8E1EF] bg-[#F8F5FD] text-[#756B7D] cursor-not-allowed'
                       : 'border-rose-200 bg-white text-rose-700 hover:bg-rose-50'
                   }`}
                   title={isTemplateSlide ? 'Slide utama dibuat otomatis dari form' : 'Hapus slide'}
@@ -5471,11 +5471,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
             {/* Step 1 Slide 1 KPI Controls */}
             {isStep1 && slide.templateType === 'step1-kpi' && (
-              <div className="flex flex-col gap-2 border-t border-[#EEF2F6] pt-2">
+              <div className="flex flex-col gap-2 border-t border-[#F8F5FD] pt-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold uppercase text-[#64748B]">Tampilan KPI:</span>
-                    <div className="inline-flex rounded-lg border border-[#DCE5EC] bg-white p-0.5">
+                    <span className="text-[10px] font-bold uppercase text-[#756B7D]">Tampilan KPI:</span>
+                    <div className="inline-flex rounded-lg border border-[#E8E1EF] bg-white p-0.5">
                       {(['auto', 'chart', 'cards', 'table'] as const).map(mode => (
                         <button
                           key={mode}
@@ -5483,8 +5483,8 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                           onClick={() => updateSlide(slide.id, { kpiDisplayMode: mode })}
                           className={`rounded-md px-2.5 py-1 text-[10px] font-bold transition ${
                             (slide.kpiDisplayMode || 'auto') === mode
-                              ? 'bg-[#008FA8] text-white shadow-2xs'
-                              : 'text-[#64748B] hover:text-[#1E293B]'
+                              ? 'bg-[#8B3FC7] text-white shadow-2xs'
+                              : 'text-[#756B7D] hover:text-[#241B2B]'
                           }`}
                         >
                           {mode === 'auto' ? 'Otomatis' : mode === 'chart' ? 'Grafik' : mode === 'cards' ? 'Kartu' : 'Tabel'}
@@ -5496,7 +5496,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-[#64748B] mb-0.5">
+                    <label className="block text-[10px] font-bold uppercase text-[#756B7D] mb-0.5">
                       Judul Sumbu X (KPI)
                     </label>
                     <input
@@ -5504,11 +5504,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                       value={slide.kpiXAxisTitle ?? ''}
                       onChange={e => updateSlide(slide.id, { kpiXAxisTitle: e.target.value })}
                       placeholder="Status Indikator (Target vs Aktual)"
-                      className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1 text-xs font-semibold text-[#1E293B] outline-none focus:border-[#008FA8]"
+                      className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1 text-xs font-semibold text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-[#64748B] mb-0.5">
+                    <label className="block text-[10px] font-bold uppercase text-[#756B7D] mb-0.5">
                       Judul Sumbu Y (KPI)
                     </label>
                     <input
@@ -5516,7 +5516,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                       value={slide.kpiYAxisTitle ?? ''}
                       onChange={e => updateSlide(slide.id, { kpiYAxisTitle: e.target.value })}
                       placeholder="Nilai Capaian (Satuan)"
-                      className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1 text-xs font-semibold text-[#1E293B] outline-none focus:border-[#008FA8]"
+                      className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1 text-xs font-semibold text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                     />
                   </div>
                 </div>
@@ -5525,13 +5525,13 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
             {/* Step 1 Pareto & Breakdown Controls */}
             {isStep1 && (slide.templateType === 'step1-pareto' || slide.templateType === 'step1-breakdown-summary' || slide.templateType === 'step1-kpi-pareto') && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF2F6] pt-2">
-                <label className="flex items-center gap-2 text-xs font-semibold text-[#334155] cursor-pointer">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F8F5FD] pt-2">
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#241B2B] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={slide.showCumulativeCurve !== false}
                     onChange={e => updateSlide(slide.id, { showCumulativeCurve: e.target.checked })}
-                    className="h-3.5 w-3.5 rounded border-[#CBD5E1] text-[#008FA8] focus:ring-[#008FA8]"
+                    className="h-3.5 w-3.5 rounded border-[#E8E1EF] text-[#4B1C75] focus:ring-[#8B3FC7]"
                   />
                   <span>Garis Kumulatif Pareto (%)</span>
                 </label>
@@ -5541,25 +5541,25 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
           {/* 16:9 Presentation Canvas Container */}
           <div
-            className="relative w-full overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-md select-none"
+            className="relative w-full overflow-hidden rounded-2xl border border-[#E8E1EF] bg-white shadow-md select-none"
             style={{ aspectRatio: '16 / 9' }}
           >
-            <div className="absolute inset-0 flex flex-col p-[3.5%] bg-linear-to-b from-white via-white to-[#F8FAFC]">
+            <div className="absolute inset-0 flex flex-col p-[3.5%] bg-linear-to-b from-white via-white to-[#F8F5FD]">
               {/* Slide Corporate Top Bar */}
-              <div className="flex items-center justify-between border-b border-[#E8EEF3] pb-[1%] text-[clamp(7px,0.72vw,10px)] font-bold uppercase tracking-[0.12em] text-[#008FA8] shrink-0">
+              <div className="flex items-center justify-between border-b border-[#E8E1EF] pb-[1%] text-[clamp(7px,0.72vw,10px)] font-bold uppercase tracking-[0.12em] text-[#4B1C75] shrink-0">
                 <div className="flex items-center gap-2">
-                  <span className="rounded bg-[#E8F7F9] px-1.5 py-0.5 text-[#006F80]">
+                  <span className="rounded bg-[#F1EAF8] px-1.5 py-0.5 text-[#4B1C75]">
                     ADR QCC · RISALAH DIGITAL
                   </span>
-                  <span className="text-[#64748B] font-semibold lowercase">
+                  <span className="text-[#756B7D] font-semibold lowercase">
                     step {activeStep} — {currentStep.shortName}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
                   {participation?.circleNameSnapshot && (
-                    <span className="text-[#64748B] font-semibold">{participation?.circleNameSnapshot}</span>
+                    <span className="text-[#756B7D] font-semibold">{participation?.circleNameSnapshot}</span>
                   )}
-                  <span className="rounded-full bg-[#F1F5F9] px-2 py-0.5 font-bold text-[#1E293B]">
+                  <span className="rounded-full bg-[#F8F5FD] px-2 py-0.5 font-bold text-[#241B2B]">
                     Slide {slideNumber} dari {totalSlideCount}
                   </span>
                 </div>
@@ -5567,11 +5567,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
               {/* Slide Title & Subtitle */}
               <div className="mt-[1.2%] mb-[1.2%] shrink-0">
-                <h3 className="text-[clamp(13px,1.65vw,23px)] font-black leading-tight text-[#12263A]">
+                <h3 className="text-[clamp(13px,1.65vw,23px)] font-black leading-tight text-[#241B2B]">
                   {slide.title || 'Judul slide'}
                 </h3>
                 {slide.subtitle && (
-                  <p className="text-[clamp(7.5px,0.75vw,11px)] text-[#64748B] font-medium mt-0.5">
+                  <p className="text-[clamp(7.5px,0.75vw,11px)] text-[#756B7D] font-medium mt-0.5">
                     {slide.subtitle}
                   </p>
                 )}
@@ -5753,10 +5753,10 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   <div className="flex-1 space-y-[2%] overflow-hidden">
                     {previewBlocks.map(block => (
                       <div key={block.id} className="min-h-0">
-                        <div className="text-[clamp(7px,0.8vw,11px)] font-bold text-[#008FA8]">
+                        <div className="text-[clamp(7px,0.8vw,11px)] font-bold text-[#4B1C75]">
                           {block.title}
                         </div>
-                        <p className="mt-1 whitespace-pre-wrap break-words text-[clamp(8px,1vw,13px)] leading-relaxed text-[#334155]">
+                        <p className="mt-1 whitespace-pre-wrap break-words text-[clamp(8px,1vw,13px)] leading-relaxed text-[#241B2B]">
                           {block.body || 'Konten belum diisi.'}
                         </p>
                       </div>
@@ -5766,36 +5766,36 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
               </div>
 
               {/* Slide Corporate Bottom Bar */}
-              <div className="mt-auto border-t border-[#E8EEF3] pt-[1%] flex items-center justify-between text-[clamp(6.5px,0.7vw,9.5px)] text-[#94A3B8] shrink-0">
+              <div className="mt-auto border-t border-[#E8E1EF] pt-[1%] flex items-center justify-between text-[clamp(6.5px,0.7vw,9.5px)] text-[#756B7D] shrink-0">
                 <span className="truncate max-w-[65%]">{documentTheme}</span>
-                <span className="font-semibold text-[#64748B]">Draft Risalah · PT Selamat Sempurna Tbk</span>
+                <span className="font-semibold text-[#756B7D]">Draft Risalah · PT Selamat Sempurna Tbk</span>
               </div>
             </div>
           </div>
 
           {/* Under-canvas Controls / Block Editor */}
           {isTemplateSlide ? (
-            <div className="rounded-xl border border-[#B8E2E8] bg-[#F0FAFB] p-3 text-xs leading-relaxed text-[#31566A]">
-              <div className="flex items-center gap-2 font-bold text-[#006F80] mb-0.5">
-                <Sparkles className="h-4 w-4 text-[#008FA8]" />
+            <div className="rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] p-3 text-xs leading-relaxed text-[#241B2B]">
+              <div className="flex items-center gap-2 font-bold text-[#4B1C75] mb-0.5">
+                <Sparkles className="h-4 w-4 text-[#4B1C75]" />
                 <span>Slide Utama Otomatis dari Form Step 1</span>
               </div>
-              <p className="text-[11px] text-[#526477]">
+              <p className="text-[11px] text-[#756B7D]">
                 Visualisasi KPI, grafik Pareto, breakdown bertingkat, dan kesimpulan masalah disusun otomatis berdasarkan data form. Perubahan angka pada tabel form langsung terbarui di slide ini secara real-time.
               </p>
             </div>
           ) : (
-            <div className="rounded-xl border border-[#DCE5EC] bg-[#F8FAFC] p-3">
+            <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3">
               <div className="mb-2 flex items-center justify-between">
                 <div>
-                  <div className="text-xs font-bold text-[#243447]">Editor Blok Konten Slide</div>
-                  <p className="text-[10px] text-[#64748B]">Tambahkan elemen konten untuk melengkapi presentasi.</p>
+                  <div className="text-xs font-bold text-[#241B2B]">Editor Blok Konten Slide</div>
+                  <p className="text-[10px] text-[#756B7D]">Tambahkan elemen konten untuk melengkapi presentasi.</p>
                 </div>
                 {!isStep1 && (
                   <button
                     type="button"
                     onClick={refreshSlideFromForm}
-                    className="rounded-lg border border-[#9DDCE4] bg-[#E8F7F9] px-2.5 py-1.5 text-[10px] font-bold text-[#006B7A]"
+                    className="rounded-lg border border-[#DDC9EB] bg-[#F1EAF8] px-2.5 py-1.5 text-[10px] font-bold text-[#4B1C75]"
                   >
                     ↻ Perbarui ringkasan dari form
                   </button>
@@ -5809,7 +5809,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                     key={kind}
                     type="button"
                     onClick={() => addSlideBlock(kind)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1.5 text-[10px] font-semibold text-[#526477] hover:border-[#008FA8] hover:text-[#008FA8] transition shadow-2xs"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-[10px] font-semibold text-[#756B7D] hover:border-[#8B3FC7] hover:text-[#32114E] transition shadow-2xs"
                   >
                     <Plus className="h-3 w-3" />
                     <span>
@@ -5831,9 +5831,9 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
               {/* Block List with Move Up, Move Down, Delete */}
               <div className="space-y-3">
                 {slide.blocks.map((block, bIdx) => (
-                  <div key={block.id} className="rounded-lg border border-[#E2E8F0] bg-white p-3 shadow-2xs">
-                    <div className="mb-2 flex items-center justify-between gap-2 border-b border-[#F1F5F9] pb-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wide text-[#008FA8]">
+                  <div key={block.id} className="rounded-lg border border-[#E8E1EF] bg-white p-3 shadow-2xs">
+                    <div className="mb-2 flex items-center justify-between gap-2 border-b border-[#F8F5FD] pb-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-[#4B1C75]">
                         {block.kind === 'text'
                           ? 'Teks'
                           : block.kind === 'table'
@@ -5851,7 +5851,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                           type="button"
                           onClick={() => moveSlideBlock(slide.id, block.id, -1)}
                           disabled={bIdx === 0}
-                          className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[#64748B] hover:bg-[#F1F5F9] disabled:opacity-30"
+                          className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[#756B7D] hover:bg-[#F8F5FC] disabled:opacity-30"
                           title="Naikkan posisi"
                         >
                           ↑
@@ -5860,7 +5860,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                           type="button"
                           onClick={() => moveSlideBlock(slide.id, block.id, 1)}
                           disabled={bIdx === slide.blocks.length - 1}
-                          className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[#64748B] hover:bg-[#F1F5F9] disabled:opacity-30"
+                          className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[#756B7D] hover:bg-[#F8F5FC] disabled:opacity-30"
                           title="Turunkan posisi"
                         >
                           ↓
@@ -5879,7 +5879,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                       aria-label="Nama blok konten"
                       value={block.title}
                       onChange={event => updateSlideBlock(slide.id, block.id, { title: event.target.value })}
-                      className="mb-2 w-full rounded-lg border border-[#DCE5EC] px-2.5 py-1.5 text-xs font-semibold outline-none focus:border-[#008FA8]"
+                      className="mb-2 w-full rounded-lg border border-[#E8E1EF] px-2.5 py-1.5 text-xs font-semibold outline-none focus:border-[#8B3FC7]"
                       placeholder="Judul blok konten"
                     />
                     <textarea
@@ -5887,7 +5887,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                       value={block.body}
                       onChange={event => updateSlideBlock(slide.id, block.id, { body: event.target.value })}
                       rows={2}
-                      className="w-full resize-y rounded-lg border border-[#DCE5EC] px-2.5 py-1.5 text-xs leading-relaxed outline-none focus:border-[#008FA8]"
+                      className="w-full resize-y rounded-lg border border-[#E8E1EF] px-2.5 py-1.5 text-xs leading-relaxed outline-none focus:border-[#8B3FC7]"
                       placeholder="Isi atau data blok konten..."
                     />
                     {['image', 'document', 'video'].includes(block.kind) && (
@@ -5907,42 +5907,42 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
   return (
     <div className="space-y-5" id="risalah-editor-top">
-      <div className="rounded-2xl border border-[#DCE5EC] bg-white p-5 sm:p-7 shadow-sm">
+      <div className="rounded-2xl border border-[#E8E1EF] bg-white p-5 sm:p-7 shadow-sm">
         <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-5">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#64748B] mb-2">
-              <span className="font-bold text-[#008FA8]">RISALAH DIGITAL QCC</span><span>•</span><span>8-Step PDCA</span>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#756B7D] mb-2">
+              <span className="font-bold text-[#4B1C75]">RISALAH DIGITAL QCC</span><span>•</span><span>8-Step PDCA</span>
               <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold ${saveState === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}><Info className="h-3 w-3" /> {saveState === 'error' ? 'Gagal menyimpan di browser' : saveState === 'loading' ? 'Memuat draft…' : 'Draft tersimpan di browser'}</span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-black text-[#12263A] leading-tight">Penyusunan Risalah QCC</h2>
-            <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[#526477]">Lengkapi data pada setiap langkah PDCA. Tema dan judul risalah dirumuskan setelah analisis Step 1 selesai, bukan ditetapkan di awal.</p>
+            <h2 className="text-xl sm:text-2xl font-black text-[#241B2B] leading-tight">Penyusunan Risalah QCC</h2>
+            <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[#756B7D]">Lengkapi data pada setiap langkah PDCA. Tema dan judul risalah dirumuskan setelah analisis Step 1 selesai, bukan ditetapkan di awal.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {mockConfig.state === 'REVISION_REQUIRED' && <button type="button" onClick={onNavigateFeedback} className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100">Lihat catatan revisi <ArrowRight className="h-3.5 w-3.5" /></button>}
-            <button type="button" onClick={() => setShowHelp(value => !value)} className="inline-flex items-center gap-2 rounded-xl border border-[#DCE5EC] px-3 py-2 text-xs font-semibold text-[#526477] hover:bg-[#F8FAFC]"><CircleHelp className="h-4 w-4" /> Panduan</button>
+            <button type="button" onClick={() => setShowHelp(value => !value)} className="inline-flex items-center gap-2 rounded-xl border border-[#E8E1EF] px-3 py-2 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC]"><CircleHelp className="h-4 w-4" /> Panduan</button>
           </div>
         </div>
-        {showHelp && <div className="mt-4 rounded-xl border border-[#B8E2E8] bg-[#F0FAFB] p-4 text-sm text-[#31566A]"><strong className="block mb-1">Cara menggunakan editor</strong><ul className="list-disc pl-5 space-y-1 text-xs leading-relaxed"><li>Pilih step di panel kiri untuk berpindah bagian.</li><li>Isi data berdasarkan bukti dan sumber yang tersedia; jangan mengarang angka.</li><li>Gunakan mode Preview untuk melihat tampilan slide presentasi 16:9.</li><li>Draft otomatis disimpan pada browser/perangkat ini. Data belum tersinkron ke server atau perangkat lain.</li><li>Jangan gunakan browser incognito atau menghapus data situs jika ingin mempertahankan draft lokal.</li></ul></div>}
+        {showHelp && <div className="mt-4 rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] p-4 text-sm text-[#241B2B]"><strong className="block mb-1">Cara menggunakan editor</strong><ul className="list-disc pl-5 space-y-1 text-xs leading-relaxed"><li>Pilih step di panel kiri untuk berpindah bagian.</li><li>Isi data berdasarkan bukti dan sumber yang tersedia; jangan mengarang angka.</li><li>Gunakan mode Preview untuk melihat tampilan slide presentasi 16:9.</li><li>Draft otomatis disimpan pada browser/perangkat ini. Data belum tersinkron ke server atau perangkat lain.</li><li>Jangan gunakan browser incognito atau menghapus data situs jika ingin mempertahankan draft lokal.</li></ul></div>}
         <div className="mt-5">
-          <div className="flex items-center justify-between text-xs mb-2"><span className="font-semibold text-[#334155]">Progres pengisian risalah</span><span className="font-bold tabular-nums text-[#008FA8]">{filledCount} dari {allFields.length} field · {completionPercent}%</span></div>
-          <div className="h-2.5 w-full rounded-full bg-[#E8EEF3] overflow-hidden"><div className="h-full rounded-full bg-[#008FA8] transition-all" style={{ width: `${completionPercent}%` }} /></div>
-          <p className="mt-1.5 text-[10px] text-[#94A3B8]">Menggambarkan isian yang sudah dilengkapi pada editor. Ini bukan status approval atau kelengkapan resmi.</p>
+          <div className="flex items-center justify-between text-xs mb-2"><span className="font-semibold text-[#241B2B]">Progres pengisian risalah</span><span className="font-bold tabular-nums text-[#4B1C75]">{filledCount} dari {allFields.length} field · {completionPercent}%</span></div>
+          <div className="h-2.5 w-full rounded-full bg-[#F1EAF8] overflow-hidden"><div className="h-full rounded-full bg-[#8B3FC7] transition-all" style={{ width: `${completionPercent}%` }} /></div>
+          <p className="mt-1.5 text-[10px] text-[#756B7D]">Menggambarkan isian yang sudah dilengkapi pada editor. Ini bukan status approval atau kelengkapan resmi.</p>
         </div>
       </div>
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-sm font-bold text-[#243447]"><LayoutPanelLeft className="h-4 w-4 text-[#008FA8]" /> Editor Risalah <span className="text-xs font-normal text-[#94A3B8]">/ Step {activeStep}</span></div>
-        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#DCE5EC] bg-white p-1 self-start sm:self-auto">
-          <button type="button" onClick={() => setViewMode('form')} aria-pressed={viewMode === 'form'} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-all ${viewMode === 'form' ? 'bg-[#008FA8] text-white shadow-2xs' : 'text-[#64748B] hover:bg-[#F8FAFC]'}`}><PencilLine className="h-3.5 w-3.5" /> Form Editor</button>
-          <button type="button" onClick={() => setViewMode('preview')} aria-pressed={viewMode === 'preview'} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-all ${viewMode === 'preview' ? 'bg-[#008FA8] text-white shadow-2xs' : 'text-[#64748B] hover:bg-[#F8FAFC]'}`}><Eye className="h-3.5 w-3.5" /> Slide Preview (16:9)</button>
+        <div className="flex items-center gap-2 text-sm font-bold text-[#241B2B]"><LayoutPanelLeft className="h-4 w-4 text-[#4B1C75]" /> Editor Risalah <span className="text-xs font-normal text-[#756B7D]">/ Step {activeStep}</span></div>
+        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#E8E1EF] bg-white p-1 self-start sm:self-auto">
+          <button type="button" onClick={() => setViewMode('form')} aria-pressed={viewMode === 'form'} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-all ${viewMode === 'form' ? 'bg-[#8B3FC7] text-white shadow-2xs' : 'text-[#756B7D] hover:bg-[#F8F5FC]'}`}><PencilLine className="h-3.5 w-3.5" /> Form Editor</button>
+          <button type="button" onClick={() => setViewMode('preview')} aria-pressed={viewMode === 'preview'} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-all ${viewMode === 'preview' ? 'bg-[#8B3FC7] text-white shadow-2xs' : 'text-[#756B7D] hover:bg-[#F8F5FC]'}`}><Eye className="h-3.5 w-3.5" /> Slide Preview (16:9)</button>
         </div>
       </div>
 
       <div className={`grid grid-cols-1 ${sidebarCollapsed ? 'lg:grid-cols-[64px_minmax(0,1fr)]' : 'lg:grid-cols-[245px_minmax(0,1fr)]'} gap-4 items-start`}>
-        <aside className={`rounded-2xl border border-[#DCE5EC] bg-white ${sidebarCollapsed ? 'p-2' : 'p-2.5'}`}>
+        <aside className={`rounded-2xl border border-[#E8E1EF] bg-white ${sidebarCollapsed ? 'p-2' : 'p-2.5'}`}>
           <div className={`flex items-center ${sidebarCollapsed ? 'justify-center' : 'justify-between'} px-2 py-2 mb-1`}>
-            {!sidebarCollapsed && <span className="text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">Delapan step</span>}
-            <button type="button" onClick={() => setSidebarCollapsed(value => !value)} className="rounded-lg p-1.5 text-[#64748B] hover:bg-[#F1F5F9]" aria-label={sidebarCollapsed ? 'Buka panel step' : 'Ciutkan panel step'} title={sidebarCollapsed ? 'Buka panel step' : 'Ciutkan panel step'}>{sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}</button>
+            {!sidebarCollapsed && <span className="text-[10px] font-bold uppercase tracking-wider text-[#756B7D]">Delapan step</span>}
+            <button type="button" onClick={() => setSidebarCollapsed(value => !value)} className="rounded-lg p-1.5 text-[#756B7D] hover:bg-[#F8F5FC]" aria-label={sidebarCollapsed ? 'Buka panel step' : 'Ciutkan panel step'} title={sidebarCollapsed ? 'Buka panel step' : 'Ciutkan panel step'}>{sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}</button>
           </div>
           <nav aria-label="Navigasi step Risalah" className="space-y-1">
             {steps.map(step => {
@@ -5950,41 +5950,41 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
               const count = step.sections.flatMap(section => section.fields).filter(field => isFilled(step.step, field)).length;
               const total = step.sections.flatMap(section => section.fields).length;
               const active = activeStep === step.step;
-              return <button key={step.step} type="button" onClick={() => goToStep(step.step)} aria-current={active ? 'step' : undefined} title={sidebarCollapsed ? `Step ${step.step}: ${step.name}` : undefined} className={`w-full flex items-center ${sidebarCollapsed ? 'justify-center p-2' : 'gap-3 px-2.5 py-3 text-left'} rounded-xl transition-colors ${active ? 'bg-[#E8F7F9] ring-1 ring-inset ring-[#B7E4E9]' : 'hover:bg-[#F8FAFC]'}`}>
-                <span className={`h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-xs font-bold ${active ? 'bg-[#008FA8] text-white' : count === total ? 'bg-emerald-100 text-emerald-800' : 'bg-[#F1F5F9] text-[#64748B]'}`}>{count === total ? <CheckCircle2 className="h-4 w-4" /> : step.step}</span>
-                {!sidebarCollapsed && <span className="min-w-0 flex-1"><span className={`block text-xs font-bold leading-snug ${active ? 'text-[#006F80]' : 'text-[#334155]'}`}>{step.shortName}</span><span className="block mt-1 text-[10px] text-[#94A3B8]">{count} dari {total} field terisi</span></span>}
-                {!sidebarCollapsed && active && <ChevronRight className="h-4 w-4 shrink-0 text-[#008FA8]" />}
+              return <button key={step.step} type="button" onClick={() => goToStep(step.step)} aria-current={active ? 'step' : undefined} title={sidebarCollapsed ? `Step ${step.step}: ${step.name}` : undefined} className={`w-full flex items-center ${sidebarCollapsed ? 'justify-center p-2' : 'gap-3 px-2.5 py-3 text-left'} rounded-xl transition-colors ${active ? 'bg-[#F1EAF8] ring-1 ring-inset ring-[#DDC9EB]' : 'hover:bg-[#F8F5FC]'}`}>
+                <span className={`h-8 w-8 shrink-0 rounded-lg flex items-center justify-center text-xs font-bold ${active ? 'bg-[#8B3FC7] text-white' : count === total ? 'bg-emerald-100 text-emerald-800' : 'bg-[#F8F5FD] text-[#756B7D]'}`}>{count === total ? <CheckCircle2 className="h-4 w-4" /> : step.step}</span>
+                {!sidebarCollapsed && <span className="min-w-0 flex-1"><span className={`block text-xs font-bold leading-snug ${active ? 'text-[#4B1C75]' : 'text-[#241B2B]'}`}>{step.shortName}</span><span className="block mt-1 text-[10px] text-[#756B7D]">{count} dari {total} field terisi</span></span>}
+                {!sidebarCollapsed && active && <ChevronRight className="h-4 w-4 shrink-0 text-[#4B1C75]" />}
               </button>;
             })}
           </nav>
         </aside>
 
         {viewMode === 'form' ? (
-          <main className="min-w-0 rounded-2xl border border-[#DCE5EC] bg-white shadow-sm overflow-hidden">
-            <div className="border-b border-[#E8EEF3] px-5 py-5 sm:px-6">
+          <main className="min-w-0 rounded-2xl border border-[#E8E1EF] bg-white shadow-sm overflow-hidden">
+            <div className="border-b border-[#E8E1EF] px-5 py-5 sm:px-6">
               <div className="flex items-start justify-between gap-3">
-                <div><div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#008FA8]">STEP {currentStep.step} · {currentStep.pdca}</div><h3 className="mt-1 text-lg sm:text-xl font-black leading-tight text-[#12263A]">{currentStep.name}</h3><p className="mt-2 text-xs leading-relaxed text-[#64748B]">{currentStep.summary}</p></div>
-                <span className="shrink-0 rounded-lg bg-[#F1F5F9] px-2 py-1 text-[10px] font-semibold text-[#64748B]">{currentFilled}/{currentFields.length}</span>
+                <div><div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#4B1C75]">STEP {currentStep.step} · {currentStep.pdca}</div><h3 className="mt-1 text-lg sm:text-xl font-black leading-tight text-[#241B2B]">{currentStep.name}</h3><p className="mt-2 text-xs leading-relaxed text-[#756B7D]">{currentStep.summary}</p></div>
+                <span className="shrink-0 rounded-lg bg-[#F8F5FD] px-2 py-1 text-[10px] font-semibold text-[#756B7D]">{currentFilled}/{currentFields.length}</span>
               </div>
             </div>
             <div className="p-5 sm:p-6 space-y-6">
               {activeStep === 1 ? renderStep1Workspace() : activeStep === 2 ? renderStep2Workspace() : activeStep === 3 ? renderStep3Workspace() : activeStep === 4 ? renderStep4Workspace() : activeStep === 5 ? renderStep5Workspace() : activeStep === 6 ? renderStep6Workspace() : currentStep.sections.map((section, sectionIndex) => <section key={section.title} className="space-y-4">
-                <div><h4 className="text-sm font-bold text-[#243447]">{section.title}</h4>{section.description && <p className="mt-1 text-xs leading-relaxed text-[#64748B]">{section.description}</p>}</div>
+                <div><h4 className="text-sm font-bold text-[#241B2B]">{section.title}</h4>{section.description && <p className="mt-1 text-xs leading-relaxed text-[#756B7D]">{section.description}</p>}</div>
                 <div className="grid grid-cols-1 gap-4">
                   {section.fields.map(field => <div key={field.id}>
-                    <label htmlFor={`risalah-${activeStep}-${field.id}`} className="block text-xs font-semibold text-[#334155] mb-1.5">{field.label}{field.required && <span className="ml-1 text-rose-600" aria-label="wajib diisi">*</span>}</label>
-                    {field.id === 'processFlow' && activeStep === 2 ? renderProcessFlowTable(field) : field.id === 'observations' && activeStep === 2 ? renderObservationCards(field) : field.table ? renderGenericTable(field) : field.multiline ? <textarea id={`risalah-${activeStep}-${field.id}`} value={activeValues[field.id] ?? ''} onChange={event => updateField(field.id, event.target.value)} placeholder={field.placeholder} rows={4} className="w-full resize-y rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-3 text-sm text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-3 focus:ring-[#008FA8]/10" /> : <input id={`risalah-${activeStep}-${field.id}`} value={activeValues[field.id] ?? ''} onChange={event => updateField(field.id, event.target.value)} placeholder={field.placeholder} className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-3 text-sm text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-3 focus:ring-[#008FA8]/10" />}
-                    {field.hint && <p className="mt-1.5 text-[11px] leading-relaxed text-[#94A3B8]">{field.hint}</p>}
+                    <label htmlFor={`risalah-${activeStep}-${field.id}`} className="block text-xs font-semibold text-[#241B2B] mb-1.5">{field.label}{field.required && <span className="ml-1 text-rose-600" aria-label="wajib diisi">*</span>}</label>
+                    {field.id === 'processFlow' && activeStep === 2 ? renderProcessFlowTable(field) : field.id === 'observations' && activeStep === 2 ? renderObservationCards(field) : field.table ? renderGenericTable(field) : field.multiline ? <textarea id={`risalah-${activeStep}-${field.id}`} value={activeValues[field.id] ?? ''} onChange={event => updateField(field.id, event.target.value)} placeholder={field.placeholder} rows={4} className="w-full resize-y rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-3 text-sm text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-3 focus:ring-[#8B3FC7]/10" /> : <input id={`risalah-${activeStep}-${field.id}`} value={activeValues[field.id] ?? ''} onChange={event => updateField(field.id, event.target.value)} placeholder={field.placeholder} className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-3 text-sm text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-3 focus:ring-[#8B3FC7]/10" />}
+                    {field.hint && <p className="mt-1.5 text-[11px] leading-relaxed text-[#756B7D]">{field.hint}</p>}
                   </div>)}
                 </div>
-                {sectionIndex < currentStep.sections.length - 1 && <div className="border-b border-dashed border-[#E8EEF3]" />}
+                {sectionIndex < currentStep.sections.length - 1 && <div className="border-b border-dashed border-[#E8E1EF]" />}
               </section>)}
               {/* Bottom Consolidated Section for Step 5 */}
               {activeStep === 5 ? (
                 <div className="space-y-3 pt-2">
                   {/* Status Bar: Compact Autosave + Validation Action */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5">
-                    <div className="flex items-center gap-2 text-xs text-[#526477]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] px-4 py-2.5">
+                    <div className="flex items-center gap-2 text-xs text-[#756B7D]">
                       {saveState === 'error' ? (
                         <span className="flex items-center gap-1.5 font-semibold text-rose-700">
                           <AlertTriangle className="h-3.5 w-3.5 text-rose-600 shrink-0" />
@@ -5996,8 +5996,8 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                           <span>Draft tersimpan di browser</span>
                         </span>
                       )}
-                      <span className="text-[#CBD5E1] hidden sm:inline">•</span>
-                      <span className="text-[11px] text-[#94A3B8] hidden sm:inline">Penyimpanan lokal perangkat</span>
+                      <span className="text-[#E8E1EF] hidden sm:inline">•</span>
+                      <span className="text-[11px] text-[#756B7D] hidden sm:inline">Penyimpanan lokal perangkat</span>
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -6007,7 +6007,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                         className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                           currentValidation.length > 0
                             ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                            : 'border-[#DCE5EC] bg-white text-[#526477] hover:bg-[#F8FAFC]'
+                            : 'border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC]'
                         }`}
                       >
                         <span>{showValidation ? 'Sembunyikan pemeriksaan' : 'Periksa isian'}</span>
@@ -6026,7 +6026,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
 
                   {/* Expandable Validation Issues Box */}
                   {showValidation && (
-                    <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-2 text-xs">
+                    <div className="rounded-xl border border-[#E8E1EF] bg-white p-4 space-y-2 text-xs">
                       {currentValidation.length === 0 ? (
                         <div className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 font-medium">
                           <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
@@ -6037,12 +6037,12 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                           <div className="text-xs font-bold text-amber-800">
                             Ditemukan {currentValidation.length} hal yang perlu dilengkapi:
                           </div>
-                          <ul className="list-disc space-y-1 pl-5 text-[11px] leading-relaxed text-[#526477]">
+                          <ul className="list-disc space-y-1 pl-5 text-[11px] leading-relaxed text-[#756B7D]">
                             {currentValidation.map((issue, index) => (
                               <li key={`${index}-${issue}`}>{issue}</li>
                             ))}
                           </ul>
-                          <p className="pt-1 text-[10px] text-[#94A3B8]">
+                          <p className="pt-1 text-[10px] text-[#756B7D]">
                             Pemeriksaan ini adalah panduan kelengkapan isian lokal; submission resmi ke Facilitator memerlukan verifikasi lanjutan.
                           </p>
                         </div>
@@ -6051,11 +6051,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                   )}
 
                   {/* Compact Bottom Navigation */}
-                  <div className="flex items-center justify-between gap-3 border-t border-[#E8EEF3] pt-3">
+                  <div className="flex items-center justify-between gap-3 border-t border-[#E8E1EF] pt-3">
                     <button
                       type="button"
                       onClick={() => goToStep(4)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE5EC] px-3.5 py-2 text-xs font-semibold text-[#526477] hover:bg-[#F8FAFC] transition-colors"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E1EF] px-3.5 py-2 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC] transition-colors"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" />
                       <span>Step sebelumnya (Step 4)</span>
@@ -6063,7 +6063,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                     <button
                       type="button"
                       onClick={() => goToStep(6)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#007F91] px-4 py-2 text-xs font-semibold text-white hover:bg-[#006B7A] transition-colors shadow-sm"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#8B3FC7] px-4 py-2 text-xs font-semibold text-white hover:bg-[#762EAA] transition-colors shadow-sm"
                     >
                       <span>Step berikutnya (Step 6)</span>
                       <ArrowRight className="h-3.5 w-3.5" />
@@ -6073,11 +6073,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
               ) : (
                 /* Standard Bottom Section for Steps 1-4 and 6-8 */
                 <>
-                  <div className={`rounded-xl border p-3.5 flex items-start gap-2.5 ${saveState === 'error' ? 'border-rose-200 bg-rose-50' : 'border-[#B8E2E8] bg-[#F0FAFB]'}`}><Info className={`h-4 w-4 shrink-0 mt-0.5 ${saveState === 'error' ? 'text-rose-600' : 'text-[#008FA8]'}`} /><div className={`text-[11px] leading-relaxed ${saveState === 'error' ? 'text-rose-800' : 'text-[#31566A]'}`}><strong className="block mb-0.5">{saveState === 'error' ? 'Draft tidak berhasil disimpan' : 'Penyimpanan draft otomatis'}</strong>{saveState === 'error' ? 'Browser menolak penyimpanan lokal. Salin informasi penting sebelum menutup halaman.' : 'Draft disimpan di browser/perangkat ini. Penyimpanan ini belum menjadi database server dan tidak otomatis tersedia di perangkat lain.'}</div></div>
-                  {activeStep !== 1 && <><div className="rounded-xl border border-[#E2E8F0] bg-white p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="text-xs font-bold text-[#243447]">Pemeriksaan isi Step {activeStep}</h4><p className="mt-1 text-[11px] text-[#64748B]">Pemeriksaan membantu menemukan isian yang kurang; ini bukan approval resmi.</p></div><button type="button" onClick={() => setShowValidation(value => !value)} className="rounded-lg border border-[#DCE5EC] px-3 py-2 text-xs font-semibold text-[#526477] hover:bg-[#F8FAFC]">{showValidation ? 'Sembunyikan' : 'Periksa isian'}</button></div>{showValidation && <div className="mt-3 space-y-2">{currentValidation.length === 0 ? <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">Tidak ada masalah yang terdeteksi oleh pemeriksaan dasar pada step ini. Tetap pastikan isi dan bukti sesuai kondisi sebenarnya.</p> : <><p className="text-xs font-semibold text-amber-800">Ditemukan {currentValidation.length} hal yang perlu diperiksa:</p><ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed text-[#526477]">{currentValidation.map((issue, index) => <li key={`${index}-${issue}`}>{issue}</li>)}</ul></>}</div>}</div>{requiredMissing.length > 0 && <p className="text-[11px] text-[#94A3B8]">Field bertanda * wajib dilengkapi sebagai panduan pengisian. Submission resmi belum diaktifkan.</p>}</>}
-                  <div className="flex items-center justify-between gap-3 border-t border-[#E8EEF3] pt-4">
-                    <button type="button" disabled={activeStep === 1} onClick={() => goToStep(activeStep - 1)} className="inline-flex items-center gap-2 rounded-xl border border-[#DCE5EC] px-3.5 py-2.5 text-xs font-semibold text-[#526477] hover:bg-[#F8FAFC] disabled:opacity-40 disabled:cursor-not-allowed"><ArrowLeft className="h-3.5 w-3.5" /> Step sebelumnya</button>
-                    <button type="button" disabled={activeStep === 8} onClick={() => goToStep(activeStep + 1)} className="inline-flex items-center gap-2 rounded-xl bg-[#007F91] px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-[#006B7A] disabled:opacity-40 disabled:cursor-not-allowed">Step berikutnya <ArrowRight className="h-3.5 w-3.5" /></button>
+                  <div className={`rounded-xl border p-3.5 flex items-start gap-2.5 ${saveState === 'error' ? 'border-rose-200 bg-rose-50' : 'border-[#DDC9EB] bg-[#F1EAF8]'}`}><Info className={`h-4 w-4 shrink-0 mt-0.5 ${saveState === 'error' ? 'text-rose-600' : 'text-[#4B1C75]'}`} /><div className={`text-[11px] leading-relaxed ${saveState === 'error' ? 'text-rose-800' : 'text-[#241B2B]'}`}><strong className="block mb-0.5">{saveState === 'error' ? 'Draft tidak berhasil disimpan' : 'Penyimpanan draft otomatis'}</strong>{saveState === 'error' ? 'Browser menolak penyimpanan lokal. Salin informasi penting sebelum menutup halaman.' : 'Draft disimpan di browser/perangkat ini. Penyimpanan ini belum menjadi database server dan tidak otomatis tersedia di perangkat lain.'}</div></div>
+                  {activeStep !== 1 && <><div className="rounded-xl border border-[#E8E1EF] bg-white p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="text-xs font-bold text-[#241B2B]">Pemeriksaan isi Step {activeStep}</h4><p className="mt-1 text-[11px] text-[#756B7D]">Pemeriksaan membantu menemukan isian yang kurang; ini bukan approval resmi.</p></div><button type="button" onClick={() => setShowValidation(value => !value)} className="rounded-lg border border-[#E8E1EF] px-3 py-2 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC]">{showValidation ? 'Sembunyikan' : 'Periksa isian'}</button></div>{showValidation && <div className="mt-3 space-y-2">{currentValidation.length === 0 ? <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">Tidak ada masalah yang terdeteksi oleh pemeriksaan dasar pada step ini. Tetap pastikan isi dan bukti sesuai kondisi sebenarnya.</p> : <><p className="text-xs font-semibold text-amber-800">Ditemukan {currentValidation.length} hal yang perlu diperiksa:</p><ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed text-[#756B7D]">{currentValidation.map((issue, index) => <li key={`${index}-${issue}`}>{issue}</li>)}</ul></>}</div>}</div>{requiredMissing.length > 0 && <p className="text-[11px] text-[#756B7D]">Field bertanda * wajib dilengkapi sebagai panduan pengisian. Submission resmi belum diaktifkan.</p>}</>}
+                  <div className="flex items-center justify-between gap-3 border-t border-[#E8E1EF] pt-4">
+                    <button type="button" disabled={activeStep === 1} onClick={() => goToStep(activeStep - 1)} className="inline-flex items-center gap-2 rounded-xl border border-[#E8E1EF] px-3.5 py-2.5 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC] disabled:opacity-40 disabled:cursor-not-allowed"><ArrowLeft className="h-3.5 w-3.5" /> Step sebelumnya</button>
+                    <button type="button" disabled={activeStep === 8} onClick={() => goToStep(activeStep + 1)} className="inline-flex items-center gap-2 rounded-xl bg-[#8B3FC7] px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-[#762EAA] disabled:opacity-40 disabled:cursor-not-allowed">Step berikutnya <ArrowRight className="h-3.5 w-3.5" /></button>
                   </div>
                 </>
               )}
@@ -6089,7 +6089,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
       </div>
 
       {/* Google Drive & Sheets Sync + Direct Evidence Upload Bar */}
-      <div className="rounded-xl border border-[#CBD5E1] bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+      <div className="rounded-xl border border-[#E8E1EF] bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
@@ -6097,7 +6097,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
             disabled={!isGasBackendConfigured() || cloudSyncState === 'syncing'}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
               isGasBackendConfigured()
-                ? 'bg-[#008FA8] hover:bg-[#007D93] text-white disabled:opacity-60'
+                ? 'bg-[#8B3FC7] hover:bg-[#762EAA] text-white disabled:opacity-60'
                 : 'bg-slate-100 text-slate-400 cursor-not-allowed'
             }`}
           >
@@ -6107,7 +6107,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                 : 'Simpan & Sinkronkan ke Google Drive'}
             </span>
           </button>
-          <span className="text-[11px] text-[#64748B]">
+          <span className="text-[11px] text-[#756B7D]">
             {isGasBackendConfigured()
               ? cloudSyncState === 'synced' && lastCloudSyncAt
                 ? `Tersinkronisasi (${new Date(lastCloudSyncAt).toLocaleTimeString('id-ID')})`
@@ -6121,7 +6121,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
               href={cloudDriveUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[11px] font-semibold text-[#008FA8] hover:underline"
+              className="text-[11px] font-semibold text-[#4B1C75] hover:underline"
             >
               Buka JSON di Drive
             </a>
@@ -6150,7 +6150,7 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
         onNavigateToStep={goToStep}
       />
 
-      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 flex items-start gap-2.5"><Sparkles className="h-4 w-4 shrink-0 mt-0.5 text-[#008FA8]" /><p className="text-[11px] leading-relaxed text-[#64748B]">Draft lokal otomatis, versioning snapshot immutable, pemeriksaan lintas-step Final Review (Step 1–8), validasi approval Fasilitator → Department Head, dan pelacakan dampak dependensi aktif pada penyimpanan browser lokal. Sinkronisasi server dan autentikasi multi-perangkat memerlukan backend terpisah.</p></div>
+      <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] px-4 py-3 flex items-start gap-2.5"><Sparkles className="h-4 w-4 shrink-0 mt-0.5 text-[#4B1C75]" /><p className="text-[11px] leading-relaxed text-[#756B7D]">Draft lokal otomatis, versioning snapshot immutable, pemeriksaan lintas-step Final Review (Step 1–8), validasi approval Fasilitator → Department Head, dan pelacakan dampak dependensi aktif pada penyimpanan browser lokal. Sinkronisasi server dan autentikasi multi-perangkat memerlukan backend terpisah.</p></div>
 
       {/* Lightbox Modal for Observation Image Fullscreen Preview */}
       {previewModalImage && (
@@ -6164,17 +6164,17 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
             className="relative max-h-[90vh] max-w-4xl w-full rounded-2xl bg-white shadow-2xl overflow-hidden flex flex-col"
             onClick={e => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-3 bg-[#F8FAFC]">
+            <div className="flex items-center justify-between border-b border-[#E8E1EF] px-4 py-3 bg-[#F8F5FD]">
               <div className="flex items-center gap-2 min-w-0">
-                <ImageIcon className="h-4 w-4 text-[#008FA8] shrink-0" />
-                <h4 className="text-xs sm:text-sm font-bold text-[#1E293B] truncate">
+                <ImageIcon className="h-4 w-4 text-[#4B1C75] shrink-0" />
+                <h4 className="text-xs sm:text-sm font-bold text-[#241B2B] truncate">
                   {previewModalImage.title}
                 </h4>
               </div>
               <button
                 type="button"
                 onClick={() => setPreviewModalImage(null)}
-                className="rounded-lg p-1 text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#1E293B] transition"
+                className="rounded-lg p-1 text-[#756B7D] hover:bg-[#E8E1EF] hover:text-[#241B2B] transition"
                 title="Tutup (Esc)"
               >
                 <X className="h-5 w-5" />
@@ -6187,11 +6187,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
                 className="max-h-[72vh] w-auto max-w-full rounded-lg object-contain shadow-sm"
               />
             </div>
-            <div className="border-t border-[#E2E8F0] px-4 py-2.5 bg-[#F8FAFC] flex justify-end">
+            <div className="border-t border-[#E8E1EF] px-4 py-2.5 bg-[#F8F5FD] flex justify-end">
               <button
                 type="button"
                 onClick={() => setPreviewModalImage(null)}
-                className="rounded-xl bg-[#008FA8] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#007F91] transition"
+                className="rounded-xl bg-[#8B3FC7] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#8B3FC7] transition"
               >
                 Tutup
               </button>

@@ -34,7 +34,7 @@ export const FinalCtaSection: React.FC<FinalCtaSectionProps> = ({
             {/* QCC Path */}
             <div className="flex flex-col justify-between text-left">
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#F2E8FC] block mb-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#F1EAF8] block mb-2">
                   Quality Control Circle
                 </span>
                 <h3 className="text-2xl sm:text-3xl font-extrabold text-white font-heading tracking-tight mb-2.5">
@@ -49,7 +49,7 @@ export const FinalCtaSection: React.FC<FinalCtaSectionProps> = ({
                 <button
                   type="button"
                   onClick={onSelectQcc}
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-white hover:bg-[#F2E8FC] text-[#541A83] text-sm font-semibold py-3 px-6 transition-colors w-full sm:w-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-white min-h-[44px]"
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-white hover:bg-[#F8F5FC] text-[#4B1C75] text-sm font-semibold py-3 px-6 transition-colors w-full sm:w-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-white min-h-[44px]"
                 >
                   <span>Explore QCC</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -60,7 +60,7 @@ export const FinalCtaSection: React.FC<FinalCtaSectionProps> = ({
             {/* QCP Path */}
             <div className="flex flex-col justify-between text-left md:pl-12 pt-8 md:pt-0 border-t md:border-t-0 border-white/20">
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#F2E8FC] block mb-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#F1EAF8] block mb-2">
                   Quality Control Project
                 </span>
                 <h3 className="text-2xl sm:text-3xl font-extrabold text-white font-heading tracking-tight mb-2.5">
@@ -75,7 +75,7 @@ export const FinalCtaSection: React.FC<FinalCtaSectionProps> = ({
                 <button
                   type="button"
                   onClick={onSelectQcp}
-                  className="inline-flex items-center justify-center gap-2 rounded-full bg-white hover:bg-[#F2E8FC] text-[#541A83] text-sm font-semibold py-3 px-6 transition-colors w-full sm:w-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-white min-h-[44px]"
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-white hover:bg-[#F8F5FC] text-[#4B1C75] text-sm font-semibold py-3 px-6 transition-colors w-full sm:w-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-white min-h-[44px]"
                 >
                   <span>Explore QCP</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />

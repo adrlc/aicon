@@ -435,18 +435,18 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
       {/* -------------------------------------------------------------------- */}
       {/* 1. COMPACT GUIDANCE ACCORDION                                        */}
       {/* -------------------------------------------------------------------- */}
-      <div className="rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3 transition-colors">
+      <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3 transition-colors">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Info className="h-4 w-4 text-[#008FA8] shrink-0" />
-            <h4 className="text-xs font-bold text-[#1E293B]">
+            <Info className="h-4 w-4 text-[#4B1C75] shrink-0" />
+            <h4 className="text-xs font-bold text-[#241B2B]">
               Panduan Praktis Step 6 — Pelaksanaan Perbaikan (Do)
             </h4>
           </div>
           <button
             type="button"
             onClick={() => setShowGuidance(prev => !prev)}
-            className="flex items-center gap-1 text-[11px] font-semibold text-[#008FA8] hover:text-[#006F80]"
+            className="flex items-center gap-1 text-[11px] font-semibold text-[#4B1C75] hover:text-[#32114E]"
           >
             <span>{showGuidance ? 'Tutup panduan' : 'Lihat panduan'}</span>
             <ChevronDown
@@ -458,14 +458,14 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
         </div>
 
         {showGuidance && (
-          <div className="mt-3 pt-3 border-t border-[#E2E8F0] space-y-2 text-xs text-[#475569] leading-relaxed">
+          <div className="mt-3 pt-3 border-t border-[#E8E1EF] space-y-2 text-xs text-[#756B7D] leading-relaxed">
             <p>
               <strong>Tujuan:</strong> Mendokumentasikan pelaksanaan nyata dari rencana tindakan Step 5.
               Evaluasi pencapaian target dan analisis efektivitas tetap menjadi tanggung jawab <strong>Step 7</strong>.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1 text-[11px]">
-              <div className="rounded-lg bg-white p-2.5 border border-[#E2E8F0]">
-                <strong className="block text-[#008FA8] mb-1 font-bold">Ketentuan Pengisian:</strong>
+              <div className="rounded-lg bg-white p-2.5 border border-[#E8E1EF]">
+                <strong className="block text-[#4B1C75] mb-1 font-bold">Ketentuan Pengisian:</strong>
                 <ul className="list-disc pl-4 space-y-1">
                   <li>Baseline dan indikator ditarik otomatis dari Step 3.</li>
                   <li>Semua tindakan terpilih dari Step 5 ditampilkan tanpa ada yang dihilangkan.</li>
@@ -473,8 +473,8 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                   <li>Pengukuran After mencatat fakta pengukuran aktual, bukan nilai perkiraan dummy.</li>
                 </ul>
               </div>
-              <div className="rounded-lg bg-white p-2.5 border border-[#E2E8F0]">
-                <strong className="block text-[#008FA8] mb-1 font-bold">Aturan Pengajuan:</strong>
+              <div className="rounded-lg bg-white p-2.5 border border-[#E8E1EF]">
+                <strong className="block text-[#4B1C75] mb-1 font-bold">Aturan Pengajuan:</strong>
                 <ul className="list-disc pl-4 space-y-1">
                   <li>Circle <strong>boleh mengajukan Step 6</strong> meskipun tindakan masih berstatus Dalam Proses atau Terhambat.</li>
                   <li>Status pelaksanaan berbeda secara tegas dari status approval Step.</li>
@@ -489,15 +489,15 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
       {/* -------------------------------------------------------------------- */}
       {/* 2. PILL-BASED TAB NAVIGATION (Matching Step 1, 2, 4, 5)              */}
       {/* -------------------------------------------------------------------- */}
-      <div className="rounded-xl border border-[#DCE5EC] bg-[#F8FAFC] p-3 sm:p-4">
+      <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h4 className="text-sm font-bold text-[#243447]">Alur Pengerjaan Step 6</h4>
-            <p className="mt-0.5 text-xs text-[#64748B]">
+            <h4 className="text-sm font-bold text-[#241B2B]">Alur Pengerjaan Step 6</h4>
+            <p className="mt-0.5 text-xs text-[#756B7D]">
               Pilih tab untuk mengisi kondisi sebelum, rancangan perbaikan, implementasi aktual, kondisi sesudah, dan review.
             </p>
           </div>
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#008FA8] bg-white border border-[#DCE5EC] px-3 py-1.5 rounded-lg shadow-2xs">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#4B1C75] bg-white border border-[#E8E1EF] px-3 py-1.5 rounded-lg shadow-2xs">
             <CheckCircle2 className="h-3.5 w-3.5" />
             <span>{doneCount} dari {implementations.length} Tindakan Selesai</span>
           </div>
@@ -510,8 +510,8 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
             onClick={() => onTabChange('before')}
             className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition flex items-center gap-1.5 ${
               activeTab === 'before'
-                ? 'border-[#008FA8] bg-[#E8F7F9] text-[#006F80]'
-                : 'border-[#DCE5EC] bg-white text-[#526477] hover:bg-[#F1F5F9]'
+                ? 'border-[#4B1C75] bg-[#F1EAF8] text-[#4B1C75]'
+                : 'border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC]'
             }`}
           >
             <span>A. Kondisi Sebelum (Before)</span>
@@ -526,12 +526,12 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
             onClick={() => onTabChange('propose')}
             className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition flex items-center gap-1.5 ${
               activeTab === 'propose'
-                ? 'border-[#008FA8] bg-[#E8F7F9] text-[#006F80]'
-                : 'border-[#DCE5EC] bg-white text-[#526477] hover:bg-[#F1F5F9]'
+                ? 'border-[#4B1C75] bg-[#F1EAF8] text-[#4B1C75]'
+                : 'border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC]'
             }`}
           >
             <span>B. Rancangan Perbaikan</span>
-            <span className="rounded-full bg-[#E2E8F0] text-[#475569] text-[10px] px-1.5 py-0.2 font-bold">
+            <span className="rounded-full bg-[#E8E1EF] text-[#756B7D] text-[10px] px-1.5 py-0.2 font-bold">
               {proposals.length} Tindakan
             </span>
           </button>
@@ -542,8 +542,8 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
             onClick={() => onTabChange('implementation')}
             className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition flex items-center gap-1.5 ${
               activeTab === 'implementation'
-                ? 'border-[#008FA8] bg-[#E8F7F9] text-[#006F80]'
-                : 'border-[#DCE5EC] bg-white text-[#526477] hover:bg-[#F1F5F9]'
+                ? 'border-[#4B1C75] bg-[#F1EAF8] text-[#4B1C75]'
+                : 'border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC]'
             }`}
           >
             <span>C. Trial & Implementasi</span>
@@ -564,8 +564,8 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
             onClick={() => onTabChange('after')}
             className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition flex items-center gap-1.5 ${
               activeTab === 'after'
-                ? 'border-[#008FA8] bg-[#E8F7F9] text-[#006F80]'
-                : 'border-[#DCE5EC] bg-white text-[#526477] hover:bg-[#F1F5F9]'
+                ? 'border-[#4B1C75] bg-[#F1EAF8] text-[#4B1C75]'
+                : 'border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC]'
             }`}
           >
             <span>D. Kondisi Sesudah (After)</span>
@@ -586,8 +586,8 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
             onClick={() => onTabChange('review')}
             className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition flex items-center gap-1.5 ${
               activeTab === 'review'
-                ? 'border-[#008FA8] bg-[#E8F7F9] text-[#006F80]'
-                : 'border-[#DCE5EC] bg-white text-[#526477] hover:bg-[#F1F5F9]'
+                ? 'border-[#4B1C75] bg-[#F1EAF8] text-[#4B1C75]'
+                : 'border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC]'
             }`}
           >
             <span>E. Review Pelaksanaan</span>
@@ -604,11 +604,11 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
       {activeTab === 'before' && (
         <div className="space-y-5">
           {/* Synchronized Step 3 Card */}
-          <div className="rounded-xl border border-[#B8E2E8] bg-[#F0FAFB] p-4 text-[#1E293B]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D4EEF2] pb-2.5 mb-3">
+          <div className="rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] p-4 text-[#241B2B]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E1EF] pb-2.5 mb-3">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-[#008FA8]" />
-                <h4 className="text-xs font-bold text-[#006F80]">
+                <Sparkles className="h-4 w-4 text-[#4B1C75]" />
+                <h4 className="text-xs font-bold text-[#4B1C75]">
                   Sinkronisasi Target & Baseline dari Step 3
                 </h4>
               </div>
@@ -618,7 +618,7 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                     aria-label="Pilih Indikator Step 3"
                     value={beforeData.indicatorId || step3MainIndicatorId}
                     onChange={e => handleSelectStep3Indicator(e.target.value)}
-                    className="rounded-lg border border-[#B8E2E8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#006F80] outline-none focus:border-[#008FA8]"
+                    className="rounded-lg border border-[#DDC9EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#4B1C75] outline-none focus:border-[#8B3FC7]"
                   >
                     {step3Indicators.map(ind => (
                       <option key={ind.id} value={ind.id}>
@@ -627,63 +627,63 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                     ))}
                   </select>
                 ) : (
-                  <span className="text-[11px] text-[#526477]">
-                    Ref Step 3: <code className="rounded bg-white px-1.5 py-0.5 text-[10px] font-mono text-[#006F80]">{beforeData.indicatorId || step3MainIndicatorId}</code>
+                  <span className="text-[11px] text-[#756B7D]">
+                    Ref Step 3: <code className="rounded bg-white px-1.5 py-0.5 text-[10px] font-mono text-[#4B1C75]">{beforeData.indicatorId || step3MainIndicatorId}</code>
                   </span>
                 )}
               </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-              <div className="rounded-lg bg-white p-2.5 border border-[#DCE5EC]">
-                <div className="text-[10px] font-bold text-[#64748B] uppercase">Indikator Target</div>
-                <div className="text-xs font-bold text-[#1E293B] truncate mt-0.5" title={beforeData.indicator}>
+              <div className="rounded-lg bg-white p-2.5 border border-[#E8E1EF]">
+                <div className="text-[10px] font-bold text-[#756B7D] uppercase">Indikator Target</div>
+                <div className="text-xs font-bold text-[#241B2B] truncate mt-0.5" title={beforeData.indicator}>
                   {beforeData.indicator || '—'}
                 </div>
               </div>
 
-              <div className="rounded-lg bg-white p-2.5 border border-[#DCE5EC]">
-                <div className="text-[10px] font-bold text-[#64748B] uppercase">Baseline Awal</div>
+              <div className="rounded-lg bg-white p-2.5 border border-[#E8E1EF]">
+                <div className="text-[10px] font-bold text-[#756B7D] uppercase">Baseline Awal</div>
                 <div className="text-xs font-bold text-amber-700 truncate mt-0.5">
                   {beforeData.baseline || '—'}
                 </div>
               </div>
 
-              <div className="rounded-lg bg-white p-2.5 border border-[#DCE5EC]">
-                <div className="text-[10px] font-bold text-[#64748B] uppercase">Target Sasaran</div>
+              <div className="rounded-lg bg-white p-2.5 border border-[#E8E1EF]">
+                <div className="text-[10px] font-bold text-[#756B7D] uppercase">Target Sasaran</div>
                 <div className="text-xs font-bold text-emerald-700 truncate mt-0.5">
                   {beforeData.target || '—'}
                 </div>
               </div>
 
-              <div className="rounded-lg bg-white p-2.5 border border-[#DCE5EC]">
-                <div className="text-[10px] font-bold text-[#64748B] uppercase">Satuan</div>
-                <div className="text-xs font-bold text-[#1E293B] truncate mt-0.5">
+              <div className="rounded-lg bg-white p-2.5 border border-[#E8E1EF]">
+                <div className="text-[10px] font-bold text-[#756B7D] uppercase">Satuan</div>
+                <div className="text-xs font-bold text-[#241B2B] truncate mt-0.5">
                   {beforeData.unit || '—'}
                 </div>
               </div>
 
-              <div className="rounded-lg bg-white p-2.5 border border-[#DCE5EC]">
-                <div className="text-[10px] font-bold text-[#64748B] uppercase">Arah KPI</div>
-                <div className="text-xs font-bold text-[#1E293B] truncate mt-0.5">
+              <div className="rounded-lg bg-white p-2.5 border border-[#E8E1EF]">
+                <div className="text-[10px] font-bold text-[#756B7D] uppercase">Arah KPI</div>
+                <div className="text-xs font-bold text-[#241B2B] truncate mt-0.5">
                   {beforeData.direction || '—'}
                 </div>
               </div>
 
-              <div className="rounded-lg bg-white p-2.5 border border-[#DCE5EC]">
-                <div className="text-[10px] font-bold text-[#64748B] uppercase">Periode Target</div>
-                <div className="text-xs font-bold text-[#1E293B] truncate mt-0.5">
+              <div className="rounded-lg bg-white p-2.5 border border-[#E8E1EF]">
+                <div className="text-[10px] font-bold text-[#756B7D] uppercase">Periode Target</div>
+                <div className="text-xs font-bold text-[#241B2B] truncate mt-0.5">
                   {beforeData.period || '—'}
                 </div>
               </div>
             </div>
 
-            <div className="mt-3 flex items-center justify-between text-[11px] text-[#526477]">
+            <div className="mt-3 flex items-center justify-between text-[11px] text-[#756B7D]">
               <span>Nilai awal ini menjadi dasar pembanding untuk membuktikan efektivitas perbaikan.</span>
               <button
                 type="button"
                 onClick={() => onNavigateToStep(3)}
-                className="text-[#008FA8] hover:text-[#006F80] font-semibold underline flex items-center gap-1"
+                className="text-[#4B1C75] hover:text-[#32114E] font-semibold underline flex items-center gap-1"
               >
                 <span>Periksa Step 3</span>
                 <ArrowRight className="h-3 w-3" />
@@ -692,12 +692,12 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
           </div>
 
           {/* Form: Uraian Kondisi Awal */}
-          <div className="rounded-xl border border-[#CBD5E1] bg-white p-4 space-y-4">
+          <div className="rounded-xl border border-[#E8E1EF] bg-white p-4 space-y-4">
             <div>
-              <label className="block text-xs font-bold text-[#1E293B] mb-1">
+              <label className="block text-xs font-bold text-[#241B2B] mb-1">
                 Uraian Kondisi Sebelum Perbaikan (Before Narrative)
               </label>
-              <p className="text-[11px] text-[#64748B] mb-2">
+              <p className="text-[11px] text-[#756B7D] mb-2">
                 Jelaskan kondisi aktual masalah di lantai kerja sebelum intervensi perbaikan dilakukan (misal: posisi sensor mudah terkena cipratan oli, stopper manual sering goyang, dsb.).
               </p>
               <textarea
@@ -705,34 +705,34 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                 onChange={e => updateBeforeField('description', e.target.value)}
                 placeholder="Tuliskan uraian kondisi sebelum perbaikan di sini..."
                 rows={4}
-                className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2.5 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8] focus:ring-2 focus:ring-[#008FA8]/10"
+                className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2.5 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/10"
               />
             </div>
 
             {/* Evidence URL / Photo Reference */}
             <div>
-              <label className="block text-xs font-bold text-[#1E293B] mb-1">
+              <label className="block text-xs font-bold text-[#241B2B] mb-1">
                 Referensi Bukti Foto / Dokumen Kondisi Sebelum
               </label>
-              <p className="text-[11px] text-[#64748B] mb-2">
+              <p className="text-[11px] text-[#756B7D] mb-2">
                 Cantumkan URL gambar atau nama referensi dokumen kondisi awal. Foto bersifat opsional jika jenis perbaikan tidak membutuhkan bukti visual.
               </p>
               <div className="flex gap-2">
                 <div className="relative flex-1">
-                  <Camera className="absolute left-3 top-2.5 h-4 w-4 text-[#94A3B8]" />
+                  <Camera className="absolute left-3 top-2.5 h-4 w-4 text-[#756B7D]" />
                   <input
                     type="text"
                     value={beforeData.evidenceUrl}
                     onChange={e => updateBeforeField('evidenceUrl', e.target.value)}
                     placeholder="URL gambar (http/https) atau nomor referensi arsip foto..."
-                    className="w-full rounded-lg border border-[#DCE5EC] bg-white pl-9 pr-3 py-2 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8]"
+                    className="w-full rounded-lg border border-[#E8E1EF] bg-white pl-9 pr-3 py-2 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7]"
                   />
                 </div>
                 {beforeData.evidenceUrl.startsWith('http') && (
                   <button
                     type="button"
                     onClick={() => setPreviewImageModal({ url: beforeData.evidenceUrl, title: 'Kondisi Sebelum Perbaikan' })}
-                    className="rounded-lg border border-[#DCE5EC] bg-[#F8FAFC] px-3 py-2 text-xs font-semibold text-[#008FA8] hover:bg-[#F1F5F9] flex items-center gap-1.5"
+                    className="rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] px-3 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] flex items-center gap-1.5"
                   >
                     <Eye className="h-3.5 w-3.5" />
                     <span>Lihat</span>
@@ -742,18 +742,18 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
 
               {/* Thumbnail preview if URL provided */}
               {beforeData.evidenceUrl.startsWith('http') && (
-                <div className="mt-2 p-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] flex items-center gap-3">
+                <div className="mt-2 p-2 rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] flex items-center gap-3">
                   <img
                     src={beforeData.evidenceUrl}
                     alt="Kondisi Sebelum"
-                    className="h-14 w-20 object-cover rounded border border-[#CBD5E1]"
+                    className="h-14 w-20 object-cover rounded border border-[#E8E1EF]"
                     onError={e => {
                       (e.currentTarget as HTMLElement).style.display = 'none';
                     }}
                   />
-                  <div className="text-[11px] text-[#475569]">
-                    <span className="font-semibold block text-[#1E293B]">Pratinjau Foto Before</span>
-                    <span className="text-[#64748B] truncate max-w-xs block">{beforeData.evidenceUrl}</span>
+                  <div className="text-[11px] text-[#756B7D]">
+                    <span className="font-semibold block text-[#241B2B]">Pratinjau Foto Before</span>
+                    <span className="text-[#756B7D] truncate max-w-xs block">{beforeData.evidenceUrl}</span>
                   </div>
                 </div>
               )}
@@ -761,10 +761,10 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
 
             {/* Additional Operating Notes */}
             <div>
-              <label className="block text-xs font-bold text-[#1E293B] mb-1">
+              <label className="block text-xs font-bold text-[#241B2B] mb-1">
                 Catatan Kondisi Operasional / Lingkungan Pengamatan
               </label>
-              <p className="text-[11px] text-[#64748B] mb-2">
+              <p className="text-[11px] text-[#756B7D] mb-2">
                 Tambahkan keterangan lingkungan kerja, parameter mesin, atau shift kerja saat data baseline diambil.
               </p>
               <input
@@ -772,7 +772,7 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                 value={beforeData.notes}
                 onChange={e => updateBeforeField('notes', e.target.value)}
                 placeholder="Contoh: Pengamatan pada Lini 1 Shift 1, kecepatan lini normal 120 pcs/jam..."
-                className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3.5 py-2 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none transition focus:border-[#008FA8]"
+                className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3.5 py-2 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none transition focus:border-[#8B3FC7]"
               />
             </div>
           </div>
@@ -784,31 +784,31 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
       {/* -------------------------------------------------------------------- */}
       {activeTab === 'propose' && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-[#CBD5E1] bg-white p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl border border-[#E8E1EF] bg-white p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h4 className="text-xs font-bold text-[#1E293B]">
+              <h4 className="text-xs font-bold text-[#241B2B]">
                 Rancangan Bentuk Solusi yang Diterapkan
               </h4>
-              <p className="text-[11px] text-[#64748B]">
+              <p className="text-[11px] text-[#756B7D]">
                 Menjelaskan bentuk solusi, desain alat/fixture, perubahan alur proses, revisi instruksi kerja, atau rencana uji coba.
               </p>
             </div>
-            <span className="rounded-full bg-[#E2E8F0] px-2.5 py-1 text-[11px] font-semibold text-[#475569]">
+            <span className="rounded-full bg-[#E8E1EF] px-2.5 py-1 text-[11px] font-semibold text-[#756B7D]">
               {proposals.length} Tindakan dari Step 5
             </span>
           </div>
 
           {proposals.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center">
+            <div className="rounded-xl border border-dashed border-[#E8E1EF] bg-[#F8F5FD] p-8 text-center">
               <AlertCircle className="mx-auto h-8 w-8 text-amber-500 mb-2" />
-              <h4 className="text-xs font-bold text-[#1E293B]">Belum Ada Tindakan dari Step 5</h4>
-              <p className="mt-1 text-[11px] text-[#64748B] max-w-md mx-auto">
+              <h4 className="text-xs font-bold text-[#241B2B]">Belum Ada Tindakan dari Step 5</h4>
+              <p className="mt-1 text-[11px] text-[#756B7D] max-w-md mx-auto">
                 Step 6 mengambil rujukan tindakan dari rencana 5W2H Step 5. Silakan selesaikan perumusan tindakan pada Step 5 terlebih dahulu.
               </p>
               <button
                 type="button"
                 onClick={() => onNavigateToStep(5)}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#008FA8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#007F91]"
+                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#8B3FC7] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#8B3FC7]"
               >
                 <span>Buka Step 5</span>
                 <ArrowRight className="h-3 w-3" />
@@ -819,32 +819,32 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
               {proposals.map((item, idx) => (
                 <div
                   key={item.actionPlanId || idx}
-                  className="rounded-xl border border-[#CBD5E1] bg-white p-4 shadow-2xs space-y-3.5"
+                  className="rounded-xl border border-[#E8E1EF] bg-white p-4 shadow-2xs space-y-3.5"
                 >
                   {/* Card Header */}
-                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#F1F5F9] pb-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#F8F5FD] pb-2.5">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="rounded bg-[#008FA8] text-white text-[10px] font-bold px-2 py-0.5">
+                        <span className="rounded bg-[#8B3FC7] text-white text-[10px] font-bold px-2 py-0.5">
                           Tindakan #{idx + 1}
                         </span>
-                        <h4 className="text-xs font-bold text-[#1E293B]">
+                        <h4 className="text-xs font-bold text-[#241B2B]">
                           {item.actionName}
                         </h4>
                       </div>
                       {item.rootCauseNames && item.rootCauseNames.length > 0 && (
-                        <p className="mt-1 text-[11px] text-[#008FA8]">
+                        <p className="mt-1 text-[11px] text-[#4B1C75]">
                           <strong>Akar Masalah:</strong> {item.rootCauseNames.join(', ')}
                         </p>
                       )}
                     </div>
-                    <div className="flex items-center gap-3 text-[11px] text-[#64748B]">
+                    <div className="flex items-center gap-3 text-[11px] text-[#756B7D]">
                       <span className="flex items-center gap-1">
-                        <User className="h-3.5 w-3.5 text-[#94A3B8]" />
+                        <User className="h-3.5 w-3.5 text-[#756B7D]" />
                         <span>PIC: {item.plannedPic || '—'}</span>
                       </span>
                       <span className="flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5 text-[#94A3B8]" />
+                        <Clock className="h-3.5 w-3.5 text-[#756B7D]" />
                         <span>Rencana: {item.plannedDate || '—'}</span>
                       </span>
                     </div>
@@ -853,7 +853,7 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                   {/* Form fields for Propose Improve */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     <div>
-                      <label className="block text-[11px] font-bold text-[#334155] mb-1">
+                      <label className="block text-[11px] font-bold text-[#241B2B] mb-1">
                         Kondisi / Metode yang Diusulkan
                       </label>
                       <textarea
@@ -861,12 +861,12 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                         onChange={e => updateProposalItem(item.actionPlanId, 'proposedCondition', e.target.value)}
                         placeholder="Contoh: Mengganti stopper manual dengan stopper pneumatik otomatis..."
                         rows={3}
-                        className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none focus:border-[#008FA8]"
+                        className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none focus:border-[#8B3FC7]"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-[#334155] mb-1">
+                      <label className="block text-[11px] font-bold text-[#241B2B] mb-1">
                         Desain Alat / Fixture / Revisi Instruksi Kerja (IK)
                       </label>
                       <textarea
@@ -874,14 +874,14 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                         onChange={e => updateProposalItem(item.actionPlanId, 'designDescription', e.target.value)}
                         placeholder="Contoh: Modifikasi bracket sensor ketebalan plat 3mm, penambahan sensor proximity..."
                         rows={3}
-                        className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none focus:border-[#008FA8]"
+                        className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none focus:border-[#8B3FC7]"
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-1">
                     <div>
-                      <label className="block text-[11px] font-bold text-[#334155] mb-1">
+                      <label className="block text-[11px] font-bold text-[#241B2B] mb-1">
                         Referensi Desain / Sketsa / Foto CAD / Dokumen IK
                       </label>
                       <input
@@ -889,12 +889,12 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                         value={item.designEvidenceUrl}
                         onChange={e => updateProposalItem(item.actionPlanId, 'designEvidenceUrl', e.target.value)}
                         placeholder="URL gambar sketsa atau nomor dokumen IK revisi..."
-                        className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none focus:border-[#008FA8]"
+                        className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none focus:border-[#8B3FC7]"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-[#334155] mb-1">
+                      <label className="block text-[11px] font-bold text-[#241B2B] mb-1">
                         Rencana Uji Coba (Trial Plan & Parameter)
                       </label>
                       <input
@@ -902,7 +902,7 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                         value={item.trialPlan}
                         onChange={e => updateProposalItem(item.actionPlanId, 'trialPlan', e.target.value)}
                         placeholder="Contoh: Pengujian coba pada kecepatan 10, 15, dan 20 rpm selama 3 jam..."
-                        className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] placeholder:text-[#A0ACB9] outline-none focus:border-[#008FA8]"
+                        className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] placeholder:text-[#756B7D] outline-none focus:border-[#8B3FC7]"
                       />
                     </div>
                   </div>
@@ -919,16 +919,16 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
       {activeTab === 'implementation' && (
         <div className="space-y-4">
           {/* Status Filter Bar */}
-          <div className="rounded-xl border border-[#CBD5E1] bg-white p-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl border border-[#E8E1EF] bg-white p-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-bold text-[#1E293B] mr-1">Filter Status:</span>
+              <span className="text-xs font-bold text-[#241B2B] mr-1">Filter Status:</span>
               <button
                 type="button"
                 onClick={() => setStatusFilter('all')}
                 className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                   statusFilter === 'all'
-                    ? 'bg-[#1E293B] text-white'
-                    : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]'
+                    ? 'bg-[#241B2B] text-white'
+                    : 'bg-[#F8F5FD] text-[#756B7D] hover:bg-[#E8E1EF]'
                 }`}
               >
                 Semua ({implementations.length})
@@ -979,13 +979,13 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
               </button>
             </div>
 
-            <div className="text-[11px] text-[#64748B]">
+            <div className="text-[11px] text-[#756B7D]">
               Semua tindakan Step 5 ditampilkan tanpa ada yang disembunyikan.
             </div>
           </div>
 
           {filteredImplementations.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center text-[#64748B] text-xs">
+            <div className="rounded-xl border border-dashed border-[#E8E1EF] bg-[#F8F5FD] p-8 text-center text-[#756B7D] text-xs">
               Tidak ada tindakan yang cocok dengan filter status saat ini.
             </div>
           ) : (
@@ -995,16 +995,16 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                 return (
                   <div
                     key={item.id || idx}
-                    className="rounded-xl border border-[#CBD5E1] bg-white p-4 shadow-2xs space-y-4"
+                    className="rounded-xl border border-[#E8E1EF] bg-white p-4 shadow-2xs space-y-4"
                   >
                     {/* Header: Action Title, Root Cause, Status Selector */}
-                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F1F5F9] pb-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F8F5FD] pb-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded bg-[#1E293B] text-white text-[10px] font-bold px-2 py-0.5">
+                          <span className="rounded bg-[#241B2B] text-white text-[10px] font-bold px-2 py-0.5">
                             #{idx + 1}
                           </span>
-                          <h4 className="text-xs font-bold text-[#1E293B]">
+                          <h4 className="text-xs font-bold text-[#241B2B]">
                             {item.actionName}
                           </h4>
                           {item.isOrphaned && (
@@ -1019,21 +1019,21 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                           )}
                         </div>
                         {item.rootCauseNames && item.rootCauseNames.length > 0 && (
-                          <p className="mt-1 text-[11px] text-[#008FA8]">
+                          <p className="mt-1 text-[11px] text-[#4B1C75]">
                             <strong>Akar Masalah:</strong> {item.rootCauseNames.join(', ')}
                           </p>
                         )}
-                        <p className="mt-0.5 text-[11px] text-[#64748B]">
+                        <p className="mt-0.5 text-[11px] text-[#756B7D]">
                           Rencana Step 5: PIC <strong>{item.plannedPic || '—'}</strong> | Jadwal <strong>{item.plannedDate || '—'}</strong>
                           {item.actionPlanId && (
-                            <span className="ml-2 text-[10px] text-[#94A3B8]">ID: {item.actionPlanId}</span>
+                            <span className="ml-2 text-[10px] text-[#756B7D]">ID: {item.actionPlanId}</span>
                           )}
                         </p>
                       </div>
 
                       {/* Status Dropdown */}
                       <div className="flex items-center gap-2">
-                        <label className="text-[11px] font-bold text-[#475569]">Status Pelaksanaan:</label>
+                        <label className="text-[11px] font-bold text-[#756B7D]">Status Pelaksanaan:</label>
                         <select
                           value={item.status}
                           onChange={e => updateImplementationItem(item.id, 'status', e.target.value as ImplementationStatus)}
@@ -1081,39 +1081,39 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                     {/* Execution Details Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                       <div>
-                        <label className="block text-[11px] font-bold text-[#334155] mb-1">
+                        <label className="block text-[11px] font-bold text-[#241B2B] mb-1">
                           PIC Pelaksana Aktual
                         </label>
                         <div className="relative">
-                          <User className="absolute left-2.5 top-2 h-3.5 w-3.5 text-[#94A3B8]" />
+                          <User className="absolute left-2.5 top-2 h-3.5 w-3.5 text-[#756B7D]" />
                           <input
                             type="text"
                             value={item.actualPic}
                             onChange={e => updateImplementationItem(item.id, 'actualPic', e.target.value)}
                             placeholder="Nama pelaksana aktual"
-                            className="w-full rounded-lg border border-[#DCE5EC] bg-white pl-8 pr-2.5 py-1.5 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                            className="w-full rounded-lg border border-[#E8E1EF] bg-white pl-8 pr-2.5 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                           />
                         </div>
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-bold text-[#334155] mb-1">
+                        <label className="block text-[11px] font-bold text-[#241B2B] mb-1">
                           Tanggal / Periode Aktual
                         </label>
                         <div className="relative">
-                          <Calendar className="absolute left-2.5 top-2 h-3.5 w-3.5 text-[#94A3B8]" />
+                          <Calendar className="absolute left-2.5 top-2 h-3.5 w-3.5 text-[#756B7D]" />
                           <input
                             type="text"
                             value={item.actualDate}
                             onChange={e => updateImplementationItem(item.id, 'actualDate', e.target.value)}
                             placeholder="Contoh: 12–15 Maret 2026"
-                            className="w-full rounded-lg border border-[#DCE5EC] bg-white pl-8 pr-2.5 py-1.5 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                            className="w-full rounded-lg border border-[#E8E1EF] bg-white pl-8 pr-2.5 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                           />
                         </div>
                       </div>
 
                       <div className="sm:col-span-2">
-                        <label className="block text-[11px] font-bold text-[#334155] mb-1">
+                        <label className="block text-[11px] font-bold text-[#241B2B] mb-1">
                           Referensi Bukti Pelaksanaan
                         </label>
                         <input
@@ -1121,7 +1121,7 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                           value={item.evidenceUrl}
                           onChange={e => updateImplementationItem(item.id, 'evidenceUrl', e.target.value)}
                           placeholder="URL foto instalasi atau referensi logbook..."
-                          className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-1.5 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                          className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                         />
                       </div>
                     </div>
@@ -1129,7 +1129,7 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                     {/* Result & Obstacles */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[11px] font-bold text-[#334155] mb-1">
+                        <label className="block text-[11px] font-bold text-[#241B2B] mb-1">
                           Hasil atau Catatan Pelaksanaan Aktual
                         </label>
                         <textarea
@@ -1137,13 +1137,13 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                           onChange={e => updateImplementationItem(item.id, 'actualResult', e.target.value)}
                           placeholder="Jelaskan apa yang telah dikerjakan dan hasil yang didapat..."
                           rows={2}
-                          className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                          className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                         />
                       </div>
 
                       <div className="space-y-2">
                         <div>
-                          <label className="block text-[11px] font-bold text-[#334155] mb-1">
+                          <label className="block text-[11px] font-bold text-[#241B2B] mb-1">
                             Kendala di Lapangan (Jika Ada)
                           </label>
                           <input
@@ -1151,11 +1151,11 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                             value={item.obstacles}
                             onChange={e => updateImplementationItem(item.id, 'obstacles', e.target.value)}
                             placeholder="Kendala teknis atau pengadaan..."
-                            className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-1.5 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                            className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-[#334155] mb-1">
+                          <label className="block text-[11px] font-bold text-[#241B2B] mb-1">
                             Tindak Lanjut Kendala
                           </label>
                           <input
@@ -1163,7 +1163,7 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                             value={item.followUp}
                             onChange={e => updateImplementationItem(item.id, 'followUp', e.target.value)}
                             placeholder="Tindakan mengatasi kendala..."
-                            className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-1.5 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                            className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                           />
                         </div>
                       </div>
@@ -1172,29 +1172,29 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                     {/* ---------------------------------------------------- */}
                     {/* OPTIONAL TRIAL SUBSECTION                            */}
                     {/* ---------------------------------------------------- */}
-                    <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                    <div className="rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] p-3">
                       <div className="flex items-center justify-between">
                         <label className="flex items-center gap-2 cursor-pointer select-none">
                           <input
                             type="checkbox"
                             checked={item.trial.hasTrial}
                             onChange={e => updateTrialField(item.id, 'hasTrial', e.target.checked)}
-                            className="h-3.5 w-3.5 rounded border-[#CBD5E1] text-[#008FA8] focus:ring-[#008FA8]"
+                            className="h-3.5 w-3.5 rounded border-[#E8E1EF] text-[#4B1C75] focus:ring-[#8B3FC7]"
                           />
-                          <span className="text-xs font-bold text-[#1E293B]">
+                          <span className="text-xs font-bold text-[#241B2B]">
                             Apakah dilakukan trial / uji coba untuk tindakan ini? (Opsional)
                           </span>
                         </label>
-                        <span className="text-[10px] text-[#64748B] italic">
+                        <span className="text-[10px] text-[#756B7D] italic">
                           Hasil trial dibedakan dari hasil implementasi final
                         </span>
                       </div>
 
                       {item.trial.hasTrial && (
-                        <div className="mt-3 pt-3 border-t border-[#E2E8F0] space-y-3">
+                        <div className="mt-3 pt-3 border-t border-[#E8E1EF] space-y-3">
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
-                              <label className="block text-[10px] font-bold text-[#475569] mb-1">
+                              <label className="block text-[10px] font-bold text-[#756B7D] mb-1">
                                 Tanggal Trial
                               </label>
                               <input
@@ -1202,12 +1202,12 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                                 value={item.trial.trialDate}
                                 onChange={e => updateTrialField(item.id, 'trialDate', e.target.value)}
                                 placeholder="Contoh: 10 Maret 2026"
-                                className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1.5 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                                className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                               />
                             </div>
 
                             <div>
-                              <label className="block text-[10px] font-bold text-[#475569] mb-1">
+                              <label className="block text-[10px] font-bold text-[#756B7D] mb-1">
                                 PIC Trial
                               </label>
                               <input
@@ -1215,12 +1215,12 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                                 value={item.trial.trialPic}
                                 onChange={e => updateTrialField(item.id, 'trialPic', e.target.value)}
                                 placeholder="Nama penguji trial"
-                                className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1.5 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                                className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                               />
                             </div>
 
                             <div>
-                              <label className="block text-[10px] font-bold text-[#475569] mb-1">
+                              <label className="block text-[10px] font-bold text-[#756B7D] mb-1">
                                 Parameter / Variabel yang Diuji
                               </label>
                               <input
@@ -1228,14 +1228,14 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                                 value={item.trial.trialParameters}
                                 onChange={e => updateTrialField(item.id, 'trialParameters', e.target.value)}
                                 placeholder="Contoh: Kecepatan 15 rpm, tekanan 4 bar"
-                                className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1.5 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                                className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                               />
                             </div>
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                              <label className="block text-[10px] font-bold text-[#475569] mb-1">
+                              <label className="block text-[10px] font-bold text-[#756B7D] mb-1">
                                 Hasil Pengujian Trial
                               </label>
                               <textarea
@@ -1243,12 +1243,12 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                                 onChange={e => updateTrialField(item.id, 'trialResult', e.target.value)}
                                 placeholder="Catatan hasil pengamatan selama uji coba..."
                                 rows={2}
-                                className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1.5 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                                className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                               />
                             </div>
 
                             <div>
-                              <label className="block text-[10px] font-bold text-[#475569] mb-1">
+                              <label className="block text-[10px] font-bold text-[#756B7D] mb-1">
                                 Kendala Trial & Penyesuaian
                               </label>
                               <textarea
@@ -1256,7 +1256,7 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                                 onChange={e => updateTrialField(item.id, 'trialFollowUp', e.target.value)}
                                 placeholder="Penyesuaian yang dilakukan sebelum go-live..."
                                 rows={2}
-                                className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1.5 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                                className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                               />
                             </div>
                           </div>
@@ -1277,17 +1277,17 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
       {activeTab === 'after' && (
         <div className="space-y-5">
           {/* Comparison Card: Baseline vs Realisasi */}
-          <div className="rounded-xl border border-[#CBD5E1] bg-white p-4 shadow-2xs">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F1F5F9] pb-3 mb-4">
+          <div className="rounded-xl border border-[#E8E1EF] bg-white p-4 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F8F5FD] pb-3 mb-4">
               <div>
-                <h4 className="text-xs font-bold text-[#1E293B]">
+                <h4 className="text-xs font-bold text-[#241B2B]">
                   Perbandingan Baseline vs Realisasi Pengukuran Sesudah (After)
                 </h4>
-                <p className="text-[11px] text-[#64748B]">
+                <p className="text-[11px] text-[#756B7D]">
                   Data After harus sebanding dengan indikator dan satuan Step 3.
                 </p>
               </div>
-              <span className="text-[11px] font-semibold text-[#008FA8] bg-[#E8F7F9] px-2.5 py-1 rounded-lg">
+              <span className="text-[11px] font-semibold text-[#4B1C75] bg-[#F1EAF8] px-2.5 py-1 rounded-lg">
                 Indikator Step 3: {afterData.indicator} ({afterData.indicatorId || step3MainIndicatorId})
               </span>
             </div>
@@ -1336,14 +1336,14 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
           </div>
 
           {/* Form: After Data Entry */}
-          <div className="rounded-xl border border-[#CBD5E1] bg-white p-4 space-y-4">
-            <h4 className="text-xs font-bold text-[#1E293B]">
+          <div className="rounded-xl border border-[#E8E1EF] bg-white p-4 space-y-4">
+            <h4 className="text-xs font-bold text-[#241B2B]">
               Formulir Pencatatan Realisasi Pengukuran Aktual
             </h4>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-bold text-[#334155] mb-1">
+                <label className="block text-xs font-bold text-[#241B2B] mb-1">
                   Nilai Realisasi Aktual Sesudah ({afterData.unit || 'Satuan'})
                 </label>
                 <input
@@ -1351,12 +1351,12 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                   value={afterData.afterValue}
                   onChange={e => updateAfterField('afterValue', e.target.value)}
                   placeholder="Contoh: 1.2"
-                  className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs font-bold text-[#1E293B] outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs font-bold text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#334155] mb-1">
+                <label className="block text-xs font-bold text-[#241B2B] mb-1">
                   Tanggal / Periode Pengukuran
                 </label>
                 <input
@@ -1364,12 +1364,12 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                   value={afterData.period}
                   onChange={e => updateAfterField('period', e.target.value)}
                   placeholder="Contoh: 20–28 Maret 2026"
-                  className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#334155] mb-1">
+                <label className="block text-xs font-bold text-[#241B2B] mb-1">
                   Sumber Data Pengukuran
                 </label>
                 <input
@@ -1377,13 +1377,13 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                   value={afterData.source}
                   onChange={e => updateAfterField('source', e.target.value)}
                   placeholder="Contoh: Laporan QC Inspeksi Lini 1"
-                  className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#334155] mb-1">
+              <label className="block text-xs font-bold text-[#241B2B] mb-1">
                 Keterangan Kondisi Saat Pengukuran
               </label>
               <textarea
@@ -1391,12 +1391,12 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                 onChange={e => updateAfterField('notes', e.target.value)}
                 placeholder="Jelaskan kondisi mesin, stabilitas proses, atau catatan penting saat pengukuran dilakukan..."
                 rows={3}
-                className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#334155] mb-1">
+              <label className="block text-xs font-bold text-[#241B2B] mb-1">
                 Referensi Bukti Foto / Dokumen Kondisi Sesudah
               </label>
               <div className="flex gap-2">
@@ -1405,13 +1405,13 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                   value={afterData.evidenceUrl}
                   onChange={e => updateAfterField('evidenceUrl', e.target.value)}
                   placeholder="URL gambar atau referensi dokumen bukti hasil sesudah perbaikan..."
-                  className="flex-1 rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#243447] outline-none focus:border-[#008FA8]"
+                  className="flex-1 rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                 />
                 {afterData.evidenceUrl.startsWith('http') && (
                   <button
                     type="button"
                     onClick={() => setPreviewImageModal({ url: afterData.evidenceUrl, title: 'Kondisi Sesudah Perbaikan' })}
-                    className="rounded-lg border border-[#DCE5EC] bg-[#F8FAFC] px-3 py-2 text-xs font-semibold text-[#008FA8] hover:bg-[#F1F5F9] flex items-center gap-1.5"
+                    className="rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] px-3 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] flex items-center gap-1.5"
                   >
                     <Eye className="h-3.5 w-3.5" />
                     <span>Lihat</span>
@@ -1421,8 +1421,8 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
             </div>
 
             {/* QCC Methodology Boundary Reminder */}
-            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[11px] text-[#526477] leading-relaxed">
-              <strong className="text-[#334155] block mb-0.5">Catatan Batasan Metodologi QCC:</strong>
+            <div className="rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] p-3 text-[11px] text-[#756B7D] leading-relaxed">
+              <strong className="text-[#241B2B] block mb-0.5">Catatan Batasan Metodologi QCC:</strong>
               Evaluasi pencapaian target secara penuh, perhitungan persentase efektivitas, serta analisis dampak QCDSMPE dilakukan di <strong>Step 7 (Evaluasi Hasil)</strong>. Step 6 bertugas mencatat dan memverifikasi data pengukuran nyata di lapangan.
             </div>
           </div>
@@ -1460,12 +1460,12 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
           </div>
 
           {/* Checklist Items */}
-          <div className="rounded-xl border border-[#CBD5E1] bg-white p-4 space-y-3">
-            <div className="flex items-center justify-between border-b border-[#F1F5F9] pb-2.5">
-              <h4 className="text-xs font-bold text-[#1E293B]">
+          <div className="rounded-xl border border-[#E8E1EF] bg-white p-4 space-y-3">
+            <div className="flex items-center justify-between border-b border-[#F8F5FD] pb-2.5">
+              <h4 className="text-xs font-bold text-[#241B2B]">
                 Checklist Pemeriksaan Kesiapan Step 6
               </h4>
-              <span className="text-[11px] text-[#64748B]">
+              <span className="text-[11px] text-[#756B7D]">
                 Pemeriksaan mandiri sebelum mengajukan draft ke Fasilitator
               </span>
             </div>
@@ -1474,7 +1474,7 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
               {reviewChecklist.map(item => (
                 <div
                   key={item.id}
-                  className="rounded-lg border border-[#E2E8F0] p-3 flex items-start gap-3 bg-[#F8FAFC]"
+                  className="rounded-lg border border-[#E8E1EF] p-3 flex items-start gap-3 bg-[#F8F5FD]"
                 >
                   {item.status === 'complete' && (
                     <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -1488,7 +1488,7 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#1E293B]">{item.title}</span>
+                      <span className="text-xs font-bold text-[#241B2B]">{item.title}</span>
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                           item.status === 'complete'
@@ -1501,7 +1501,7 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
                         {item.label}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#526477] mt-0.5 leading-relaxed">
+                    <p className="text-[11px] text-[#756B7D] mt-0.5 leading-relaxed">
                       {item.detail}
                     </p>
                   </div>
@@ -1511,14 +1511,14 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
           </div>
 
           {/* Submission Guidance Note */}
-          <div className="rounded-xl border border-[#B8E2E8] bg-[#F0FAFB] p-4 text-xs text-[#31566A] space-y-1.5 leading-relaxed">
-            <strong className="block text-[#006F80] font-bold">
+          <div className="rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] p-4 text-xs text-[#241B2B] space-y-1.5 leading-relaxed">
+            <strong className="block text-[#4B1C75] font-bold">
               Ketetapan Pengajuan Step 6:
             </strong>
             <p>
               Circle <strong>tetap diperbolehkan mengajukan Step 6</strong> meskipun sebagian tindakan masih berstatus Dalam Proses, Belum Dimulai, atau Terhambat. Pengajuan tidak boleh menghilangkan atau menyembunyikan tindakan yang belum selesai.
             </p>
-            <p className="text-[11px] text-[#526477]">
+            <p className="text-[11px] text-[#756B7D]">
               Status pelaksanaan tindakan (Selesai/Dalam Proses) berbeda dengan status approval Step 6. Penyelesaian evaluasi target akan dilanjutkan pada Step 7.
             </p>
           </div>
@@ -1530,7 +1530,7 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
               onClick={() => {
                 if (onOpenPreview) onOpenPreview();
               }}
-              className="rounded-xl border border-[#DCE5EC] bg-white px-4 py-2.5 text-xs font-semibold text-[#008FA8] hover:bg-[#F8FAFC] flex items-center gap-1.5"
+              className="rounded-xl border border-[#E8E1EF] bg-white px-4 py-2.5 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] flex items-center gap-1.5"
             >
               <Eye className="h-4 w-4" />
               <span>Lihat Pratinjau Slide 16:9 Step 6</span>
@@ -1539,7 +1539,7 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
             <button
               type="button"
               onClick={() => onNavigateToStep(7)}
-              className="rounded-xl bg-[#007F91] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#006B7A] flex items-center gap-1.5"
+              className="rounded-xl bg-[#8B3FC7] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#762EAA] flex items-center gap-1.5"
             >
               <span>Lanjut ke Step 7 (Evaluasi Hasil)</span>
               <ArrowRight className="h-4 w-4" />
@@ -1562,12 +1562,12 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
             className="max-w-2xl w-full rounded-2xl bg-white p-4 shadow-xl overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2 mb-3">
-              <h4 className="text-xs font-bold text-[#1E293B]">{previewImageModal.title}</h4>
+            <div className="flex items-center justify-between border-b border-[#E8E1EF] pb-2 mb-3">
+              <h4 className="text-xs font-bold text-[#241B2B]">{previewImageModal.title}</h4>
               <button
                 type="button"
                 onClick={() => setPreviewImageModal(null)}
-                className="rounded-lg p-1 text-[#64748B] hover:bg-[#F1F5F9]"
+                className="rounded-lg p-1 text-[#756B7D] hover:bg-[#F8F5FC]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1584,7 +1584,7 @@ export const Step6ImplementationWorkspace: React.FC<Step6ImplementationWorkspace
               <button
                 type="button"
                 onClick={() => setPreviewImageModal(null)}
-                className="rounded-lg bg-[#1E293B] px-3 py-1.5 text-xs font-semibold text-white"
+                className="rounded-lg bg-[#241B2B] px-3 py-1.5 text-xs font-semibold text-white"
               >
                 Tutup
               </button>

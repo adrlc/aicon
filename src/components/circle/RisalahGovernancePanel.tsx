@@ -48,7 +48,7 @@ interface RisalahGovernancePanelProps {
 const STATUS_BADGE: Record<RisalahWorkflowState['status'], { label: string; cls: string }> = {
   DRAFT: { label: 'Draft Aktif', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
   SUBMITTED: { label: 'Diajukan (Snapshot Terkunci)', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
-  LULUS_REVIEW: { label: 'Lulus Review Fasilitator', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
+  LULUS_REVIEW: { label: 'Lulus Review Fasilitator', cls: 'bg-[#E8F8F0] text-[#15803D] border-[#C6F0D8]' },
   PERLU_REVISI: { label: 'Perlu Revisi', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
   APPROVED: { label: 'Disetujui (Approved)', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   PERLU_REAPPROVAL: { label: 'Perlu Re-Approval', cls: 'bg-rose-50 text-rose-800 border-rose-200' }
@@ -100,18 +100,18 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
   const integrityOk = verifyVersionSnapshotIntegrity(activeVersion);
 
   return (
-    <div className="rounded-2xl border border-[#DCE5EC] bg-white shadow-2xs overflow-hidden">
+    <div className="rounded-2xl border border-[#E8E1EF] bg-white shadow-2xs overflow-hidden">
       {/* Compact Header Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-[#F8FAFC] border-b border-[#E8EEF3]">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-[#F8F5FD] border-b border-[#E8E1EF]">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-[#1E293B]">
-            <FileCheck2 className="h-4 w-4 text-[#008FA8] shrink-0" />
+          <div className="flex items-center gap-1.5 text-xs font-bold text-[#241B2B]">
+            <FileCheck2 className="h-4 w-4 text-[#4B1C75] shrink-0" />
             <span>Versioning, Final Review &amp; Approval</span>
           </div>
           <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${statusMeta.cls}`}>
             {statusMeta.label}
           </span>
-          <span className="rounded-full bg-white border border-[#DCE5EC] px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
+          <span className="rounded-full bg-white border border-[#E8E1EF] px-2 py-0.5 text-[10px] font-semibold text-[#756B7D]">
             Aktif: v{activeVersion.versionNumber}
             {activeVersion.isFrozen ? ' (Frozen)' : ' (Editable)'}
           </span>
@@ -126,7 +126,7 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
             </span>
           )}
           {openDependencies.length > 0 && (
-            <span className="rounded-full bg-purple-100 text-purple-800 px-2 py-0.5 text-[10px] font-bold">
+            <span className="rounded-full bg-[#F1EAF8] text-[#32114E] px-2 py-0.5 text-[10px] font-bold">
               {openDependencies.length} Dampak Perubahan
             </span>
           )}
@@ -135,7 +135,7 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
         <button
           type="button"
           onClick={() => setExpanded(prev => !prev)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE5EC] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#006F80] hover:bg-[#E8F7F9] transition"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition"
         >
           <span>{expanded ? 'Tutup Panel' : 'Buka Panel Review & Versi'}</span>
           <ChevronDown className={`h-3.5 w-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`} />
@@ -145,15 +145,15 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
       {expanded && (
         <div className="p-4 space-y-4">
           {/* Sub-navigation */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF2F6] pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F8F5FD] pb-3">
             <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() => setActiveSubTab('review')}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   activeSubTab === 'review'
-                    ? 'bg-[#008FA8] text-white'
-                    : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]'
+                    ? 'bg-[#8B3FC7] text-white'
+                    : 'bg-[#F8F5FD] text-[#756B7D] hover:bg-[#E8E1EF]'
                 }`}
               >
                 Final Review ({finalReviewReport.summary.totalCount})
@@ -163,8 +163,8 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                 onClick={() => setActiveSubTab('workflow')}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   activeSubTab === 'workflow'
-                    ? 'bg-[#008FA8] text-white'
-                    : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]'
+                    ? 'bg-[#8B3FC7] text-white'
+                    : 'bg-[#F8F5FD] text-[#756B7D] hover:bg-[#E8E1EF]'
                 }`}
               >
                 Versi &amp; Approval ({Object.keys(workflowState.versions).length} versi)
@@ -174,15 +174,15 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                 onClick={() => setActiveSubTab('dependencies')}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   activeSubTab === 'dependencies'
-                    ? 'bg-[#008FA8] text-white'
-                    : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]'
+                    ? 'bg-[#8B3FC7] text-white'
+                    : 'bg-[#F8F5FD] text-[#756B7D] hover:bg-[#E8E1EF]'
                 }`}
               >
                 Dampak Dependensi ({openDependencies.length} terbuka)
               </button>
             </div>
 
-            <div className="text-[11px] text-[#64748B] flex items-center gap-1.5">
+            <div className="text-[11px] text-[#756B7D] flex items-center gap-1.5">
               {integrityOk ? (
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
               ) : (
@@ -200,8 +200,8 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {(['Critical', 'Required', 'Warning', 'Recommended'] as FindingSeverity[]).map(sev => (
                   <div key={sev} className={`rounded-xl border p-2.5 ${SEVERITY_STYLE[sev].border}`}>
-                    <div className="text-[10px] font-bold uppercase text-[#475569]">{sev}</div>
-                    <div className="text-lg font-black text-[#1E293B] mt-0.5">
+                    <div className="text-[10px] font-bold uppercase text-[#756B7D]">{sev}</div>
+                    <div className="text-lg font-black text-[#241B2B] mt-0.5">
                       {finalReviewReport.grouped[sev].length}
                     </div>
                   </div>
@@ -220,7 +220,7 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                     if (list.length === 0) return null;
                     return (
                       <div key={sev} className="space-y-1.5">
-                        <div className="text-[11px] font-bold text-[#334155] flex items-center gap-2">
+                        <div className="text-[11px] font-bold text-[#241B2B] flex items-center gap-2">
                           <span className={`rounded px-2 py-0.5 text-[10px] font-bold ${SEVERITY_STYLE[sev].badge}`}>
                             {sev} ({list.length})
                           </span>
@@ -231,24 +231,24 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                             className={`rounded-xl border p-3 text-xs flex flex-wrap items-start justify-between gap-2 ${SEVERITY_STYLE[sev].border}`}
                           >
                             <div className="space-y-0.5 flex-1 min-w-[200px]">
-                              <div className="font-bold text-[#1E293B] flex flex-wrap items-center gap-1.5">
+                              <div className="font-bold text-[#241B2B] flex flex-wrap items-center gap-1.5">
                                 {finding.step > 0 && (
-                                  <span className="rounded bg-white border border-[#DCE5EC] px-1.5 py-0.2 text-[10px] font-bold text-[#475569]">
+                                  <span className="rounded bg-white border border-[#E8E1EF] px-1.5 py-0.2 text-[10px] font-bold text-[#756B7D]">
                                     Step {finding.step}
                                   </span>
                                 )}
                                 <span>{finding.title}</span>
                               </div>
-                              <p className="text-[11px] text-[#475569] leading-relaxed">{finding.message}</p>
+                              <p className="text-[11px] text-[#756B7D] leading-relaxed">{finding.message}</p>
                               {finding.actionHint && (
-                                <p className="text-[10px] text-[#64748B] italic">Saran: {finding.actionHint}</p>
+                                <p className="text-[10px] text-[#756B7D] italic">Saran: {finding.actionHint}</p>
                               )}
                             </div>
                             {finding.step >= 1 && finding.step <= 8 && (
                               <button
                                 type="button"
                                 onClick={() => onNavigateToStep(finding.step)}
-                                className="rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#008FA8] hover:bg-[#F8FAFC] shrink-0"
+                                className="rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] shrink-0"
                               >
                                 Buka Step {finding.step}
                               </button>
@@ -268,40 +268,40 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
             <div className="space-y-4">
               {/* Pointer Summary */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-[11px]">
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
-                  <div className="text-[10px] font-bold uppercase text-[#64748B]">Editable / Latest</div>
-                  <div className="font-bold text-[#1E293B] mt-0.5">
+                <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-2.5">
+                  <div className="text-[10px] font-bold uppercase text-[#756B7D]">Editable / Latest</div>
+                  <div className="font-bold text-[#241B2B] mt-0.5">
                     v{workflowState.versions[workflowState.currentEditableVersionId]?.versionNumber ?? '-'}
                   </div>
-                  <div className="text-[10px] text-[#64748B] truncate">{workflowState.currentEditableVersionId}</div>
+                  <div className="text-[10px] text-[#756B7D] truncate">{workflowState.currentEditableVersionId}</div>
                 </div>
 
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
-                  <div className="text-[10px] font-bold uppercase text-[#64748B]">Submitted Snapshot</div>
-                  <div className="font-bold text-[#1E293B] mt-0.5">
+                <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-2.5">
+                  <div className="text-[10px] font-bold uppercase text-[#756B7D]">Submitted Snapshot</div>
+                  <div className="font-bold text-[#241B2B] mt-0.5">
                     {submittedVersion ? `v${submittedVersion.versionNumber} (Frozen)` : 'Belum diajukan'}
                   </div>
-                  <div className="text-[10px] text-[#64748B] truncate">{workflowState.submittedVersionId ?? '—'}</div>
+                  <div className="text-[10px] text-[#756B7D] truncate">{workflowState.submittedVersionId ?? '—'}</div>
                 </div>
 
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
-                  <div className="text-[10px] font-bold uppercase text-[#64748B]">Active Approved</div>
+                <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-2.5">
+                  <div className="text-[10px] font-bold uppercase text-[#756B7D]">Active Approved</div>
                   <div className="font-bold text-emerald-700 mt-0.5">
                     {activeApprovedVersion ? `v${activeApprovedVersion.versionNumber} (Aktif)` : 'Tidak aktif'}
                   </div>
-                  <div className="text-[10px] text-[#64748B] truncate">
+                  <div className="text-[10px] text-[#756B7D] truncate">
                     {workflowState.status === 'PERLU_REAPPROVAL'
                       ? 'Dinonaktifkan (Perlu Re-Approval)'
                       : workflowState.approvedVersionId ?? '—'}
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
-                  <div className="text-[10px] font-bold uppercase text-[#64748B]">Arsip Disetujui</div>
-                  <div className="font-bold text-[#1E293B] mt-0.5">
+                <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-2.5">
+                  <div className="text-[10px] font-bold uppercase text-[#756B7D]">Arsip Disetujui</div>
+                  <div className="font-bold text-[#241B2B] mt-0.5">
                     {workflowState.historicalApprovedVersionIds.length} versi historis
                   </div>
-                  <div className="text-[10px] text-[#64748B] truncate">
+                  <div className="text-[10px] text-[#756B7D] truncate">
                     {workflowState.historicalApprovedVersionIds.length > 0
                       ? workflowState.historicalApprovedVersionIds
                           .map(id => `v${workflowState.versions[id]?.versionNumber ?? '?'}`)
@@ -312,16 +312,16 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
               </div>
 
               {/* Action Controls */}
-              <div className="rounded-xl border border-[#DCE5EC] bg-[#F8FAFC] p-3.5 space-y-3">
+              <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h5 className="text-xs font-bold text-[#1E293B] flex items-center gap-1.5">
-                    <Lock className="h-3.5 w-3.5 text-[#008FA8]" />
+                  <h5 className="text-xs font-bold text-[#241B2B] flex items-center gap-1.5">
+                    <Lock className="h-3.5 w-3.5 text-[#4B1C75]" />
                     <span>Kontrol Pengajuan &amp; Review Berversi</span>
                   </h5>
                   <button
                     type="button"
                     onClick={onSubmitSnapshot}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#008FA8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#007489] transition"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B3FC7] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#762EAA] transition"
                   >
                     <Send className="h-3.5 w-3.5" />
                     <span>Ajukan Snapshot v{workflowState.versions[workflowState.currentEditableVersionId]?.versionNumber}</span>
@@ -329,7 +329,7 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#756B7D] mb-1">
                     Catatan Review / Approval (terikat pada versionId aktif)
                   </label>
                   <input
@@ -337,15 +337,15 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                     value={reviewComment}
                     onChange={e => setReviewComment(e.target.value)}
                     placeholder="Tambahkan catatan review Fasilitator atau keputusan Department Head..."
-                    className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-1.5 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                    className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                   {/* Facilitator Review */}
-                  <div className="rounded-lg border border-[#E2E8F0] bg-white p-3 space-y-2">
+                  <div className="rounded-lg border border-[#E8E1EF] bg-white p-3 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#1E293B]">1. Review Fasilitator</span>
+                      <span className="text-xs font-bold text-[#241B2B]">1. Review Fasilitator</span>
                       {latestFacReview && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
                           Terbaru: {latestFacReview.decision}
@@ -360,7 +360,7 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                           onFacilitatorDecision('LULUS_REVIEW', reviewComment);
                           setReviewComment('');
                         }}
-                        className="rounded-lg bg-teal-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-teal-700 disabled:opacity-40"
+                        className="rounded-lg bg-[#8B3FC7] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#762EAA] disabled:opacity-40"
                       >
                         Lulus Review
                       </button>
@@ -379,9 +379,9 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                   </div>
 
                   {/* Department Head Approval */}
-                  <div className="rounded-lg border border-[#E2E8F0] bg-white p-3 space-y-2">
+                  <div className="rounded-lg border border-[#E8E1EF] bg-white p-3 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#1E293B]">2. Approval Department Head</span>
+                      <span className="text-xs font-bold text-[#241B2B]">2. Approval Department Head</span>
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                           deptHeadEligibility.allowed
@@ -393,7 +393,7 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                       </span>
                     </div>
                     {!deptHeadEligibility.allowed && deptHeadEligibility.reason && (
-                      <p className="text-[10px] text-[#64748B] leading-relaxed">{deptHeadEligibility.reason}</p>
+                      <p className="text-[10px] text-[#756B7D] leading-relaxed">{deptHeadEligibility.reason}</p>
                     )}
                     <div className="flex flex-wrap gap-2">
                       <button
@@ -425,27 +425,27 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
 
               {/* Audit Trail */}
               {workflowState.auditLog.length > 0 && (
-                <div className="rounded-xl border border-[#E2E8F0] bg-white p-3 space-y-2">
-                  <div className="text-xs font-bold text-[#1E293B] flex items-center gap-1.5">
-                    <History className="h-3.5 w-3.5 text-[#008FA8]" />
+                <div className="rounded-xl border border-[#E8E1EF] bg-white p-3 space-y-2">
+                  <div className="text-xs font-bold text-[#241B2B] flex items-center gap-1.5">
+                    <History className="h-3.5 w-3.5 text-[#4B1C75]" />
                     <span>Riwayat Versi &amp; Keputusan ({workflowState.auditLog.length})</span>
                   </div>
                   <div className="space-y-1.5 max-h-40 overflow-y-auto text-[11px]">
                     {[...workflowState.auditLog].reverse().slice(0, 12).map(entry => (
-                      <div key={entry.auditId} className="rounded-lg bg-[#F8FAFC] px-2.5 py-1.5 border border-[#EEF2F6]">
-                        <div className="flex items-center justify-between gap-2 text-[10px] text-[#64748B]">
-                          <span className="font-bold text-[#334155]">{entry.action}</span>
+                      <div key={entry.auditId} className="rounded-lg bg-[#F8F5FD] px-2.5 py-1.5 border border-[#F8F5FD]">
+                        <div className="flex items-center justify-between gap-2 text-[10px] text-[#756B7D]">
+                          <span className="font-bold text-[#241B2B]">{entry.action}</span>
                           <span>{entry.actorRole} · {new Date(entry.timestamp).toLocaleString('id-ID')}</span>
                         </div>
-                        <p className="text-[#475569] mt-0.5">{entry.detail}</p>
+                        <p className="text-[#756B7D] mt-0.5">{entry.detail}</p>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
 
-              <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[10px] text-[#64748B] flex items-start gap-2">
-                <Info className="h-3.5 w-3.5 text-[#008FA8] shrink-0 mt-0.5" />
+              <div className="rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] px-3 py-2 text-[10px] text-[#756B7D] flex items-start gap-2">
+                <Info className="h-3.5 w-3.5 text-[#4B1C75] shrink-0 mt-0.5" />
                 <span>
                   Batasan arsitektur client-side: Snapshot versi dibekukan di memori (deep-freeze + contentHash) dan disimpan di localStorage browser. Immutability tingkat server penuh memerlukan backend database.
                 </span>
@@ -457,14 +457,14 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
           {activeSubTab === 'dependencies' && (
             <div className="space-y-3">
               {workflowState.dependencies.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-5 text-center text-xs text-[#64748B]">
+                <div className="rounded-xl border border-dashed border-[#E8E1EF] bg-[#F8F5FD] p-5 text-center text-xs text-[#756B7D]">
                   Belum ada dampak perubahan lintas-step yang terdeteksi pada versi ini.
                 </div>
               ) : (
                 <>
                   {openDependencies.length > 0 && (
                     <div className="space-y-2.5">
-                      <div className="text-xs font-bold text-[#1E293B] flex items-center gap-1.5">
+                      <div className="text-xs font-bold text-[#241B2B] flex items-center gap-1.5">
                         <GitBranch className="h-3.5 w-3.5 text-amber-600" />
                         <span>Dampak Terbuka ({openDependencies.length})</span>
                       </div>
@@ -478,7 +478,7 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                             className="rounded-xl border border-amber-200 bg-amber-50/40 p-3 space-y-2.5 text-xs"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="font-bold text-[#1E293B]">
+                              <div className="font-bold text-[#241B2B]">
                                 Step {dep.sourceStep} → Step {dep.targetStep}{' '}
                                 <span className="text-[10px] font-semibold text-amber-900 bg-amber-100 px-2 py-0.5 rounded-full">
                                   {dep.dependencyType} · Level {dep.cascadeDepth}
@@ -487,12 +487,12 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onNavigateToStep(dep.targetStep)}
-                                className="rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#008FA8] hover:bg-[#F8FAFC]"
+                                className="rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#4B1C75] hover:bg-[#F8F5FC]"
                               >
                                 Buka Step {dep.targetStep}
                               </button>
                             </div>
-                            <p className="text-[11px] text-[#475569]">{dep.reason}</p>
+                            <p className="text-[11px] text-[#756B7D]">{dep.reason}</p>
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                               <select
                                 value={roleVal}
@@ -502,7 +502,7 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                                     [dep.id]: e.target.value as WorkflowActorRole
                                   }))
                                 }
-                                className="rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1.5 text-[11px] text-[#1E293B]"
+                                className="rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-[11px] text-[#241B2B]"
                               >
                                 <option value="CIRCLE_LEADER">Peran: Circle Leader</option>
                                 <option value="FACILITATOR">Peran: Facilitator</option>
@@ -518,7 +518,7 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                                     [dep.id]: e.target.value as 'UPDATED_TARGET' | 'VERIFIED_STILL_VALID' | 'RECONCILED_ORPHAN'
                                   }))
                                 }
-                                className="rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1.5 text-[11px] text-[#1E293B]"
+                                className="rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-[11px] text-[#241B2B]"
                               >
                                 <option value="UPDATED_TARGET">Target sudah diperbarui</option>
                                 <option value="VERIFIED_STILL_VALID">Diverifikasi tetap relevan</option>
@@ -532,12 +532,12 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                                     setDepNotes(prev => ({ ...prev, [dep.id]: e.target.value }))
                                   }
                                   placeholder="Bukti / catatan peninjauan (wajib)..."
-                                  className="flex-1 rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1.5 text-[11px] text-[#1E293B]"
+                                  className="flex-1 rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-[11px] text-[#241B2B]"
                                 />
                                 <button
                                   type="button"
                                   onClick={() => onResolveDependency(dep.id, roleVal, noteVal, actionVal)}
-                                  className="rounded-lg bg-[#008FA8] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#007489] shrink-0"
+                                  className="rounded-lg bg-[#8B3FC7] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#762EAA] shrink-0"
                                 >
                                   Selesaikan
                                 </button>
@@ -557,9 +557,9 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                       {resolvedDependencies.map(dep => (
                         <div
                           key={dep.id}
-                          className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2.5 text-[11px] text-[#475569]"
+                          className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2.5 text-[11px] text-[#756B7D]"
                         >
-                          <div className="font-semibold text-[#1E293B]">
+                          <div className="font-semibold text-[#241B2B]">
                             Step {dep.sourceStep} → Step {dep.targetStep} ({dep.targetLabel})
                           </div>
                           <div>

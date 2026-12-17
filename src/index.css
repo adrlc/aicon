@@ -30,51 +30,96 @@
 }
 
 :root {
-  /* AICON 2027 — Modern Flat Enterprise Design Tokens */
-  --aicon-purple-primary: #541A83;
-  --aicon-purple-secondary: #7626A8;
-  --aicon-purple-accent: #A34BE0;
-  --aicon-purple-light: #F2E8FC;
-  --aicon-bg-soft: #F8F5FC;
-  --aicon-surface: #FFFFFF;
-  --aicon-text-primary: #211333;
-  --aicon-text-secondary: #746A80;
-  --aicon-border: #E8E0EF;
+  /* ========================================================================
+     AICON 2027 — Global UI Color System (60-30-10 Design Tokens)
+     ======================================================================== */
+
+  /* NEUTRAL - 60% (Visual Foundation) */
+  --color-bg: #F8F5FD;
+  --color-surface: #FFFFFF;
+  --color-border: #E8E1EF;
+  --color-text-primary: #241B2B;
+  --color-text-secondary: #756B7D;
+
+  /* PRIMARY - 30% (Purple Brand Identity & Tint/Shade Scale) */
+  --color-primary: #4B1C75;
+  --color-primary-50: #F8F5FC;
+  --color-primary-100: #F1EAF8;
+  --color-primary-200: #DDC9EB;
+  --color-primary-300: #C5A4DD;
+  --color-primary-400: #A77BCB;
+  --color-primary-500: #4B1C75;
+  --color-primary-600: #3D155F;
+  --color-primary-700: #32114E;
+  --color-primary-800: #260D3D;
+  --color-primary-900: #1B092C;
+
+  /* ACCENT - 10% (Visual Emphasis & Primary Actions) */
+  --color-accent: #8B3FC7;
+  --color-accent-hover: #762EAA;
+  --color-accent-light: #F3EAF9;
+
+  /* INTERACTION TOKENS */
+  --color-nav-active-bg: var(--color-primary-100);
+  --color-nav-active-text: var(--color-primary-700);
+  --color-nav-hover-bg: var(--color-primary-600);
+
+  --color-cta-bg: var(--color-accent);
+  --color-cta-hover: var(--color-accent-hover);
+
+  --color-card-bg: var(--color-surface);
+  --color-card-border: var(--color-border);
+
+  /* SEMANTIC STATUS TOKENS (Preserved — WCAG 2.2 AA Compliant) */
   --aicon-success: #16A36A;
-  --aicon-warning: #E6A323;
+  --aicon-success-text: #15803D;
+  --aicon-success-bg: #E8F8F0;
+  --aicon-warning: #D9820B;
+  --aicon-warning-text: #B45309;
+  --aicon-warning-bg: #FEF5E7;
   --aicon-danger: #DC4C5A;
+  --aicon-danger-text: #BE123C;
+  --aicon-danger-bg: #FDECEF;
   --aicon-info: #2599AD;
 
-  /* 03. Semantic Color System (Mapped to AICON 2027) */
-  --color-primary: #7626A8;
-  --color-primary-soft: #F2E8FC;
-  --color-primary-dark: #541A83;
-  --color-primary-accent: #A34BE0;
-  --color-background: #FFFFFF;
-  --color-background-soft: #F8F5FC;
-  --color-surface: #FFFFFF;
-  --color-text: #211333;
-  --color-text-muted: #746A80;
-  --color-border: #E8E0EF;
+  /* AICON Semantic Aliases (Mapped directly to 60-30-10 Tokens) */
+  --aicon-purple-primary: var(--color-primary);
+  --aicon-purple-secondary: var(--color-accent);
+  --aicon-purple-accent: var(--color-accent);
+  --aicon-purple-light: var(--color-primary-100);
+  --aicon-bg-soft: var(--color-bg);
+  --aicon-surface: var(--color-surface);
+  --aicon-text-primary: var(--color-text-primary);
+  --aicon-text-secondary: var(--color-text-secondary);
+  --aicon-border: var(--color-border);
+
+  /* Legacy Semantic Color System Aliases */
+  --color-primary-soft: var(--color-primary-100);
+  --color-primary-dark: var(--color-primary-600);
+  --color-primary-accent: var(--color-accent);
+  --color-background: var(--color-bg);
+  --color-background-soft: var(--color-bg);
+  --color-text: var(--color-text-primary);
+  --color-text-muted: var(--color-text-secondary);
 
   /* Backward Compatibility Tokens */
-  --bg-ice: #F8F5FC;
-  --bg-white: #FFFFFF;
-  --navy-deep: #211333;
-  --navy-dark: #541A83;
-  --brand-teal: #7626A8;
-  --brand-teal-hover: #541A83;
-  --ice-blue-tint: #F2E8FC;
-  --ice-blue-border: #E8E0EF;
-  --slate-muted: #746A80;
-  --border-ice: #E8E0EF;
+  --bg-ice: var(--color-bg);
+  --bg-white: var(--color-surface);
+  --navy-deep: var(--color-text-primary);
+  --navy-dark: var(--color-primary);
+  --brand-teal: var(--color-accent);
+  --brand-teal-hover: var(--color-accent-hover);
+  --ice-blue-tint: var(--color-accent-light);
+  --ice-blue-border: var(--color-border);
+  --slate-muted: var(--color-text-secondary);
+  --border-ice: var(--color-border);
 
   /* 04. Background System */
-  --bg-primary: #FFFFFF;
-  --bg-soft: #F8F5FC;
-  --bg-dark: #541A83;
+  --bg-primary: var(--color-surface);
+  --bg-soft: var(--color-bg);
+  --bg-dark: var(--color-primary);
 
-  /* 05. Card & Radius System (Concentric flat enterprise scale) */
+  /* 05. Card & Radius System (Preserved) */
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -85,15 +130,15 @@
   --radius-btn: 10px;
 
   /* 06. Border System */
-  --border-subtle: #F2E8FC;
-  --border-default: #E8E0EF;
+  --border-subtle: var(--color-primary-100);
+  --border-default: var(--color-border);
 
   /* 07. Shadow System (Flat-first) */
   --shadow-none: none;
-  --shadow-subtle: 0 1px 2px 0 rgba(33, 19, 51, 0.04);
-  --shadow-elevated: 0 12px 32px -8px rgba(33, 19, 51, 0.12);
+  --shadow-subtle: 0 1px 2px 0 rgba(36, 27, 43, 0.04);
+  --shadow-elevated: 0 12px 32px -8px rgba(36, 27, 43, 0.12);
 
-  /* 09. Spacing Foundation */
+  /* 09. Spacing Foundation (Preserved) */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -106,7 +151,7 @@
   --space-20: 80px;
   --space-24: 96px;
 
-  /* 10. Grid & Container Foundation */
+  /* 10. Grid & Container Foundation (Preserved) */
   --container-max-width: 80rem;
   --page-padding-x: 1.5rem;
   --column-gap: 1.5rem;
@@ -153,12 +198,12 @@ input[type="button"] {
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
-/* 08. Button Foundation (Restrained default button classes) */
+/* 08. Button Foundation (60-30-10 Standardized) */
 .btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--color-primary);
+  background-color: var(--color-cta-bg);
   color: #FFFFFF;
   font-weight: 600;
   font-size: 0.9375rem;
@@ -168,16 +213,16 @@ input[type="button"] {
 }
 
 .btn-primary:hover {
-  background-color: var(--color-primary-dark);
+  background-color: var(--color-cta-hover);
 }
 
 .btn-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--aicon-purple-light);
-  color: var(--aicon-purple-primary);
-  border: 1px solid var(--aicon-border);
+  background-color: var(--color-surface);
+  color: var(--color-primary-700);
+  border: 1px solid var(--color-primary);
   font-weight: 600;
   font-size: 0.9375rem;
   padding: 0.75rem 1.5rem;
@@ -186,17 +231,17 @@ input[type="button"] {
 }
 
 .btn-secondary:hover {
-  background-color: #E7D5FA;
-  color: var(--aicon-purple-primary);
+  background-color: var(--color-primary-50);
+  color: var(--color-primary-700);
 }
 
-/* Existing Button classes (mapped to AICON 2027 Ube Purple) */
+/* Existing Button classes (mapped to 60-30-10 Accent & Secondary Tokens) */
 .btn-pill-navy, .btn-pill-black, .btn-pill-teal {
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--aicon-purple-secondary);
+  background-color: var(--color-cta-bg);
   color: #FFFFFF;
   font-weight: 600;
   font-size: 0.9375rem;
@@ -206,7 +251,7 @@ input[type="button"] {
 }
 
 .btn-pill-navy:hover, .btn-pill-black:hover, .btn-pill-teal:hover {
-  background-color: var(--aicon-purple-primary);
+  background-color: var(--color-cta-hover);
 }
 
 .btn-pill-ice {
@@ -214,9 +259,9 @@ input[type="button"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--aicon-purple-light);
-  color: var(--aicon-purple-primary);
-  border: 1px solid var(--aicon-border);
+  background-color: var(--color-surface);
+  color: var(--color-primary-700);
+  border: 1px solid var(--color-primary);
   font-weight: 600;
   font-size: 0.9375rem;
   padding: 0.75rem 1.625rem;
@@ -225,8 +270,8 @@ input[type="button"] {
 }
 
 .btn-pill-ice:hover {
-  background-color: #E7D5FA;
-  color: var(--aicon-purple-primary);
+  background-color: var(--color-primary-50);
+  color: var(--color-primary-700);
 }
 
 /* Pill Tag for semantic categories, status, labels */
@@ -237,18 +282,18 @@ input[type="button"] {
   gap: 0.625rem;
   padding: 0.625rem 1.25rem;
   border-radius: 9999px;
-  border: 1px solid var(--aicon-border);
-  background-color: #FFFFFF;
-  color: var(--aicon-text-primary);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text-primary);
   font-size: 0.9375rem;
   font-weight: 600;
   transition: all 0.2s ease;
 }
 
 .pill-tag:hover {
-  border-color: var(--aicon-purple-secondary);
-  color: var(--aicon-purple-primary);
-  background-color: var(--aicon-purple-light);
+  border-color: var(--color-primary-200);
+  color: var(--color-primary-700);
+  background-color: var(--color-primary-50);
 }
 
 /* Header Kecil (Kickers, Eyebrows, Badges, Table Headers, Labels) */
@@ -280,7 +325,7 @@ label,
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--aicon-purple-secondary);
+  color: var(--color-primary);
   display: block;
   margin-bottom: 0.5rem;
 }
@@ -295,7 +340,7 @@ label,
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.025em;
-  color: var(--aicon-text-primary);
+  color: var(--color-text-primary);
 }
 
 @media (min-width: 768px) {
@@ -311,7 +356,7 @@ label,
 .section-description {
   font-size: 0.9375rem;
   line-height: 1.6;
-  color: var(--aicon-text-secondary);
+  color: var(--color-text-secondary);
   max-width: 38rem;
   margin-top: 0.75rem;
 }
@@ -324,15 +369,15 @@ label,
 
 /* Corporate Surface Cards (Flat Enterprise) */
 .surface-card {
-  background-color: var(--aicon-surface);
-  border: 1px solid var(--aicon-border);
+  background-color: var(--color-card-bg);
+  border: 1px solid var(--color-card-border);
   border-radius: var(--radius-2xl);
   box-shadow: none;
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .surface-card:hover {
-  border-color: #D2BBE8;
+  border-color: var(--color-primary-200);
 }
 
 /* Sunburst animation/graphic utility (Preserved) */

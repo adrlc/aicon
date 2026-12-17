@@ -55,13 +55,13 @@ export const UbeLoadingState: React.FC<UbeLoadingStateProps> = ({
   const spinnerBlock = (
     <div className="flex flex-col items-center justify-center text-center gap-3.5">
       <div className="relative h-12 w-12 flex items-center justify-center" aria-hidden="true">
-        <div className="absolute inset-0 rounded-full border-[3.5px] border-[#E8D2FA]" />
-        <div className="h-12 w-12 rounded-full border-[3.5px] border-[#7626A8] border-t-transparent animate-spin" />
+        <div className="absolute inset-0 rounded-full border-[3.5px] border-[#E8E1EF]" />
+        <div className="h-12 w-12 rounded-full border-[3.5px] border-[#8B3FC7] border-t-transparent animate-spin" />
       </div>
       <div className="space-y-1">
-        <p className="text-sm font-extrabold text-[#211333] font-heading">{title}</p>
+        <p className="text-sm font-extrabold text-[#241B2B] font-heading">{title}</p>
         {subtitle && (
-          <p className="text-xs text-[#746A80] max-w-xs mx-auto leading-relaxed">
+          <p className="text-xs text-[#756B7D] max-w-xs mx-auto leading-relaxed">
             {subtitle}
           </p>
         )}
@@ -79,9 +79,9 @@ export const UbeLoadingState: React.FC<UbeLoadingStateProps> = ({
           e.preventDefault();
           e.stopPropagation();
         }}
-        className={`fixed inset-0 z-[9999] bg-[#F8F5FC] flex flex-col items-center justify-center p-6 cursor-wait select-none ${className}`}
+        className={`fixed inset-0 z-[9999] bg-[#F8F5FD] flex flex-col items-center justify-center p-6 cursor-wait select-none ${className}`}
       >
-        <div className="rounded-2xl border border-[#E8E0EF] bg-white px-9 py-8 shadow-[0_18px_48px_-14px_rgba(84,26,131,0.22)]">
+        <div className="rounded-2xl border border-[#E8E1EF] bg-white px-9 py-8 shadow-[0_18px_48px_-14px_rgba(84,26,131,0.22)]">
           {spinnerBlock}
         </div>
       </div>
@@ -103,9 +103,9 @@ export const UbeLoadingState: React.FC<UbeLoadingStateProps> = ({
           e.preventDefault();
           e.stopPropagation();
         }}
-        className={`fixed inset-0 z-[9999] bg-[#211333]/35 backdrop-blur-xs flex flex-col items-center justify-center p-6 cursor-wait select-none pointer-events-auto ${className}`}
+        className={`fixed inset-0 z-[9999] bg-[#241B2B]/35 backdrop-blur-xs flex flex-col items-center justify-center p-6 cursor-wait select-none pointer-events-auto ${className}`}
       >
-        <div className="rounded-2xl border border-[#E8E0EF] bg-white px-9 py-7 shadow-[0_20px_50px_-14px_rgba(33,19,51,0.38)] animate-in fade-in zoom-in-95 duration-150">
+        <div className="rounded-2xl border border-[#E8E1EF] bg-white px-9 py-7 shadow-[0_20px_50px_-14px_rgba(33,19,51,0.38)] animate-in fade-in zoom-in-95 duration-150">
           {spinnerBlock}
         </div>
       </div>

@@ -107,13 +107,13 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
     if (!isPopoverOpen) return null;
     return (
       <div
-        className={`absolute z-50 rounded-2xl border border-[#E8E0EF] bg-white shadow-[0_14px_38px_-12px_rgba(33,19,51,0.28)] p-2 text-[#211333] ${
+        className={`absolute z-50 rounded-2xl border border-[#E8E1EF] bg-white shadow-[0_14px_38px_-12px_rgba(36,27,43,0.24)] p-2 text-[#241B2B] ${
           collapsed ? 'left-full bottom-3 ml-2 w-60' : 'bottom-full left-3 right-3 mb-2'
         }`}
       >
-        <div className="px-3 py-2 border-b border-[#EFEBF5] mb-1">
-          <p className="text-xs font-bold text-[#211333] truncate">{displayName}</p>
-          <p className="text-[11px] text-[#746A80] truncate">{displayEmail}</p>
+        <div className="px-3 py-2 border-b border-[#E8E1EF] mb-1">
+          <p className="text-xs font-bold text-[#241B2B] truncate">{displayName}</p>
+          <p className="text-[11px] text-[#756B7D] truncate">{displayEmail}</p>
         </div>
 
         <button
@@ -122,9 +122,9 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
             setIsPopoverOpen(false);
             setIsProfileModalOpen(true);
           }}
-          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#211333] hover:bg-[#F8F2FD] hover:text-[#541A83] transition-colors"
+          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#241B2B] hover:bg-[#F8F5FC] hover:text-[#32114E] transition-colors"
         >
-          <User className="h-4 w-4 text-[#7626A8]" />
+          <User className="h-4 w-4 text-[#4B1C75]" />
           <span>Profil Akun</span>
         </button>
 
@@ -134,9 +134,9 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
             setIsPopoverOpen(false);
             setIsPasswordModalOpen(true);
           }}
-          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#211333] hover:bg-[#F8F2FD] hover:text-[#541A83] transition-colors"
+          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#241B2B] hover:bg-[#F8F5FC] hover:text-[#32114E] transition-colors"
         >
-          <KeyRound className="h-4 w-4 text-[#7626A8]" />
+          <KeyRound className="h-4 w-4 text-[#4B1C75]" />
           <span>Ubah Kata Sandi</span>
         </button>
 
@@ -147,14 +147,14 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
               setIsPopoverOpen(false);
               onGoToPublic();
             }}
-            className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#211333] hover:bg-[#F8F2FD] hover:text-[#541A83] transition-colors"
+            className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#241B2B] hover:bg-[#F8F5FC] hover:text-[#32114E] transition-colors"
           >
-            <ExternalLink className="h-4 w-4 text-[#7626A8]" />
+            <ExternalLink className="h-4 w-4 text-[#4B1C75]" />
             <span>Website AICON</span>
           </button>
         )}
 
-        <div className="my-1 border-t border-[#EFEBF5]" />
+        <div className="my-1 border-t border-[#E8E1EF]" />
 
         <button
           type="button"
@@ -174,12 +174,12 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
   const renderSidebarContent = (collapsed: boolean) => {
     if (collapsed) {
       return (
-        <div className="flex flex-col h-full bg-[#4B1A74] text-white select-none relative items-center justify-between py-4">
+        <div className="flex flex-col h-full bg-[#4B1C75] text-white select-none relative items-center justify-between py-4">
           <div className="flex flex-col items-center gap-4 w-full px-2">
             <button
               type="button"
               onClick={onToggleCollapse}
-              className="p-2 rounded-xl hover:bg-white/10 transition-colors"
+              className="p-2 rounded-xl hover:bg-[#3D155F] transition-colors"
               title="Perluas Sidebar"
               aria-label="Perluas Sidebar"
             >
@@ -197,13 +197,13 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
                     title={item.label}
                     className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
                       isActive
-                        ? 'bg-[#EFE5FB] text-[#541A83]'
-                        : 'text-white/80 hover:bg-white/10 hover:text-white'
+                        ? 'bg-[#F1EAF8] text-[#32114E]'
+                        : 'text-white hover:bg-[#3D155F]'
                     }`}
                   >
                     {item.icon}
                     {item.badgeType === 'revision' && (
-                      <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#E6A323]" />
+                      <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#D9820B]" />
                     )}
                   </button>
                 );
@@ -216,7 +216,7 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
               <button
                 type="button"
                 onClick={onToggleCollapse}
-                className="p-2 rounded-xl text-white/75 hover:bg-white/10 hover:text-white transition-colors"
+                className="p-2 rounded-xl text-white/85 hover:bg-[#3D155F] hover:text-white transition-colors"
                 title="Perluas sidebar"
               >
                 <PanelLeftOpen className="h-4 w-4" />
@@ -225,7 +225,7 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
             <button
               type="button"
               onClick={() => setIsPopoverOpen(!isPopoverOpen)}
-              className="h-9 w-9 rounded-full bg-[#A34BE0] text-white text-xs font-bold flex items-center justify-center border border-white/25 hover:opacity-95"
+              className="h-9 w-9 rounded-full bg-[#8B3FC7] text-white text-xs font-bold flex items-center justify-center border border-white/25 hover:opacity-95"
               title={displayName}
             >
               {initials}
@@ -237,10 +237,10 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
     }
 
     return (
-      <div className="relative flex flex-col h-full bg-[#4B1A74] text-white select-none overflow-hidden">
-        {/* Subtle decorative diagonal purple band (top-right, matching mockup) */}
+      <div className="relative flex flex-col h-full bg-[#4B1C75] text-white select-none overflow-hidden">
+        {/* Subtle decorative diagonal band */}
         <div
-          className="pointer-events-none absolute -top-6 -right-10 h-32 w-28 rotate-12 bg-white/6"
+          className="pointer-events-none absolute -top-6 -right-10 h-32 w-28 rotate-12 bg-white/5"
           aria-hidden="true"
         />
 
@@ -248,7 +248,7 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
         <div className="relative z-10 px-5 pt-5 pb-4 flex items-start justify-between gap-2">
           <div>
             <AiconLogo variant="light" height={21} showYear />
-            <p className="mt-1.5 text-xs font-medium text-[#E6D8F5]">
+            <p className="mt-1.5 text-xs font-medium text-[#F1EAF8]/85">
               Circle Workspace
             </p>
           </div>
@@ -256,7 +256,7 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
             <button
               type="button"
               onClick={onCloseMobile}
-              className="lg:hidden rounded-lg p-1.5 text-white/80 hover:bg-white/10 hover:text-white"
+              className="lg:hidden rounded-lg p-1.5 text-white/85 hover:bg-[#3D155F] hover:text-white"
               aria-label="Tutup menu"
             >
               <X className="h-5 w-5" />
@@ -278,12 +278,12 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
                 }}
                 className={`w-full flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-xs sm:text-[13.5px] transition-colors ${
                   isActive
-                    ? 'bg-[#EFE5FB] text-[#541A83] font-bold'
-                    : 'text-white/85 hover:bg-white/10 hover:text-white font-medium'
+                    ? 'bg-[#F1EAF8] text-[#32114E] font-bold'
+                    : 'text-white hover:bg-[#3D155F] font-medium'
                 }`}
               >
                 <span className="flex items-center gap-3 min-w-0">
-                  <span className={isActive ? 'text-[#541A83]' : 'text-white/80'}>
+                  <span className={isActive ? 'text-[#32114E]' : 'text-white/85'}>
                     {item.icon}
                   </span>
                   <span className="truncate">{item.label}</span>
@@ -293,8 +293,8 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
                   <span
                     className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold leading-none ${
                       isActive
-                        ? 'bg-[#541A83] text-white'
-                        : 'bg-white text-[#541A83]'
+                        ? 'bg-[#4B1C75] text-white'
+                        : 'bg-white text-[#32114E]'
                     }`}
                   >
                     {item.badge}
@@ -302,7 +302,7 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
                 )}
 
                 {item.badge && item.badgeType === 'revision' && (
-                  <span className="shrink-0 rounded-full bg-[#FEF3C7] text-[#92400E] px-2 py-0.5 text-[10px] font-bold leading-none">
+                  <span className="shrink-0 rounded-full bg-[#FEF5E7] text-[#B45309] px-2 py-0.5 text-[10px] font-bold leading-none">
                     {item.badge}
                   </span>
                 )}
@@ -311,28 +311,28 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
           })}
         </nav>
 
-        {/* Convention Context Card (Bottom-middle of sidebar, matching mockup) */}
+        {/* Convention Context Card */}
         <div className="relative z-10 px-3.5 pb-3">
-          <div className="rounded-xl bg-white/8 border border-white/12 p-3.5 text-[11.5px] space-y-2">
+          <div className="rounded-xl bg-[#3D155F]/85 border border-white/12 p-3.5 text-[11.5px] space-y-2">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/12">
-              <span className="font-semibold text-white/90">Convention Context</span>
+              <span className="font-semibold text-white/95">Convention Context</span>
               <span className="rounded-full bg-[#16A36A] text-white px-2 py-0.5 text-[10px] font-bold leading-none">
                 Active
               </span>
             </div>
-            <div className="flex items-center justify-between text-white/75">
+            <div className="flex items-center justify-between text-[#F1EAF8]/80">
               <span>Convention</span>
               <span className="font-bold text-white">AICON 2027</span>
             </div>
-            <div className="flex items-center justify-between text-white/75">
+            <div className="flex items-center justify-between text-[#F1EAF8]/80">
               <span>Circle ID</span>
               <span className="font-mono font-bold text-white">{participation.circleId}</span>
             </div>
-            <div className="flex items-center justify-between text-white/75">
+            <div className="flex items-center justify-between text-[#F1EAF8]/80">
               <span>Participation</span>
               <span className="font-mono font-bold text-white">{participation.participationId}</span>
             </div>
-            <div className="flex items-center justify-between text-white/75">
+            <div className="flex items-center justify-between text-[#F1EAF8]/80">
               <span>Registration Seq.</span>
               <span className="font-mono font-bold text-white">
                 #{String(participation.registrationSequence || 1).padStart(2, '0')}
@@ -347,20 +347,20 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
           <button
             type="button"
             onClick={() => setIsPopoverOpen(!isPopoverOpen)}
-            className="w-full flex items-center justify-between gap-2.5 rounded-xl p-1.5 hover:bg-white/10 transition-colors text-left"
+            className="w-full flex items-center justify-between gap-2.5 rounded-xl p-1.5 hover:bg-[#3D155F] transition-colors text-left"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="h-9 w-9 rounded-full bg-[#A34BE0] text-white text-xs font-bold flex items-center justify-center shrink-0">
+              <div className="h-9 w-9 rounded-full bg-[#8B3FC7] text-white text-xs font-bold flex items-center justify-center shrink-0">
                 {initials}
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-bold text-white uppercase truncate">{displayName}</p>
-                <p className="text-[11px] text-[#E6D8F5] truncate">
+                <p className="text-[11px] text-[#F1EAF8]/85 truncate">
                   Circle Leader · {user.username}
                 </p>
               </div>
             </div>
-            <ChevronDown className="h-4 w-4 text-white/70 shrink-0" />
+            <ChevronDown className="h-4 w-4 text-white/80 shrink-0" />
           </button>
         </div>
       </div>
@@ -382,7 +382,7 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-[#211333]/50"
+            className="fixed inset-0 bg-[#241B2B]/50"
             onClick={onCloseMobile}
             aria-hidden="true"
           />

@@ -786,23 +786,23 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
   return (
     <div className="space-y-4">
       {/* 1. Compact Progress Summary Bar (Replaces Large Duplicate Header Cards) */}
-      <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[#475569]">
-          <span className="font-bold text-[#1E293B]">Ringkasan Progres:</span>
+      <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[#756B7D]">
+          <span className="font-bold text-[#241B2B]">Ringkasan Progres:</span>
           <span>
-            <strong className="text-[#12263A]">{rootCauses.length}</strong> Akar Masalah
+            <strong className="text-[#241B2B]">{rootCauses.length}</strong> Akar Masalah
           </span>
-          <span className="text-[#CBD5E1] hidden sm:inline">•</span>
+          <span className="text-[#E8E1EF] hidden sm:inline">•</span>
           <span>
-            <strong className="text-[#008FA8]">{alternatives.length}</strong> Alternatif
+            <strong className="text-[#4B1C75]">{alternatives.length}</strong> Alternatif
           </span>
-          <span className="text-[#CBD5E1] hidden sm:inline">•</span>
+          <span className="text-[#E8E1EF] hidden sm:inline">•</span>
           <span>
             <strong className="text-emerald-700">{selectedCount}</strong>/{rootCauses.length} Solusi Terpilih
           </span>
-          <span className="text-[#CBD5E1] hidden sm:inline">•</span>
+          <span className="text-[#E8E1EF] hidden sm:inline">•</span>
           <span>
-            <strong className="text-[#12263A]">{actionPlans.length}</strong> Rencana 5W2H
+            <strong className="text-[#241B2B]">{actionPlans.length}</strong> Rencana 5W2H
           </span>
         </div>
 
@@ -815,14 +815,14 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
       </div>
 
       {/* 2. Simplified Clean Three-Tab Navigation */}
-      <div className="flex items-center gap-6 border-b border-[#E2E8F0] overflow-x-auto text-xs">
+      <div className="flex items-center gap-6 border-b border-[#E8E1EF] overflow-x-auto text-xs">
         <button
           type="button"
           onClick={() => onTabChange('coverage')}
           className={`pb-2.5 font-semibold whitespace-nowrap transition border-b-2 -mb-px ${
             activeTab === 'coverage'
-              ? 'border-[#008FA8] text-[#006F80] font-bold'
-              : 'border-transparent text-[#64748B] hover:text-[#1E293B]'
+              ? 'border-[#4B1C75] text-[#4B1C75] font-bold'
+              : 'border-transparent text-[#756B7D] hover:text-[#241B2B]'
           }`}
         >
           1. Cakupan Akar Masalah
@@ -833,8 +833,8 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
           onClick={() => onTabChange('alternatives')}
           className={`pb-2.5 font-semibold whitespace-nowrap transition border-b-2 -mb-px ${
             activeTab === 'alternatives'
-              ? 'border-[#008FA8] text-[#006F80] font-bold'
-              : 'border-transparent text-[#64748B] hover:text-[#1E293B]'
+              ? 'border-[#4B1C75] text-[#4B1C75] font-bold'
+              : 'border-transparent text-[#756B7D] hover:text-[#241B2B]'
           }`}
         >
           2. Alternatif Solusi & Matriks
@@ -845,8 +845,8 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
           onClick={() => onTabChange('plan')}
           className={`pb-2.5 font-semibold whitespace-nowrap transition border-b-2 -mb-px ${
             activeTab === 'plan'
-              ? 'border-[#008FA8] text-[#006F80] font-bold'
-              : 'border-transparent text-[#64748B] hover:text-[#1E293B]'
+              ? 'border-[#4B1C75] text-[#4B1C75] font-bold'
+              : 'border-transparent text-[#756B7D] hover:text-[#241B2B]'
           }`}
         >
           3. Rencana Terpilih (5W2H)
@@ -858,13 +858,13 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
         <div className="space-y-4">
           {/* Collapsible Concise Guidance */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <p className="text-[#64748B]">
+            <p className="text-[#756B7D]">
               Seluruh akar masalah Step 4 masuk otomatis dan wajib memiliki minimal 2 alternatif solusi serta rencana 5W2H.
             </p>
             <button
               type="button"
               onClick={() => setShowGuidance(v => !v)}
-              className="text-[11px] font-semibold text-[#008FA8] hover:underline flex items-center gap-1 shrink-0"
+              className="text-[11px] font-semibold text-[#4B1C75] hover:underline flex items-center gap-1 shrink-0"
             >
               <span>{showGuidance ? 'Tutup panduan' : 'Panduan QCC'}</span>
               <ChevronDown className={`h-3 w-3 transition-transform ${showGuidance ? 'rotate-180' : ''}`} />
@@ -872,8 +872,8 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
           </div>
 
           {showGuidance && (
-            <div className="rounded-xl border border-[#B8E2E8] bg-[#F0FAFB] p-3 text-xs text-[#204E5F] space-y-1">
-              <p className="font-bold text-[#006F80]">Ketentuan Metodologi Step 5:</p>
+            <div className="rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] p-3 text-xs text-[#241B2B] space-y-1">
+              <p className="font-bold text-[#4B1C75]">Ketentuan Metodologi Step 5:</p>
               <ul className="list-disc pl-5 space-y-0.5 text-[11px]">
                 <li>Seluruh akar masalah Step 4 wajib memiliki solusi terpilih dan minimal satu rencana tindakan perbaikan.</li>
                 <li>Minimal dua alternatif solusi per akar masalah untuk diperbandingkan secara objektif.</li>
@@ -884,13 +884,13 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
 
           {/* Empty State (Compact) */}
           {rootCauses.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#DCE5EC] bg-[#F8FAFC] p-6 text-center space-y-2">
-              <div className="text-xs font-bold text-[#1E293B]">Belum ada akar masalah</div>
-              <p className="text-xs text-[#64748B]">Akar masalah dari Step 4 akan muncul di sini setelah diverifikasi.</p>
+            <div className="rounded-xl border border-dashed border-[#E8E1EF] bg-[#F8F5FD] p-6 text-center space-y-2">
+              <div className="text-xs font-bold text-[#241B2B]">Belum ada akar masalah</div>
+              <p className="text-xs text-[#756B7D]">Akar masalah dari Step 4 akan muncul di sini setelah diverifikasi.</p>
               <button
                 type="button"
                 onClick={() => onNavigateToStep(4)}
-                className="inline-flex items-center gap-1 text-xs font-bold text-[#008FA8] hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#4B1C75] hover:underline"
               >
                 <span>Buka Step 4</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -899,19 +899,19 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
           ) : (
             <div className="space-y-3">
               {/* Desktop Table View */}
-              <div className="hidden md:block overflow-x-auto rounded-xl border border-[#E2E8F0]">
+              <div className="hidden md:block overflow-x-auto rounded-xl border border-[#E8E1EF]">
                 <table className="w-full border-collapse text-left text-xs">
-                  <thead className="bg-[#F8FAFC] text-[#475569] font-bold">
+                  <thead className="bg-[#F8F5FD] text-[#756B7D] font-bold">
                     <tr>
-                      <th className="py-2.5 px-3 border-b border-r border-[#E2E8F0] w-10 text-center">No</th>
-                      <th className="py-2.5 px-3 border-b border-r border-[#E2E8F0] w-2/5">Akar Masalah (Step 4)</th>
-                      <th className="py-2.5 px-3 border-b border-r border-[#E2E8F0] w-1/4">Solusi Terpilih</th>
-                      <th className="py-2.5 px-3 border-b border-r border-[#E2E8F0] text-center w-28">Rencana 5W2H</th>
-                      <th className="py-2.5 px-3 border-b border-r border-[#E2E8F0] text-center w-36">Status</th>
-                      <th className="py-2.5 px-3 border-b border-[#E2E8F0] text-center w-36">Aksi</th>
+                      <th className="py-2.5 px-3 border-b border-r border-[#E8E1EF] w-10 text-center">No</th>
+                      <th className="py-2.5 px-3 border-b border-r border-[#E8E1EF] w-2/5">Akar Masalah (Step 4)</th>
+                      <th className="py-2.5 px-3 border-b border-r border-[#E8E1EF] w-1/4">Solusi Terpilih</th>
+                      <th className="py-2.5 px-3 border-b border-r border-[#E8E1EF] text-center w-28">Rencana 5W2H</th>
+                      <th className="py-2.5 px-3 border-b border-r border-[#E8E1EF] text-center w-36">Status</th>
+                      <th className="py-2.5 px-3 border-b border-[#E8E1EF] text-center w-36">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#EEF2F6]">
+                  <tbody className="divide-y divide-[#F8F5FD]">
                     {rootCauses.map((rc, idx) => {
                       const handling = getRootCauseHandlingStatus(rc.id);
                       const rcAlts = alternatives.filter(a => a.rootCauseId === rc.id);
@@ -920,13 +920,13 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                       const rcPlans = actionPlans.filter(p => p.rootCauseIds.includes(rc.id));
 
                       return (
-                        <tr key={rc.id} className="hover:bg-[#F8FAFC] transition">
-                          <td className="py-3 px-3 text-center font-bold text-[#64748B] border-r border-[#EEF2F6]">
+                        <tr key={rc.id} className="hover:bg-[#F8F5FC] transition">
+                          <td className="py-3 px-3 text-center font-bold text-[#756B7D] border-r border-[#F8F5FD]">
                             {idx + 1}
                           </td>
-                          <td className="py-3 px-3 border-r border-[#EEF2F6]">
+                          <td className="py-3 px-3 border-r border-[#F8F5FD]">
                             <div className="flex items-center gap-1.5">
-                              <span className="font-bold text-[#12263A]">{rc.rootCause}</span>
+                              <span className="font-bold text-[#241B2B]">{rc.rootCause}</span>
                               <span
                                 className={`rounded px-1.5 py-0.2 text-[9px] font-semibold shrink-0 ${
                                   rc.status === 'Didukung bukti'
@@ -938,17 +938,17 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                               </span>
                             </div>
                             {rc.whyChain && (
-                              <p className="mt-1 text-[11px] text-[#64748B] line-clamp-1">
-                                <span className="font-medium text-[#475569]">Alur:</span> {rc.whyChain}
+                              <p className="mt-1 text-[11px] text-[#756B7D] line-clamp-1">
+                                <span className="font-medium text-[#756B7D]">Alur:</span> {rc.whyChain}
                               </p>
                             )}
                           </td>
-                          <td className="py-3 px-3 border-r border-[#EEF2F6]">
-                            <div className="text-[11px] text-[#64748B] mb-0.5">
+                          <td className="py-3 px-3 border-r border-[#F8F5FD]">
+                            <div className="text-[11px] text-[#756B7D] mb-0.5">
                               {rcAlts.length} Alternatif Terdaftar
                             </div>
                             {selectedAlt ? (
-                              <div className="font-bold text-[#0F172A] flex items-center gap-1">
+                              <div className="font-bold text-[#241B2B] flex items-center gap-1">
                                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                                 <span className="line-clamp-1">{selectedAlt.name}</span>
                               </div>
@@ -958,16 +958,16 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                               </span>
                             )}
                           </td>
-                          <td className="py-3 px-3 border-r border-[#EEF2F6] text-center">
+                          <td className="py-3 px-3 border-r border-[#F8F5FD] text-center">
                             <span
                               className={`font-semibold ${
-                                rcPlans.length > 0 ? 'text-[#12263A]' : 'text-amber-700'
+                                rcPlans.length > 0 ? 'text-[#241B2B]' : 'text-amber-700'
                               }`}
                             >
                               {rcPlans.length} Tindakan
                             </span>
                           </td>
-                          <td className="py-3 px-3 border-r border-[#EEF2F6] text-center">
+                          <td className="py-3 px-3 border-r border-[#F8F5FD] text-center">
                             <span
                               className={`inline-block rounded px-2 py-0.5 text-[10px] font-semibold ${
                                 handling.color === 'emerald'
@@ -987,7 +987,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                                 setSelectedRootCauseId(rc.id);
                                 onTabChange('alternatives');
                               }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1 text-xs font-semibold text-[#006F80] hover:bg-[#F0FAFB] transition shadow-2xs"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition shadow-2xs"
                             >
                               <span>Evaluasi</span>
                               <ArrowRight className="h-3 w-3" />
@@ -1012,10 +1012,10 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                   return (
                     <div
                       key={rc.id}
-                      className="rounded-xl border border-[#E2E8F0] bg-white p-3.5 space-y-2 text-xs shadow-2xs"
+                      className="rounded-xl border border-[#E8E1EF] bg-white p-3.5 space-y-2 text-xs shadow-2xs"
                     >
-                      <div className="flex items-center justify-between gap-2 border-b border-[#F1F5F9] pb-2">
-                        <span className="text-[10px] font-bold text-[#64748B] uppercase">
+                      <div className="flex items-center justify-between gap-2 border-b border-[#F8F5FD] pb-2">
+                        <span className="text-[10px] font-bold text-[#756B7D] uppercase">
                           Akar Masalah #{idx + 1}
                         </span>
                         <span
@@ -1029,29 +1029,29 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                         </span>
                       </div>
 
-                      <h4 className="font-bold text-[#12263A] leading-snug">{rc.rootCause}</h4>
+                      <h4 className="font-bold text-[#241B2B] leading-snug">{rc.rootCause}</h4>
 
-                      <div className="text-[11px] text-[#475569] space-y-0.5">
+                      <div className="text-[11px] text-[#756B7D] space-y-0.5">
                         <div>
-                          <span className="text-[#64748B]">Solusi Terpilih: </span>
-                          <span className="font-semibold text-[#12263A]">
+                          <span className="text-[#756B7D]">Solusi Terpilih: </span>
+                          <span className="font-semibold text-[#241B2B]">
                             {selectedAlt ? selectedAlt.name : 'Belum dipilih'} ({rcAlts.length} opsi)
                           </span>
                         </div>
                         <div>
-                          <span className="text-[#64748B]">Rencana 5W2H: </span>
-                          <span className="font-semibold text-[#12263A]">{rcPlans.length} Tindakan</span>
+                          <span className="text-[#756B7D]">Rencana 5W2H: </span>
+                          <span className="font-semibold text-[#241B2B]">{rcPlans.length} Tindakan</span>
                         </div>
                       </div>
 
-                      <div className="pt-2 border-t border-[#F1F5F9]">
+                      <div className="pt-2 border-t border-[#F8F5FD]">
                         <button
                           type="button"
                           onClick={() => {
                             setSelectedRootCauseId(rc.id);
                             onTabChange('alternatives');
                           }}
-                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#DCE5EC] bg-white py-1.5 text-xs font-semibold text-[#006F80] hover:bg-[#F0FAFB]"
+                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white py-1.5 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC]"
                         >
                           <span>Evaluasi Alternatif</span>
                           <ArrowRight className="h-3 w-3" />
@@ -1070,15 +1070,15 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
       {activeTab === 'alternatives' && (
         <div className="space-y-4">
           {rootCauses.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#DCE5EC] bg-[#F8FAFC] p-6 text-center space-y-2">
-              <div className="text-xs font-bold text-[#1E293B]">Belum ada akar masalah dari Step 4</div>
-              <p className="text-xs text-[#64748B]">
+            <div className="rounded-xl border border-dashed border-[#E8E1EF] bg-[#F8F5FD] p-6 text-center space-y-2">
+              <div className="text-xs font-bold text-[#241B2B]">Belum ada akar masalah dari Step 4</div>
+              <p className="text-xs text-[#756B7D]">
                 Silakan daftarkan dan verifikasi akar masalah di Step 4 terlebih dahulu sebelum mengevaluasi alternatif solusi.
               </p>
               <button
                 type="button"
                 onClick={() => onNavigateToStep(4)}
-                className="inline-flex items-center gap-1 text-xs font-bold text-[#008FA8] hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#4B1C75] hover:underline"
               >
                 <span>Buka Step 4</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -1089,7 +1089,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
               {/* Root Cause Selector Bar */}
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#12263A]">Pilih Akar Masalah:</span>
+                  <span className="text-xs font-bold text-[#241B2B]">Pilih Akar Masalah:</span>
                 </div>
 
                 {/* Horizontal Pill Selector */}
@@ -1103,8 +1103,8 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                         onClick={() => setSelectedRootCauseId(rc.id)}
                         className={`shrink-0 rounded-lg border px-3 py-1.5 text-left text-xs transition ${
                           isCurrent
-                            ? 'border-[#008FA8] bg-[#E8F7F9] text-[#006F80] font-bold ring-1 ring-[#008FA8]/30'
-                            : 'border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] text-[#475569]'
+                            ? 'border-[#4B1C75] bg-[#F1EAF8] text-[#4B1C75] font-bold ring-1 ring-[#DDC9EB]/30'
+                            : 'border-[#E8E1EF] bg-white hover:bg-[#F8F5FC] text-[#756B7D]'
                         }`}
                       >
                         <span>AM #{idx + 1}: {rc.rootCause.slice(0, 30)}{rc.rootCause.length > 30 ? '...' : ''}</span>
@@ -1115,12 +1115,12 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
 
                 {/* Active Root Cause Banner */}
                 {activeRootCause && (
-                  <div className="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="rounded-lg bg-[#F8F5FD] border border-[#E8E1EF] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="min-w-0">
-                      <span className="font-bold text-[#12263A] mr-1.5">Fokus:</span>
-                      <span className="text-[#334155]">{activeRootCause.rootCause}</span>
+                      <span className="font-bold text-[#241B2B] mr-1.5">Fokus:</span>
+                      <span className="text-[#241B2B]">{activeRootCause.rootCause}</span>
                     </div>
-                    <span className="shrink-0 text-[11px] font-semibold text-[#008FA8]">
+                    <span className="shrink-0 text-[11px] font-semibold text-[#4B1C75]">
                       {activeAlternatives.length} Alternatif Terdaftar
                     </span>
                   </div>
@@ -1131,22 +1131,22 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs">
-                    <span className="font-bold text-[#12263A]">Matriks Evaluasi Alternatif</span>
-                    <span className="text-[#64748B] ml-2">(Skor 1–10, bobot sama, rata-rata aritmatika)</span>
+                    <span className="font-bold text-[#241B2B]">Matriks Evaluasi Alternatif</span>
+                    <span className="text-[#756B7D] ml-2">(Skor 1–10, bobot sama, rata-rata aritmatika)</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setShowAspectModal(true)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC]"
                     >
-                      <HelpCircle className="h-3 w-3 text-[#008FA8]" />
+                      <HelpCircle className="h-3 w-3 text-[#4B1C75]" />
                       <span>Atur Aspek ({aspects.length})</span>
                     </button>
                     <button
                       type="button"
                       onClick={openAddAlternativeModal}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#008FA8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#007B91] transition shadow-2xs"
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#8B3FC7] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#8B3FC7] transition shadow-2xs"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       <span>Tambah Alternatif</span>
@@ -1163,12 +1163,12 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
 
                 {/* Empty State Alternatives */}
                 {activeAlternatives.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[#DCE5EC] bg-[#F8FAFC] p-5 text-center space-y-2">
-                    <div className="text-xs font-semibold text-[#64748B]">Belum ada alternatif solusi untuk akar masalah ini.</div>
+                  <div className="rounded-xl border border-dashed border-[#E8E1EF] bg-[#F8F5FD] p-5 text-center space-y-2">
+                    <div className="text-xs font-semibold text-[#756B7D]">Belum ada alternatif solusi untuk akar masalah ini.</div>
                     <button
                       type="button"
                       onClick={openAddAlternativeModal}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[#008FA8] hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#4B1C75] hover:underline"
                     >
                       <Plus className="h-3 w-3" />
                       <span>Tambah Alternatif Solusi</span>
@@ -1177,17 +1177,17 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                 ) : (
               <div className="space-y-4">
                 {/* Clean Table */}
-                <div className="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+                <div className="overflow-x-auto rounded-xl border border-[#E8E1EF]">
                   <table className="w-full border-collapse text-left text-xs">
-                    <thead className="bg-[#F8FAFC]">
+                    <thead className="bg-[#F8F5FD]">
                       <tr>
-                        <th className="border-b border-r border-[#E2E8F0] p-2.5 font-bold text-[#334155] min-w-[180px]">
+                        <th className="border-b border-r border-[#E8E1EF] p-2.5 font-bold text-[#241B2B] min-w-[180px]">
                           Aspek Penilaian
                         </th>
                         {activeAlternatives.map((alt, i) => (
                           <th
                             key={alt.id}
-                            className="border-b border-r border-[#E2E8F0] p-2.5 font-bold text-[#12263A] min-w-[200px]"
+                            className="border-b border-r border-[#E8E1EF] p-2.5 font-bold text-[#241B2B] min-w-[200px]"
                           >
                             <div className="flex items-center justify-between gap-1">
                               <span>Opsi {String.fromCharCode(65 + i)}: {alt.name}</span>
@@ -1195,7 +1195,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                                 <button
                                   type="button"
                                   onClick={() => openEditAlternativeModal(alt)}
-                                  className="text-[#64748B] hover:text-[#008FA8]"
+                                  className="text-[#756B7D] hover:text-[#32114E]"
                                   title="Edit"
                                 >
                                   <Edit3 className="h-3 w-3" />
@@ -1210,23 +1210,23 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                                 </button>
                               </div>
                             </div>
-                            <p className="mt-0.5 text-[10px] font-normal text-[#64748B] line-clamp-1">
+                            <p className="mt-0.5 text-[10px] font-normal text-[#756B7D] line-clamp-1">
                               {alt.description}
                             </p>
                           </th>
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#EEF2F6]">
+                    <tbody className="divide-y divide-[#F8F5FD]">
                       {aspects.map(aspect => (
-                        <tr key={aspect.id} className="hover:bg-[#F8FAFC]">
-                          <td className="border-r border-[#EEF2F6] p-2.5 font-semibold text-[#334155]">
+                        <tr key={aspect.id} className="hover:bg-[#F8F5FC]">
+                          <td className="border-r border-[#F8F5FD] p-2.5 font-semibold text-[#241B2B]">
                             <div className="flex items-center justify-between gap-1">
                               <span>{aspect.name}</span>
                               <button
                                 type="button"
                                 onClick={() => setViewingAspectGuide(aspect)}
-                                className="text-[#94A3B8] hover:text-[#008FA8]"
+                                className="text-[#756B7D] hover:text-[#32114E]"
                                 title="Panduan skor"
                               >
                                 <HelpCircle className="h-3 w-3" />
@@ -1238,7 +1238,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                             return (
                               <td
                                 key={`${alt.id}-${aspect.id}`}
-                                className="border-r border-[#EEF2F6] p-1.5 text-center"
+                                className="border-r border-[#F8F5FD] p-1.5 text-center"
                               >
                                 <div className="flex items-center justify-center gap-1">
                                   <input
@@ -1248,13 +1248,13 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                                     placeholder="1–10"
                                     value={currentScore !== null && currentScore !== undefined ? currentScore : ''}
                                     onChange={e => handleScoreChange(alt.id, aspect.id, e.target.value)}
-                                    className={`w-14 rounded border px-1.5 py-1 text-center text-xs font-bold outline-none transition focus:border-[#008FA8] ${
+                                    className={`w-14 rounded border px-1.5 py-1 text-center text-xs font-bold outline-none transition focus:border-[#8B3FC7] ${
                                       currentScore === null || currentScore === undefined
                                         ? 'border-amber-300 bg-amber-50/50'
-                                        : 'border-[#CBD5E1] bg-white'
+                                        : 'border-[#E8E1EF] bg-white'
                                     }`}
                                   />
-                                  <span className="text-[10px] text-[#94A3B8]">/10</span>
+                                  <span className="text-[10px] text-[#756B7D]">/10</span>
                                 </div>
                               </td>
                             );
@@ -1263,8 +1263,8 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                       ))}
 
                       {/* Average Score Row */}
-                      <tr className="bg-[#F0FAFB] font-bold text-xs">
-                        <td className="border-r border-[#B8E2E8] p-2.5 text-[#006F80]">
+                      <tr className="bg-[#F1EAF8] font-bold text-xs">
+                        <td className="border-r border-[#DDC9EB] p-2.5 text-[#4B1C75]">
                           Skor Rata-rata
                         </td>
                         {activeAlternatives.map(alt => {
@@ -1274,11 +1274,11 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                           return (
                             <td
                               key={`avg-${alt.id}`}
-                              className="border-r border-[#B8E2E8] p-2.5 text-center"
+                              className="border-r border-[#DDC9EB] p-2.5 text-center"
                             >
                               {avg !== null ? (
                                 <div className="flex items-center justify-center gap-1.5">
-                                  <span className="text-sm font-black text-[#006F80]">
+                                  <span className="text-sm font-black text-[#4B1C75]">
                                     {avg.toFixed(1)}
                                   </span>
                                   {isHighest && (
@@ -1302,8 +1302,8 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                 </div>
 
                 {/* Solution Decision (Clean & Compact) */}
-                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-3">
-                  <div className="text-xs font-bold text-[#12263A]">
+                <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3.5 space-y-3">
+                  <div className="text-xs font-bold text-[#241B2B]">
                     Keputusan Solusi Terpilih:
                   </div>
 
@@ -1319,31 +1319,31 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                           onClick={() => handleSelectSolution(alt.id)}
                           className={`cursor-pointer rounded-lg border p-2.5 transition flex flex-col justify-between ${
                             isSelected
-                              ? 'border-[#008FA8] bg-white ring-1 ring-[#008FA8] shadow-2xs'
-                              : 'border-[#E2E8F0] bg-white hover:border-[#CBD5E1]'
+                              ? 'border-[#4B1C75] bg-white ring-1 ring-[#DDC9EB] shadow-2xs'
+                              : 'border-[#E8E1EF] bg-white hover:border-[#E8E1EF]'
                           }`}
                         >
                           <div>
                             <div className="flex items-center justify-between gap-1 mb-1">
-                              <span className="text-[10px] font-bold text-[#64748B] uppercase">
+                              <span className="text-[10px] font-bold text-[#756B7D] uppercase">
                                 Opsi {String.fromCharCode(65 + i)}
                               </span>
                               {isSelected ? (
-                                <span className="inline-flex items-center gap-0.5 rounded bg-[#008FA8] px-1.5 py-0.2 text-[9px] font-bold text-white">
+                                <span className="inline-flex items-center gap-0.5 rounded bg-[#8B3FC7] px-1.5 py-0.2 text-[9px] font-bold text-white">
                                   <Check className="h-2.5 w-2.5" />
                                   <span>Terpilih</span>
                                 </span>
                               ) : (
-                                <span className="text-[10px] text-[#64748B]">Pilih</span>
+                                <span className="text-[10px] text-[#756B7D]">Pilih</span>
                               )}
                             </div>
-                            <h5 className="text-xs font-bold text-[#12263A] line-clamp-1">
+                            <h5 className="text-xs font-bold text-[#241B2B] line-clamp-1">
                               {alt.name}
                             </h5>
                           </div>
-                          <div className="mt-2 pt-1.5 border-t border-[#F1F5F9] flex items-center justify-between text-[11px]">
-                            <span className="text-[#64748B]">Rata-rata:</span>
-                            <span className="font-bold text-[#12263A]">
+                          <div className="mt-2 pt-1.5 border-t border-[#F8F5FD] flex items-center justify-between text-[11px]">
+                            <span className="text-[#756B7D]">Rata-rata:</span>
+                            <span className="font-bold text-[#241B2B]">
                               {avg !== null ? `${avg.toFixed(1)}` : '—'}
                             </span>
                           </div>
@@ -1356,7 +1356,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                   {activeDecision?.selectedSolutionId && (
                     <div className="space-y-2 pt-1">
                       <div>
-                        <label className="block text-xs font-semibold text-[#12263A] mb-1">
+                        <label className="block text-xs font-semibold text-[#241B2B] mb-1">
                           Alasan Pemilihan Solusi <span className="text-rose-600">*</span>
                         </label>
                         <input
@@ -1364,7 +1364,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                           placeholder="Jelaskan alasan objektif mengapa solusi ini dipilih..."
                           value={activeDecision.selectionReason || ''}
                           onChange={e => handleUpdateSelectionReason(e.target.value)}
-                          className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                          className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                         />
                       </div>
 
@@ -1386,7 +1386,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                                     activeDecision.nonHighestReason || ''
                                   )
                                 }
-                                className={`w-full rounded border bg-white px-2 py-1 text-xs text-[#1E293B] outline-none transition focus:border-[#008FA8] ${
+                                className={`w-full rounded border bg-white px-2 py-1 text-xs text-[#241B2B] outline-none transition focus:border-[#8B3FC7] ${
                                   !activeDecision.nonHighestCategory?.trim()
                                     ? 'border-amber-400 bg-amber-50/50'
                                     : 'border-amber-300'
@@ -1416,7 +1416,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                                     e.target.value
                                   )
                                 }
-                                className={`w-full rounded border bg-white px-2 py-1 text-xs text-[#1E293B] outline-none transition focus:border-[#008FA8] ${
+                                className={`w-full rounded border bg-white px-2 py-1 text-xs text-[#241B2B] outline-none transition focus:border-[#8B3FC7] ${
                                   !activeDecision.nonHighestReason?.trim()
                                     ? 'border-amber-400 bg-amber-50/50'
                                     : 'border-amber-300'
@@ -1445,13 +1445,13 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
         <div className="space-y-4">
           {/* Collapsible 5W2H Guidance */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <p className="text-[#64748B]">
+            <p className="text-[#756B7D]">
               Kembangkan solusi terpilih menjadi rencana tindakan konkret 5W2H / RENANG.
             </p>
             <button
               type="button"
               onClick={() => setShow5W2HGuidance(v => !v)}
-              className="text-[11px] font-semibold text-[#008FA8] hover:underline flex items-center gap-1 shrink-0"
+              className="text-[11px] font-semibold text-[#4B1C75] hover:underline flex items-center gap-1 shrink-0"
             >
               <span>{show5W2HGuidance ? 'Tutup panduan' : 'Panduan 5W2H'}</span>
               <ChevronDown className={`h-3 w-3 transition-transform ${show5W2HGuidance ? 'rotate-180' : ''}`} />
@@ -1459,8 +1459,8 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
           </div>
 
           {show5W2HGuidance && (
-            <div className="rounded-xl border border-[#B8E2E8] bg-[#F0FAFB] p-3 text-xs text-[#204E5F] space-y-1">
-              <p className="font-bold text-[#006F80]">Prinsip 5W2H / RENANG:</p>
+            <div className="rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] p-3 text-xs text-[#241B2B] space-y-1">
+              <p className="font-bold text-[#4B1C75]">Prinsip 5W2H / RENANG:</p>
               <p className="text-[11px]">
                 Satu solusi dapat memiliki beberapa tindakan perbaikan. Satu tindakan dapat menangani beberapa akar masalah jika relevan.
               </p>
@@ -1470,11 +1470,11 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
           {/* Action Plan Header Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[#64748B]">Filter Akar Masalah:</span>
+              <span className="text-xs font-semibold text-[#756B7D]">Filter Akar Masalah:</span>
               <select
                 value={planFilterRootCauseId}
                 onChange={e => setPlanFilterRootCauseId(e.target.value)}
-                className="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                className="rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
               >
                 <option value="all">Semua ({actionPlans.length})</option>
                 {rootCauses.map((rc, idx) => (
@@ -1488,7 +1488,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
             <button
               type="button"
               onClick={() => openAddActionPlanModal()}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#008FA8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#007B91] transition shadow-2xs"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#8B3FC7] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#8B3FC7] transition shadow-2xs"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Tambah Tindakan (5W2H)</span>
@@ -1497,14 +1497,14 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
 
           {/* Empty State for Action Plans */}
           {filteredActionPlans.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#DCE5EC] bg-[#F8FAFC] p-6 text-center space-y-2">
-              <div className="text-xs font-semibold text-[#64748B]">
+            <div className="rounded-xl border border-dashed border-[#E8E1EF] bg-[#F8F5FD] p-6 text-center space-y-2">
+              <div className="text-xs font-semibold text-[#756B7D]">
                 Belum ada rencana tindakan 5W2H {planFilterRootCauseId !== 'all' ? 'untuk filter ini' : ''}.
               </div>
               <button
                 type="button"
                 onClick={() => openAddActionPlanModal()}
-                className="inline-flex items-center gap-1 text-xs font-bold text-[#008FA8] hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#4B1C75] hover:underline"
               >
                 <Plus className="h-3 w-3" />
                 <span>Tambah Rencana Tindakan</span>
@@ -1517,20 +1517,20 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                 {filteredActionPlans.map((plan, idx) => (
                   <div
                     key={plan.id || idx}
-                    className="rounded-xl border border-[#E2E8F0] bg-white p-3.5 space-y-2 text-xs shadow-2xs"
+                    className="rounded-xl border border-[#E8E1EF] bg-white p-3.5 space-y-2 text-xs shadow-2xs"
                   >
-                    <div className="flex items-start justify-between gap-2 border-b border-[#F1F5F9] pb-2">
+                    <div className="flex items-start justify-between gap-2 border-b border-[#F8F5FD] pb-2">
                       <div>
-                        <span className="text-[10px] font-bold uppercase text-[#008FA8]">
+                        <span className="text-[10px] font-bold uppercase text-[#4B1C75]">
                           Tindakan #{idx + 1}
                         </span>
-                        <h4 className="font-bold text-[#12263A]">{plan.what}</h4>
+                        <h4 className="font-bold text-[#241B2B]">{plan.what}</h4>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={() => openEditActionPlanModal(plan)}
-                          className="rounded p-1 text-[#64748B] hover:text-[#008FA8]"
+                          className="rounded p-1 text-[#756B7D] hover:text-[#32114E]"
                         >
                           <Edit3 className="h-3 w-3" />
                         </button>
@@ -1546,30 +1546,30 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
 
                     <div className="grid grid-cols-2 gap-2 text-[11px]">
                       <div>
-                        <span className="text-[#64748B] block">Why:</span>
-                        <span className="text-[#1E293B]">{plan.why || '—'}</span>
+                        <span className="text-[#756B7D] block">Why:</span>
+                        <span className="text-[#241B2B]">{plan.why || '—'}</span>
                       </div>
                       <div>
-                        <span className="text-[#64748B] block">Who (PIC):</span>
-                        <span className="text-[#1E293B] font-semibold">{plan.who || '—'}</span>
+                        <span className="text-[#756B7D] block">Who (PIC):</span>
+                        <span className="text-[#241B2B] font-semibold">{plan.who || '—'}</span>
                       </div>
                       <div>
-                        <span className="text-[#64748B] block">Where:</span>
-                        <span className="text-[#1E293B]">{plan.where || '—'}</span>
+                        <span className="text-[#756B7D] block">Where:</span>
+                        <span className="text-[#241B2B]">{plan.where || '—'}</span>
                       </div>
                       <div>
-                        <span className="text-[#64748B] block">When:</span>
-                        <span className="text-[#1E293B]">{plan.when || '—'}</span>
+                        <span className="text-[#756B7D] block">When:</span>
+                        <span className="text-[#241B2B]">{plan.when || '—'}</span>
                       </div>
                     </div>
 
-                    <div className="text-[11px] pt-1 border-t border-[#F1F5F9]">
-                      <span className="text-[#64748B]">How: </span>
-                      <span className="text-[#1E293B]">{plan.how || '—'}</span>
+                    <div className="text-[11px] pt-1 border-t border-[#F8F5FD]">
+                      <span className="text-[#756B7D]">How: </span>
+                      <span className="text-[#241B2B]">{plan.how || '—'}</span>
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] pt-1 border-t border-[#F1F5F9]">
-                      <span className="text-[#64748B]">Estimasi Biaya:</span>
+                    <div className="flex items-center justify-between text-[11px] pt-1 border-t border-[#F8F5FD]">
+                      <span className="text-[#756B7D]">Estimasi Biaya:</span>
                       <span className="font-bold text-emerald-700">{plan.howMuch || '—'}</span>
                     </div>
                   </div>
@@ -1577,35 +1577,35 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
               </div>
 
               {/* Desktop Clean Table */}
-              <div className="hidden lg:block overflow-x-auto rounded-xl border border-[#E2E8F0]">
+              <div className="hidden lg:block overflow-x-auto rounded-xl border border-[#E8E1EF]">
                 <table className="w-full border-collapse text-left text-xs">
-                  <thead className="bg-[#F8FAFC] text-[#475569] font-bold">
+                  <thead className="bg-[#F8F5FD] text-[#756B7D] font-bold">
                     <tr>
-                      <th className="py-2 px-2.5 border-b border-r border-[#E2E8F0] w-7 text-center">No</th>
-                      <th className="py-2 px-2.5 border-b border-r border-[#E2E8F0] w-1/5">What (Tindakan)</th>
-                      <th className="py-2 px-2.5 border-b border-r border-[#E2E8F0] w-1/6">Why (Tujuan)</th>
-                      <th className="py-2 px-2.5 border-b border-r border-[#E2E8F0]">Where</th>
-                      <th className="py-2 px-2.5 border-b border-r border-[#E2E8F0]">When</th>
-                      <th className="py-2 px-2.5 border-b border-r border-[#E2E8F0]">Who (PIC)</th>
-                      <th className="py-2 px-2.5 border-b border-r border-[#E2E8F0] w-1/6">How (Cara)</th>
-                      <th className="py-2 px-2.5 border-b border-r border-[#E2E8F0]">How Much</th>
-                      <th className="py-2 px-2.5 border-b border-[#E2E8F0] text-center w-14">Aksi</th>
+                      <th className="py-2 px-2.5 border-b border-r border-[#E8E1EF] w-7 text-center">No</th>
+                      <th className="py-2 px-2.5 border-b border-r border-[#E8E1EF] w-1/5">What (Tindakan)</th>
+                      <th className="py-2 px-2.5 border-b border-r border-[#E8E1EF] w-1/6">Why (Tujuan)</th>
+                      <th className="py-2 px-2.5 border-b border-r border-[#E8E1EF]">Where</th>
+                      <th className="py-2 px-2.5 border-b border-r border-[#E8E1EF]">When</th>
+                      <th className="py-2 px-2.5 border-b border-r border-[#E8E1EF]">Who (PIC)</th>
+                      <th className="py-2 px-2.5 border-b border-r border-[#E8E1EF] w-1/6">How (Cara)</th>
+                      <th className="py-2 px-2.5 border-b border-r border-[#E8E1EF]">How Much</th>
+                      <th className="py-2 px-2.5 border-b border-[#E8E1EF] text-center w-14">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#EEF2F6]">
+                  <tbody className="divide-y divide-[#F8F5FD]">
                     {filteredActionPlans.map((plan, idx) => (
-                      <tr key={plan.id || idx} className="hover:bg-[#F8FAFC]">
-                        <td className="py-2 px-2.5 text-center font-bold text-[#64748B] border-r border-[#EEF2F6]">
+                      <tr key={plan.id || idx} className="hover:bg-[#F8F5FC]">
+                        <td className="py-2 px-2.5 text-center font-bold text-[#756B7D] border-r border-[#F8F5FD]">
                           {idx + 1}
                         </td>
-                        <td className="py-2 px-2.5 border-r border-[#EEF2F6] font-bold text-[#12263A]">
+                        <td className="py-2 px-2.5 border-r border-[#F8F5FD] font-bold text-[#241B2B]">
                           <div>{plan.what}</div>
                           {plan.rootCauseNames && plan.rootCauseNames.length > 0 && (
                             <div className="mt-0.5 flex flex-wrap gap-1">
                               {plan.rootCauseNames.map((name, i) => (
                                 <span
                                   key={i}
-                                  className="rounded bg-[#E8F7F9] px-1 py-0.2 text-[9px] font-semibold text-[#006F80]"
+                                  className="rounded bg-[#F1EAF8] px-1 py-0.2 text-[9px] font-semibold text-[#4B1C75]"
                                 >
                                   {name.slice(0, 20)}...
                                 </span>
@@ -1613,22 +1613,22 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                             </div>
                           )}
                         </td>
-                        <td className="py-2 px-2.5 border-r border-[#EEF2F6] text-[#475569]">
+                        <td className="py-2 px-2.5 border-r border-[#F8F5FD] text-[#756B7D]">
                           {plan.why}
                         </td>
-                        <td className="py-2 px-2.5 border-r border-[#EEF2F6] text-[#475569] whitespace-nowrap">
+                        <td className="py-2 px-2.5 border-r border-[#F8F5FD] text-[#756B7D] whitespace-nowrap">
                           {plan.where}
                         </td>
-                        <td className="py-2 px-2.5 border-r border-[#EEF2F6] text-[#475569] whitespace-nowrap">
+                        <td className="py-2 px-2.5 border-r border-[#F8F5FD] text-[#756B7D] whitespace-nowrap">
                           {plan.when}
                         </td>
-                        <td className="py-2 px-2.5 border-r border-[#EEF2F6] font-bold text-[#12263A] whitespace-nowrap">
+                        <td className="py-2 px-2.5 border-r border-[#F8F5FD] font-bold text-[#241B2B] whitespace-nowrap">
                           {plan.who}
                         </td>
-                        <td className="py-2 px-2.5 border-r border-[#EEF2F6] text-[#475569]">
+                        <td className="py-2 px-2.5 border-r border-[#F8F5FD] text-[#756B7D]">
                           {plan.how}
                         </td>
-                        <td className="py-2 px-2.5 border-r border-[#EEF2F6] font-bold text-emerald-700 whitespace-nowrap">
+                        <td className="py-2 px-2.5 border-r border-[#F8F5FD] font-bold text-emerald-700 whitespace-nowrap">
                           {plan.howMuch}
                         </td>
                         <td className="py-2 px-2.5 text-center">
@@ -1636,7 +1636,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                             <button
                               type="button"
                               onClick={() => openEditActionPlanModal(plan)}
-                              className="rounded p-1 text-[#64748B] hover:text-[#008FA8]"
+                              className="rounded p-1 text-[#756B7D] hover:text-[#32114E]"
                               title="Edit"
                             >
                               <Edit3 className="h-3 w-3" />
@@ -1672,19 +1672,19 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
             className="w-full max-w-lg rounded-2xl bg-white shadow-2xl overflow-hidden flex flex-col"
             onClick={e => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4 bg-[#F8FAFC]">
+            <div className="flex items-center justify-between border-b border-[#E8E1EF] px-5 py-4 bg-[#F8F5FD]">
               <div>
-                <h3 className="text-sm font-bold text-[#12263A]">
+                <h3 className="text-sm font-bold text-[#241B2B]">
                   {editingAlternative ? 'Edit Alternatif Solusi' : 'Tambah Alternatif Solusi'}
                 </h3>
-                <p className="text-[11px] text-[#64748B]">
-                  Akar Masalah: <span className="font-semibold text-[#008FA8]">{activeRootCause?.rootCause}</span>
+                <p className="text-[11px] text-[#756B7D]">
+                  Akar Masalah: <span className="font-semibold text-[#4B1C75]">{activeRootCause?.rootCause}</span>
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAlternativeModal(false)}
-                className="rounded-lg p-1 text-[#64748B] hover:bg-[#E2E8F0]"
+                className="rounded-lg p-1 text-[#756B7D] hover:bg-[#E8E1EF]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1692,7 +1692,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
 
             <form onSubmit={handleSaveAlternative} className="p-5 space-y-4 text-xs">
               <div>
-                <label className="block font-bold text-[#12263A] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Nama Alternatif Solusi <span className="text-rose-600">*</span>
                 </label>
                 <input
@@ -1701,12 +1701,12 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                   placeholder="Contoh: Modifikasi Jig Poka-yoke dengan Sensor Proximity"
                   value={alternativeForm.name}
                   onChange={e => setAlternativeForm({ ...alternativeForm, name: e.target.value })}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-[#12263A] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Deskripsi Penjelasan Solusi <span className="text-rose-600">*</span>
                 </label>
                 <textarea
@@ -1715,13 +1715,13 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                   placeholder="Jelaskan secara rinci bagaimana solusi ini bekerja..."
                   value={alternativeForm.description}
                   onChange={e => setAlternativeForm({ ...alternativeForm, description: e.target.value })}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-[#12263A] mb-1">
+                  <label className="block font-bold text-[#241B2B] mb-1">
                     Kelebihan (Opsional)
                   </label>
                   <input
@@ -1729,11 +1729,11 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                     placeholder="Contoh: Biaya murah, siap cepat"
                     value={alternativeForm.pros}
                     onChange={e => setAlternativeForm({ ...alternativeForm, pros: e.target.value })}
-                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                    className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-[#12263A] mb-1">
+                  <label className="block font-bold text-[#241B2B] mb-1">
                     Tantangan (Opsional)
                   </label>
                   <input
@@ -1741,22 +1741,22 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                     placeholder="Contoh: Perlu kalibrasi mingguan"
                     value={alternativeForm.cons}
                     onChange={e => setAlternativeForm({ ...alternativeForm, cons: e.target.value })}
-                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                    className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E8E1EF]">
                 <button
                   type="button"
                   onClick={() => setShowAlternativeModal(false)}
-                  className="rounded-lg border border-[#DCE5EC] px-4 py-2 text-xs font-semibold text-[#526477] hover:bg-[#F8FAFC]"
+                  className="rounded-lg border border-[#E8E1EF] px-4 py-2 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#008FA8] px-4 py-2 text-xs font-bold text-white hover:bg-[#007B91]"
+                  className="rounded-lg bg-[#8B3FC7] px-4 py-2 text-xs font-bold text-white hover:bg-[#8B3FC7]"
                 >
                   Simpan Alternatif
                 </button>
@@ -1777,17 +1777,17 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
             className="w-full max-w-xl rounded-2xl bg-white shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
             onClick={e => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4 bg-[#F8FAFC]">
+            <div className="flex items-center justify-between border-b border-[#E8E1EF] px-5 py-4 bg-[#F8F5FD]">
               <div>
-                <h3 className="text-sm font-bold text-[#12263A]">Pengaturan Aspek Penilaian</h3>
-                <p className="text-[11px] text-[#64748B]">
+                <h3 className="text-sm font-bold text-[#241B2B]">Pengaturan Aspek Penilaian</h3>
+                <p className="text-[11px] text-[#756B7D]">
                   Daftar aspek penilaian standar dan custom yang digunakan pada matriks evaluasi.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAspectModal(false)}
-                className="rounded-lg p-1 text-[#64748B] hover:bg-[#E2E8F0]"
+                className="rounded-lg p-1 text-[#756B7D] hover:bg-[#E8E1EF]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1798,11 +1798,11 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                 {aspects.map((aspect, idx) => (
                   <div
                     key={aspect.id}
-                    className="rounded-xl border border-[#E2E8F0] p-3 flex items-start justify-between gap-3 bg-[#F8FAFC]"
+                    className="rounded-xl border border-[#E8E1EF] p-3 flex items-start justify-between gap-3 bg-[#F8F5FD]"
                   >
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-[#12263A]">
+                        <span className="font-bold text-[#241B2B]">
                           {idx + 1}. {aspect.name}
                         </span>
                         {aspect.isCustom ? (
@@ -1815,14 +1815,14 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] text-[#64748B]">{aspect.definition}</p>
+                      <p className="text-[11px] text-[#756B7D]">{aspect.definition}</p>
                     </div>
 
                     <div className="shrink-0 flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => setViewingAspectGuide(aspect)}
-                        className="rounded border border-[#DCE5EC] bg-white px-2 py-1 text-[11px] font-semibold text-[#475569] hover:bg-[#F1F5F9]"
+                        className="rounded border border-[#E8E1EF] bg-white px-2 py-1 text-[11px] font-semibold text-[#756B7D] hover:bg-[#F8F5FC]"
                       >
                         Panduan
                       </button>
@@ -1847,7 +1847,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                     setShowAspectModal(false);
                     setShowAddCustomAspectModal(true);
                   }}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#B8E2E8] bg-[#F0FAFB] py-2 text-xs font-bold text-[#006F80] hover:bg-[#E2F6F8] transition"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] py-2 text-xs font-bold text-[#4B1C75] hover:bg-[#F1EAF8] transition"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Tambah Aspek Custom Baru</span>
@@ -1855,11 +1855,11 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
               </div>
             </div>
 
-            <div className="flex items-center justify-end px-5 py-3 border-t border-[#E2E8F0] bg-[#F8FAFC]">
+            <div className="flex items-center justify-end px-5 py-3 border-t border-[#E8E1EF] bg-[#F8F5FD]">
               <button
                 type="button"
                 onClick={() => setShowAspectModal(false)}
-                className="rounded-xl bg-[#008FA8] px-4 py-2 text-xs font-bold text-white hover:bg-[#007B91]"
+                className="rounded-xl bg-[#8B3FC7] px-4 py-2 text-xs font-bold text-white hover:bg-[#8B3FC7]"
               >
                 Tutup
               </button>
@@ -1879,17 +1879,17 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
             className="w-full max-w-lg rounded-2xl bg-white shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
             onClick={e => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4 bg-[#F8FAFC]">
+            <div className="flex items-center justify-between border-b border-[#E8E1EF] px-5 py-4 bg-[#F8F5FD]">
               <div>
-                <h3 className="text-sm font-bold text-[#12263A]">Tambah Aspek Custom</h3>
-                <p className="text-[11px] text-[#64748B]">
+                <h3 className="text-sm font-bold text-[#241B2B]">Tambah Aspek Custom</h3>
+                <p className="text-[11px] text-[#756B7D]">
                   Definisikan panduan penilaian objektif agar evaluasi konsisten.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAddCustomAspectModal(false)}
-                className="rounded-lg p-1 text-[#64748B] hover:bg-[#E2E8F0]"
+                className="rounded-lg p-1 text-[#756B7D] hover:bg-[#E8E1EF]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1897,7 +1897,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
 
             <form onSubmit={handleSaveCustomAspect} className="p-5 space-y-3.5 text-xs overflow-y-auto">
               <div>
-                <label className="block font-bold text-[#12263A] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Nama Aspek <span className="text-rose-600">*</span>
                 </label>
                 <input
@@ -1906,12 +1906,12 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                   placeholder="Contoh: Keselamatan Kerja / Kualitas Produk / Kapasitas Mesin"
                   value={customAspectForm.name}
                   onChange={e => setCustomAspectForm({ ...customAspectForm, name: e.target.value })}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-[#12263A] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Definisi Hal yang Dinilai <span className="text-rose-600">*</span>
                 </label>
                 <textarea
@@ -1920,7 +1920,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                   placeholder="Jelaskan apa yang dinilai secara spesifik oleh aspek ini..."
                   value={customAspectForm.definition}
                   onChange={e => setCustomAspectForm({ ...customAspectForm, definition: e.target.value })}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
@@ -1935,7 +1935,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                     placeholder="Kondisi ideal / paling menguntungkan..."
                     value={customAspectForm.score10Guide}
                     onChange={e => setCustomAspectForm({ ...customAspectForm, score10Guide: e.target.value })}
-                    className="w-full rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs text-[#1E293B] outline-none focus:border-emerald-600"
+                    className="w-full rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-emerald-600"
                   />
                 </div>
 
@@ -1949,13 +1949,13 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                     placeholder="Kondisi paling tidak ideal..."
                     value={customAspectForm.score1Guide}
                     onChange={e => setCustomAspectForm({ ...customAspectForm, score1Guide: e.target.value })}
-                    className="w-full rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs text-[#1E293B] outline-none focus:border-rose-600"
+                    className="w-full rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-rose-600"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-bold text-[#12263A] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Panduan Skor 2–9
                 </label>
                 <input
@@ -1963,21 +1963,21 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                   placeholder="Contoh: Skor 7–9: Tinggi; Skor 4–6: Sedang; Skor 2–3: Rendah"
                   value={customAspectForm.intermediateGuide}
                   onChange={e => setCustomAspectForm({ ...customAspectForm, intermediateGuide: e.target.value })}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E8E1EF]">
                 <button
                   type="button"
                   onClick={() => setShowAddCustomAspectModal(false)}
-                  className="rounded-lg border border-[#DCE5EC] px-4 py-2 text-xs font-semibold text-[#526477] hover:bg-[#F8FAFC]"
+                  className="rounded-lg border border-[#E8E1EF] px-4 py-2 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#008FA8] px-4 py-2 text-xs font-bold text-white hover:bg-[#007B91]"
+                  className="rounded-lg bg-[#8B3FC7] px-4 py-2 text-xs font-bold text-white hover:bg-[#8B3FC7]"
                 >
                   Simpan Aspek
                 </button>
@@ -1998,17 +1998,17 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
             className="w-full max-w-md rounded-2xl bg-white shadow-2xl overflow-hidden flex flex-col"
             onClick={e => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4 bg-[#F8FAFC]">
+            <div className="flex items-center justify-between border-b border-[#E8E1EF] px-5 py-4 bg-[#F8F5FD]">
               <div className="flex items-center gap-2">
-                <HelpCircle className="h-4 w-4 text-[#008FA8]" />
-                <h3 className="text-sm font-bold text-[#12263A]">
+                <HelpCircle className="h-4 w-4 text-[#4B1C75]" />
+                <h3 className="text-sm font-bold text-[#241B2B]">
                   Panduan: {viewingAspectGuide.name}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setViewingAspectGuide(null)}
-                className="rounded-lg p-1 text-[#64748B] hover:bg-[#E2E8F0]"
+                className="rounded-lg p-1 text-[#756B7D] hover:bg-[#E8E1EF]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2016,8 +2016,8 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
 
             <div className="p-5 space-y-3 text-xs">
               <div>
-                <span className="font-bold text-[#12263A] block mb-0.5">Definisi:</span>
-                <p className="text-[#475569] leading-relaxed">{viewingAspectGuide.definition}</p>
+                <span className="font-bold text-[#241B2B] block mb-0.5">Definisi:</span>
+                <p className="text-[#756B7D] leading-relaxed">{viewingAspectGuide.definition}</p>
               </div>
 
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5">
@@ -2031,18 +2031,18 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
               </div>
 
               {viewingAspectGuide.intermediateGuide && (
-                <div className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-2.5">
-                  <span className="font-bold text-[#334155] block mb-0.5">Panduan Skor 2–9:</span>
-                  <p className="text-[#475569]">{viewingAspectGuide.intermediateGuide}</p>
+                <div className="rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] p-2.5">
+                  <span className="font-bold text-[#241B2B] block mb-0.5">Panduan Skor 2–9:</span>
+                  <p className="text-[#756B7D]">{viewingAspectGuide.intermediateGuide}</p>
                 </div>
               )}
             </div>
 
-            <div className="flex items-center justify-end px-5 py-3 border-t border-[#E2E8F0] bg-[#F8FAFC]">
+            <div className="flex items-center justify-end px-5 py-3 border-t border-[#E8E1EF] bg-[#F8F5FD]">
               <button
                 type="button"
                 onClick={() => setViewingAspectGuide(null)}
-                className="rounded-xl bg-[#008FA8] px-4 py-2 text-xs font-bold text-white hover:bg-[#007B91]"
+                className="rounded-xl bg-[#8B3FC7] px-4 py-2 text-xs font-bold text-white hover:bg-[#8B3FC7]"
               >
                 Tutup
               </button>
@@ -2062,19 +2062,19 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
             className="w-full max-w-xl rounded-2xl bg-white shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
             onClick={e => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4 bg-[#F8FAFC]">
+            <div className="flex items-center justify-between border-b border-[#E8E1EF] px-5 py-4 bg-[#F8F5FD]">
               <div>
-                <h3 className="text-sm font-bold text-[#12263A]">
+                <h3 className="text-sm font-bold text-[#241B2B]">
                   {editingActionPlan ? 'Edit Tindakan 5W2H' : 'Tambah Tindakan 5W2H'}
                 </h3>
-                <p className="text-[11px] text-[#64748B]">
+                <p className="text-[11px] text-[#756B7D]">
                   Kerangka RENANG (What, Why, Where, When, Who, How, How Much)
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowActionPlanModal(false)}
-                className="rounded-lg p-1 text-[#64748B] hover:bg-[#E2E8F0]"
+                className="rounded-lg p-1 text-[#756B7D] hover:bg-[#E8E1EF]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2082,10 +2082,10 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
 
             <form onSubmit={handleSaveActionPlan} className="p-5 space-y-3.5 text-xs overflow-y-auto">
               <div>
-                <label className="block font-bold text-[#12263A] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Akar Masalah yang Ditangani <span className="text-rose-600">*</span>
                 </label>
-                <div className="space-y-1.5 max-h-32 overflow-y-auto rounded-lg border border-[#CBD5E1] p-2 bg-[#F8FAFC]">
+                <div className="space-y-1.5 max-h-32 overflow-y-auto rounded-lg border border-[#E8E1EF] p-2 bg-[#F8F5FD]">
                   {rootCauses.map((rc, idx) => {
                     const isChecked = actionPlanForm.rootCauseIds.includes(rc.id);
                     return (
@@ -2109,9 +2109,9 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                               });
                             }
                           }}
-                          className="mt-0.5 rounded text-[#008FA8] focus:ring-[#008FA8]"
+                          className="mt-0.5 rounded text-[#4B1C75] focus:ring-[#8B3FC7]"
                         />
-                        <span className="text-[11px] text-[#1E293B]">
+                        <span className="text-[11px] text-[#241B2B]">
                           <strong>AM #{idx + 1}:</strong> {rc.rootCause}
                         </span>
                       </label>
@@ -2121,13 +2121,13 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
               </div>
 
               <div>
-                <label className="block font-bold text-[#12263A] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Solusi Dasar Terkait:
                 </label>
                 <select
                   value={actionPlanForm.solutionId}
                   onChange={e => setActionPlanForm({ ...actionPlanForm, solutionId: e.target.value })}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                 >
                   <option value="">Pilih solusi terkait (opsional)...</option>
                   {alternatives.map(alt => (
@@ -2139,7 +2139,7 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
               </div>
 
               <div>
-                <label className="block font-bold text-[#12263A] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   What — Tindakan Perbaikan <span className="text-rose-600">*</span>
                 </label>
                 <input
@@ -2148,12 +2148,12 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                   placeholder="Contoh: Modifikasi fixture dengan sensor proximity auto-stop"
                   value={actionPlanForm.what}
                   onChange={e => setActionPlanForm({ ...actionPlanForm, what: e.target.value })}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-[#12263A] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Why — Target / Alasan Tindakan <span className="text-rose-600">*</span>
                 </label>
                 <input
@@ -2162,13 +2162,13 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                   placeholder="Contoh: Mencegah pemasangan terbalik secara poka-yoke"
                   value={actionPlanForm.why}
                   onChange={e => setActionPlanForm({ ...actionPlanForm, why: e.target.value })}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block font-bold text-[#12263A] mb-1">
+                  <label className="block font-bold text-[#241B2B] mb-1">
                     Where — Lokasi <span className="text-rose-600">*</span>
                   </label>
                   <input
@@ -2177,12 +2177,12 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                     placeholder="Contoh: Lini Welding 2"
                     value={actionPlanForm.where}
                     onChange={e => setActionPlanForm({ ...actionPlanForm, where: e.target.value })}
-                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                    className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-[#12263A] mb-1">
+                  <label className="block font-bold text-[#241B2B] mb-1">
                     When — Jadwal <span className="text-rose-600">*</span>
                   </label>
                   <input
@@ -2191,12 +2191,12 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                     placeholder="Contoh: 15–20 Mar 2026"
                     value={actionPlanForm.when}
                     onChange={e => setActionPlanForm({ ...actionPlanForm, when: e.target.value })}
-                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                    className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-[#12263A] mb-1">
+                  <label className="block font-bold text-[#241B2B] mb-1">
                     Who — PIC <span className="text-rose-600">*</span>
                   </label>
                   <input
@@ -2205,13 +2205,13 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                     placeholder="Contoh: Budi (Mtc)"
                     value={actionPlanForm.who}
                     onChange={e => setActionPlanForm({ ...actionPlanForm, who: e.target.value })}
-                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                    className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-bold text-[#12263A] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   How — Cara Pelaksanaan <span className="text-rose-600">*</span>
                 </label>
                 <textarea
@@ -2220,12 +2220,12 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                   placeholder="Contoh: Desain bracket sensor, wiring ke PLC, trial 50 siklus"
                   value={actionPlanForm.how}
                   onChange={e => setActionPlanForm({ ...actionPlanForm, how: e.target.value })}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-[#12263A] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   How Much — Estimasi Biaya / Sumber Daya <span className="text-rose-600">*</span>
                 </label>
                 <input
@@ -2234,21 +2234,21 @@ export const Step5ImprovementPlanWorkspace: React.FC<Step5ImprovementPlanWorkspa
                   placeholder="Contoh: Rp 450.000 & 4 jam kerja teknisi"
                   value={actionPlanForm.howMuch}
                   onChange={e => setActionPlanForm({ ...actionPlanForm, howMuch: e.target.value })}
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs text-[#1E293B] outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E8E1EF]">
                 <button
                   type="button"
                   onClick={() => setShowActionPlanModal(false)}
-                  className="rounded-xl border border-[#DCE5EC] px-4 py-2 text-xs font-semibold text-[#526477] hover:bg-[#F8FAFC]"
+                  className="rounded-xl border border-[#E8E1EF] px-4 py-2 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#008FA8] px-4 py-2 text-xs font-bold text-white hover:bg-[#007B91]"
+                  className="rounded-xl bg-[#8B3FC7] px-4 py-2 text-xs font-bold text-white hover:bg-[#8B3FC7]"
                 >
                   Simpan Tindakan
                 </button>

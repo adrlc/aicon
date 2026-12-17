@@ -793,19 +793,19 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
   return (
     <div className="space-y-6">
       {/* 1. Compact QCC Context Summary */}
-      <div className="rounded-xl border border-[#DCE5EC] bg-white p-3 sm:px-4 shadow-2xs">
+      <div className="rounded-xl border border-[#E8E1EF] bg-white p-3 sm:px-4 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#475569] min-w-0">
-            <span className="inline-flex items-center gap-1 rounded bg-[#E8F7F9] px-2 py-0.5 text-[10px] font-bold text-[#006F80] shrink-0">
-              <Info className="h-3 w-3 text-[#008FA8]" />
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#756B7D] min-w-0">
+            <span className="inline-flex items-center gap-1 rounded bg-[#F1EAF8] px-2 py-0.5 text-[10px] font-bold text-[#4B1C75] shrink-0">
+              <Info className="h-3 w-3 text-[#4B1C75]" />
               <span>Konteks QCC</span>
             </span>
-            <span className="text-[#CBD5E1] hidden sm:inline">·</span>
+            <span className="text-[#E8E1EF] hidden sm:inline">·</span>
             <span className="truncate max-w-[260px] sm:max-w-[420px]">
-              <strong className="text-[#1E293B]">Tema:</strong> {themeContext || 'Belum dirumuskan di Step 1'}
+              <strong className="text-[#241B2B]">Tema:</strong> {themeContext || 'Belum dirumuskan di Step 1'}
             </span>
-            <span className="text-[#CBD5E1] hidden sm:inline">·</span>
-            <span className="font-semibold text-[#006F80] shrink-0">
+            <span className="text-[#E8E1EF] hidden sm:inline">·</span>
+            <span className="font-semibold text-[#4B1C75] shrink-0">
               {influentialObservations.length} kondisi berpengaruh
             </span>
           </div>
@@ -813,7 +813,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
           <button
             type="button"
             onClick={() => setShowContextDetail(prev => !prev)}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[#006F80] hover:text-[#005563] transition hover:underline shrink-0"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#4B1C75] hover:text-[#4B1C75] transition hover:underline shrink-0"
           >
             <span>{showContextDetail ? 'Tutup konteks' : 'Lihat konteks'}</span>
             <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${showContextDetail ? 'rotate-180' : ''}`} />
@@ -822,68 +822,68 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
 
         {/* Expandable Context Detail */}
         {showContextDetail && (
-          <div className="mt-3 pt-3 border-t border-[#F1F5F9] text-xs">
-            <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-4 space-y-3.5">
+          <div className="mt-3 pt-3 border-t border-[#F8F5FD] text-xs">
+            <div className="rounded-xl bg-[#F8F5FD] border border-[#E8E1EF] p-4 space-y-3.5">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* 1. Tema QCC */}
                 <div>
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-[#006F80] mb-0.5">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-[#4B1C75] mb-0.5">
                     Tema QCC
                   </span>
-                  <p className="font-semibold text-[#1E293B] leading-relaxed">
+                  <p className="font-semibold text-[#241B2B] leading-relaxed">
                     {themeContext || 'Tema belum dirumuskan di Step 1.'}
                   </p>
                 </div>
 
                 {/* 2. Fokus Pareto */}
                 <div>
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-[#006F80] mb-0.5">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-[#4B1C75] mb-0.5">
                     Fokus Pareto
                   </span>
-                  <p className="text-[#1E293B] leading-relaxed">
+                  <p className="text-[#241B2B] leading-relaxed">
                     {topParetoName ? (
                       <>
                         <span className="font-semibold">{topParetoName}</span>
                         {topBreakdownName && (
-                          <span className="text-[#64748B]"> · Breakdown: <strong className="text-[#334155]">{topBreakdownName}</strong></span>
+                          <span className="text-[#756B7D]"> · Breakdown: <strong className="text-[#241B2B]">{topBreakdownName}</strong></span>
                         )}
                       </>
                     ) : (
-                      <span className="text-[#94A3B8] italic">Belum ada kategori Pareto di Step 1.</span>
+                      <span className="text-[#756B7D] italic">Belum ada kategori Pareto di Step 1.</span>
                     )}
                   </p>
                 </div>
 
                 {/* 3. Target */}
                 <div>
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-[#006F80] mb-0.5">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-[#4B1C75] mb-0.5">
                     Target
                   </span>
                   {targetMetric ? (
                     <div className="space-y-0.5">
-                      <p className="font-semibold text-[#1E293B]">
+                      <p className="font-semibold text-[#241B2B]">
                         {targetMetric} → {targetGoal} {targetUnit}
                       </p>
-                      <p className="text-[11px] text-[#64748B]">
-                        Arah indikator: <span className="font-medium text-[#334155]">{targetDirection || 'Semakin rendah semakin baik'}</span>
+                      <p className="text-[11px] text-[#756B7D]">
+                        Arah indikator: <span className="font-medium text-[#241B2B]">{targetDirection || 'Semakin rendah semakin baik'}</span>
                       </p>
                     </div>
                   ) : (
-                    <p className="text-[#94A3B8] italic">Target belum ditetapkan di Step 3.</p>
+                    <p className="text-[#756B7D] italic">Target belum ditetapkan di Step 3.</p>
                   )}
                 </div>
 
                 {/* 4. Kondisi Berpengaruh */}
                 <div>
                   <div className="flex items-center justify-between mb-0.5">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#006F80]">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#4B1C75]">
                       Kondisi Berpengaruh ({influentialObservations.length} dari Step 2)
                     </span>
                     {onNavigateToStep && (
                       <button
                         type="button"
                         onClick={() => onNavigateToStep(2)}
-                        className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#006F80] hover:underline"
+                        className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#4B1C75] hover:underline"
                       >
                         <span>Lihat Step 2</span>
                         <ArrowRight className="h-3 w-3" />
@@ -891,14 +891,14 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                     )}
                   </div>
                   {influentialObservations.length === 0 ? (
-                    <p className="text-[#94A3B8] italic">Belum ada kondisi berpengaruh yang ditandai di Step 2.</p>
+                    <p className="text-[#756B7D] italic">Belum ada kondisi berpengaruh yang ditandai di Step 2.</p>
                   ) : (
-                    <ul className="mt-1 space-y-1 text-[11px] text-[#334155] max-h-28 overflow-y-auto pr-1">
+                    <ul className="mt-1 space-y-1 text-[11px] text-[#241B2B] max-h-28 overflow-y-auto pr-1">
                       {influentialObservations.map((obs, i) => (
                         <li key={obs.id || i} className="flex items-start gap-1.5 leading-snug">
-                          <span className="text-[#008FA8] font-bold mt-0.5 shrink-0">•</span>
+                          <span className="text-[#4B1C75] font-bold mt-0.5 shrink-0">•</span>
                           <span className="break-words">
-                            <strong className="text-[#1E293B]">[{obs.factor || '4M'}]</strong> {obs.object ? `${obs.object}: ` : ''}{obs.actual || ''}
+                            <strong className="text-[#241B2B]">[{obs.factor || '4M'}]</strong> {obs.object ? `${obs.object}: ` : ''}{obs.actual || ''}
                           </span>
                         </li>
                       ))}
@@ -912,11 +912,11 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
       </div>
 
       {/* 2. Step 4 Tab Navigation (Consistent with Step 1 and Step 2) */}
-      <div className="rounded-xl border border-[#DCE5EC] bg-[#F8FAFC] p-3 sm:p-4">
+      <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3 sm:p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h4 className="text-sm font-bold text-[#243447]">Bagian Analisis Step 4</h4>
-            <p className="mt-1 text-xs text-[#64748B]">
+            <h4 className="text-sm font-bold text-[#241B2B]">Bagian Analisis Step 4</h4>
+            <p className="mt-1 text-xs text-[#756B7D]">
               Pilih tab untuk pemetaan dugaan (Fishbone), penelusuran sebab akibat (Why Analysis), atau verifikasi akar penyebab.
             </p>
           </div>
@@ -933,13 +933,13 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                 aria-pressed={active}
                 className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs transition ${
                   active
-                    ? 'border-[#008FA8] bg-[#E8F7F9] text-[#006F80] font-bold shadow-2xs ring-1 ring-[#008FA8]/30'
-                    : 'border-[#DCE5EC] bg-white text-[#526477] font-medium hover:bg-[#F1F5F9]'
+                    ? 'border-[#4B1C75] bg-[#F1EAF8] text-[#4B1C75] font-bold shadow-2xs ring-1 ring-[#DDC9EB]/30'
+                    : 'border-[#E8E1EF] bg-white text-[#756B7D] font-medium hover:bg-[#F8F5FC]'
                 }`}
               >
                 <span>{tab.label}</span>
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                  active ? 'bg-[#008FA8] text-white' : 'bg-[#EEF2F6] text-[#64748B]'
+                  active ? 'bg-[#8B3FC7] text-white' : 'bg-[#F8F5FD] text-[#756B7D]'
                 }`}>
                   {tab.badgeText}
                 </span>
@@ -952,18 +952,18 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
       {/* 3. TAB 1: FISHBONE (Diagram Tulang Ikan 4M+1E) */}
       {activeTab === 'fishbone' && (
         <section className="space-y-5">
-          <div className="rounded-xl border border-[#DCE5EC] bg-white p-4 sm:p-6 shadow-xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#F1F5F9] pb-3">
+          <div className="rounded-xl border border-[#E8E1EF] bg-white p-4 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#F8F5FD] pb-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#E8F7F9] text-xs font-bold text-[#008FA8]">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#F1EAF8] text-xs font-bold text-[#4B1C75]">
                     1
                   </span>
-                  <h4 className="text-sm font-bold text-[#1E293B]">
+                  <h4 className="text-sm font-bold text-[#241B2B]">
                     Pemetaan Dugaan Penyebab (Fishbone 4M+1E)
                   </h4>
                 </div>
-                <p className="mt-1 text-xs text-[#64748B]">
+                <p className="mt-1 text-xs text-[#756B7D]">
                   Petakan dugaan penyebab berdasarkan faktor Man, Machine, Method, Material, dan Environment sebelum menentukan mana yang membutuhkan penelusuran lebih dalam di Why Analysis.
                 </p>
               </div>
@@ -972,7 +972,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                 <button
                   type="button"
                   onClick={handleImportInfluentialFromStep2}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#B8E2E8] bg-[#F0FAFB] px-3 py-2 text-xs font-bold text-[#006F80] hover:bg-[#E3F6F8] transition"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#DDC9EB] bg-[#F1EAF8] px-3 py-2 text-xs font-bold text-[#4B1C75] hover:bg-[#F1EAF8] transition"
                   title="Salin kondisi berpengaruh Step 2 menjadi dugaan penyebab awal"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
@@ -982,7 +982,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                 <button
                   type="button"
                   onClick={() => openNewFishboneModal()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#008FA8] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#007F91] transition shadow-xs"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B3FC7] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#8B3FC7] transition shadow-xs"
                 >
                   <Plus className="h-4 w-4" />
                   <span>Tambah Dugaan Penyebab</span>
@@ -999,7 +999,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                 return (
                   <div
                     key={category}
-                    className="flex flex-col rounded-xl border border-[#DCE5EC] bg-white overflow-hidden shadow-2xs"
+                    className="flex flex-col rounded-xl border border-[#E8E1EF] bg-white overflow-hidden shadow-2xs"
                   >
                     {/* Category Header */}
                     <div className={`flex items-center justify-between px-3.5 py-2.5 border-b ${color.bg} ${color.border}`}>
@@ -1007,7 +1007,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                         <span className={`text-xs font-extrabold ${color.text}`}>
                           {category}
                         </span>
-                        <span className="rounded-full bg-white px-2 py-0.2 text-[10px] font-bold text-[#475569] border border-slate-200">
+                        <span className="rounded-full bg-white px-2 py-0.2 text-[10px] font-bold text-[#756B7D] border border-slate-200">
                           {causes.length}
                         </span>
                       </div>
@@ -1015,7 +1015,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                       <button
                         type="button"
                         onClick={() => openNewFishboneModal(category)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-white/90 px-2 py-1 text-[11px] font-bold text-[#006F80] hover:bg-white shadow-2xs"
+                        className="inline-flex items-center gap-1 rounded-lg bg-white/90 px-2 py-1 text-[11px] font-bold text-[#4B1C75] hover:bg-white shadow-2xs"
                       >
                         <Plus className="h-3 w-3" />
                         <span>Tambah</span>
@@ -1025,7 +1025,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                     {/* Causes List */}
                     <div className="flex-1 p-3 space-y-2.5">
                       {causes.length === 0 ? (
-                        <div className="py-6 text-center text-xs text-[#94A3B8] italic">
+                        <div className="py-6 text-center text-xs text-[#756B7D] italic">
                           Belum ada dugaan penyebab pada faktor {category}.
                         </div>
                       ) : (
@@ -1033,11 +1033,11 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                           <div
                             key={item.id}
                             className={`rounded-lg border p-3 space-y-2 transition ${
-                              item.needsWhyAnalysis ? 'border-amber-200 bg-amber-50/40' : 'border-[#E2E8F0] bg-[#F8FAFC]'
+                              item.needsWhyAnalysis ? 'border-amber-200 bg-amber-50/40' : 'border-[#E8E1EF] bg-[#F8F5FD]'
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <p className="text-xs font-semibold text-[#1E293B] leading-relaxed">
+                              <p className="text-xs font-semibold text-[#241B2B] leading-relaxed">
                                 {item.cause}
                               </p>
 
@@ -1045,7 +1045,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                                 <button
                                   type="button"
                                   onClick={() => openEditFishboneModal(item)}
-                                  className="rounded p-1 text-[#64748B] hover:bg-[#EEF2F6] hover:text-[#1E293B]"
+                                  className="rounded p-1 text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B]"
                                   title="Edit"
                                 >
                                   <Edit3 className="h-3.5 w-3.5" />
@@ -1062,8 +1062,8 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                             </div>
 
                             {item.evidence && (
-                              <p className="text-[11px] text-[#64748B] bg-white rounded-lg p-2 border border-[#E8EEF3]">
-                                <strong className="text-[#334155]">Dasar / Bukti:</strong> {item.evidence}
+                              <p className="text-[11px] text-[#756B7D] bg-white rounded-lg p-2 border border-[#E8E1EF]">
+                                <strong className="text-[#241B2B]">Dasar / Bukti:</strong> {item.evidence}
                               </p>
                             )}
 
@@ -1078,14 +1078,14 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                             )}
 
                             {/* Mark for Why Analysis Action */}
-                            <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-[#EEF2F6]">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-[#F8F5FD]">
                               <button
                                 type="button"
                                 onClick={() => handleToggleFishboneWhy(item.id)}
                                 className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[10px] font-bold transition ${
                                   item.needsWhyAnalysis
                                     ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                                    : 'bg-white text-[#64748B] border border-[#CBD5E1] hover:bg-[#F1F5F9]'
+                                    : 'bg-white text-[#756B7D] border border-[#E8E1EF] hover:bg-[#F8F5FC]'
                                 }`}
                               >
                                 {item.needsWhyAnalysis ? (
@@ -1102,7 +1102,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                                 <button
                                   type="button"
                                   onClick={() => handleStartWhyPathFromFishbone(item)}
-                                  className="inline-flex items-center gap-1 rounded-lg bg-[#008FA8] px-2.5 py-1 text-[10px] font-bold text-white hover:bg-[#007F91] transition shadow-2xs"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#8B3FC7] px-2.5 py-1 text-[10px] font-bold text-white hover:bg-[#8B3FC7] transition shadow-2xs"
                                   title="Buat jalur Why Analysis untuk dugaan penyebab ini"
                                 >
                                   <Plus className="h-3 w-3" />
@@ -1120,8 +1120,8 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
             </div>
 
             {/* Fishbone Rule Reminder */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 flex items-start gap-2.5 text-xs text-[#526477]">
-              <Info className="h-4 w-4 text-[#008FA8] shrink-0 mt-0.5" />
+            <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3.5 flex items-start gap-2.5 text-xs text-[#756B7D]">
+              <Info className="h-4 w-4 text-[#4B1C75] shrink-0 mt-0.5" />
               <p className="leading-relaxed">
                 <strong>Catatan Metodologi:</strong> Diagram Fishbone memetakan seluruh dugaan atau potensi penyebab masalah. Dugaan penyebab di tab ini <em>belum</em> dinyatakan sebagai akar masalah terverifikasi sampai dibuktikan melalui analisis Why-Why dan didukung bukti nyata pada tab berikutnya.
               </p>
@@ -1134,14 +1134,14 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
       {activeTab === 'why' && (
         <section className="space-y-6">
           {/* Step 2 Influential Actuals Traceability Card */}
-          <div className="rounded-xl border border-[#DCE5EC] bg-white p-4 sm:p-6 shadow-xs space-y-4">
-            <div className="border-b border-[#F1F5F9] pb-3">
+          <div className="rounded-xl border border-[#E8E1EF] bg-white p-4 sm:p-6 shadow-xs space-y-4">
+            <div className="border-b border-[#F8F5FD] pb-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#E8F7F9] text-xs font-bold text-[#008FA8]">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#F1EAF8] text-xs font-bold text-[#4B1C75]">
                     2
                   </span>
-                  <h4 className="text-sm font-bold text-[#1E293B]">
+                  <h4 className="text-sm font-bold text-[#241B2B]">
                     Keterlacakan Kondisi Aktual Berpengaruh (Step 2 → Step 4)
                   </h4>
                 </div>
@@ -1154,7 +1154,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                   {tracedObservationsCount} dari {influentialObservations.length} Kondisi Ditelusuri
                 </span>
               </div>
-              <p className="mt-1 text-xs text-[#64748B]">
+              <p className="mt-1 text-xs text-[#756B7D]">
                 Sesuai aturan QCC, <strong>seluruh kondisi aktual yang berstatus Berpengaruh pada Step 2 wajib memiliki jalur penelusuran Why Analysis</strong> dan tidak boleh diabaikan.
               </p>
             </div>
@@ -1170,7 +1170,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                   <button
                     type="button"
                     onClick={() => onNavigateToStep(2)}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#008FA8] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#007F91]"
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#8B3FC7] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#8B3FC7]"
                   >
                     Buka Step 2 Sekarang →
                   </button>
@@ -1206,18 +1206,18 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                     >
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded bg-[#008FA8] px-2 py-0.2 text-[10px] font-bold text-white">
+                          <span className="rounded bg-[#8B3FC7] px-2 py-0.2 text-[10px] font-bold text-white">
                             #{idx + 1} {factor}
                           </span>
-                          <span className="text-xs font-bold text-[#1E293B]">
+                          <span className="text-xs font-bold text-[#241B2B]">
                             {object}
                           </span>
-                          <span className="text-xs text-[#475569]">
+                          <span className="text-xs text-[#756B7D]">
                             → {actual}
                           </span>
                         </div>
                         {obs.standard && (
-                          <p className="text-[11px] text-[#64748B]">
+                          <p className="text-[11px] text-[#756B7D]">
                             Standar: {obs.standard} · Tanggal: {obs.placeDate || '—'}
                           </p>
                         )}
@@ -1233,7 +1233,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                             <button
                               type="button"
                               onClick={() => handleStartWhyPathForObservation(obs)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#008FA8] bg-white px-2.5 py-1 text-xs font-bold text-[#006F80] hover:bg-[#E8F7F9]"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#4B1C75] bg-white px-2.5 py-1 text-xs font-bold text-[#4B1C75] hover:bg-[#F8F5FC]"
                               title="Tambah jalur analisis lain untuk kondisi ini (multi root-cause)"
                             >
                               <Plus className="h-3.5 w-3.5" />
@@ -1262,10 +1262,10 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h4 className="text-sm font-bold text-[#1E293B]">
+                <h4 className="text-sm font-bold text-[#241B2B]">
                   Daftar Jalur Why Analysis ({whyPaths.length} Jalur)
                 </h4>
-                <p className="text-xs text-[#64748B]">
+                <p className="text-xs text-[#756B7D]">
                   Setiap jalur menelusuri rantai sebab-akibat secara mendalam tanpa batasan kaku 5 level.
                 </p>
               </div>
@@ -1274,7 +1274,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                 <button
                   type="button"
                   onClick={() => handleStartWhyPathForObservation(influentialObservations[0])}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#008FA8] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#007F91] transition shadow-xs"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B3FC7] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#8B3FC7] transition shadow-xs"
                 >
                   <Plus className="h-4 w-4" />
                   <span>+ Buat Jalur Analisis Baru</span>
@@ -1283,10 +1283,10 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
             </div>
 
             {whyPaths.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center text-xs text-[#64748B]">
-                <GitBranch className="h-8 w-8 text-[#008FA8] mx-auto mb-2 opacity-60" />
-                <h5 className="text-sm font-bold text-[#1E293B]">Belum ada jalur Why Analysis</h5>
-                <p className="mt-1 text-[#64748B]">
+              <div className="rounded-xl border border-dashed border-[#E8E1EF] bg-[#F8F5FD] p-8 text-center text-xs text-[#756B7D]">
+                <GitBranch className="h-8 w-8 text-[#4B1C75] mx-auto mb-2 opacity-60" />
+                <h5 className="text-sm font-bold text-[#241B2B]">Belum ada jalur Why Analysis</h5>
+                <p className="mt-1 text-[#756B7D]">
                   Klik tombol "Mulai Why Analysis" pada daftar kondisi aktual di atas untuk mulai menelusuri sebab akibat.
                 </p>
               </div>
@@ -1294,13 +1294,13 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
               whyPaths.map((path, pathIdx) => (
                 <div
                   key={path.id || pathIdx}
-                  className="rounded-xl border border-[#CBD5E1] bg-white shadow-xs overflow-hidden"
+                  className="rounded-xl border border-[#E8E1EF] bg-white shadow-xs overflow-hidden"
                 >
                   {/* Path Card Header */}
-                  <div className="border-b border-[#EEF2F6] bg-[#F8FAFC] px-4 py-3.5 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="border-b border-[#F8F5FD] bg-[#F8F5FD] px-4 py-3.5 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="flex h-5 w-5 items-center justify-center rounded-md bg-[#008FA8] text-[10px] font-bold text-white">
+                        <span className="flex h-5 w-5 items-center justify-center rounded-md bg-[#8B3FC7] text-[10px] font-bold text-white">
                           #{pathIdx + 1}
                         </span>
                         <input
@@ -1308,12 +1308,12 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                           value={path.pathTitle || ''}
                           onChange={e => handleUpdateWhyPath(path.id, { pathTitle: e.target.value })}
                           placeholder="Judul Jalur Analisis"
-                          className="font-bold text-xs sm:text-sm text-[#1E293B] bg-transparent border-b border-dashed border-transparent hover:border-[#CBD5E1] focus:border-[#008FA8] outline-none px-1"
+                          className="font-bold text-xs sm:text-sm text-[#241B2B] bg-transparent border-b border-dashed border-transparent hover:border-[#E8E1EF] focus:border-[#8B3FC7] outline-none px-1"
                         />
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#756B7D]">
                         <span>Kondisi Awal (Step 2):</span>
-                        <strong className="text-[#006F80]">{path.sourceActualText || 'Belum dipilih'}</strong>
+                        <strong className="text-[#4B1C75]">{path.sourceActualText || 'Belum dipilih'}</strong>
 
                         {/* Source Step 2 Observation Integrity Indicators */}
                         {(() => {
@@ -1390,14 +1390,14 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                       {path.levels.map((lvl, lvlIdx) => (
                         <div
                           key={lvlIdx}
-                          className="relative pl-6 sm:pl-8 before:absolute before:left-2.5 sm:before:left-3.5 before:top-6 before:bottom-0 before:w-0.5 before:bg-[#CBD5E1] last:before:hidden"
+                          className="relative pl-6 sm:pl-8 before:absolute before:left-2.5 sm:before:left-3.5 before:top-6 before:bottom-0 before:w-0.5 before:bg-[#E8E1EF] last:before:hidden"
                         >
                           {/* Step Number Dot */}
-                          <span className="absolute left-0 top-1 flex h-5 w-5 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-[#008FA8] text-[10px] sm:text-xs font-bold text-white shadow-xs">
+                          <span className="absolute left-0 top-1 flex h-5 w-5 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-[#8B3FC7] text-[10px] sm:text-xs font-bold text-white shadow-xs">
                             W{lvl.level}
                           </span>
 
-                          <div className="rounded-xl border border-[#DCE5EC] bg-[#FAFCFD] p-3.5 sm:p-4 space-y-3">
+                          <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3.5 sm:p-4 space-y-3">
                             {/* Question & Delete */}
                             <div className="flex items-center justify-between gap-2">
                               <input
@@ -1405,7 +1405,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                                 value={lvl.question}
                                 onChange={e => handleUpdateWhyLevel(path.id, lvlIdx, 'question', e.target.value)}
                                 placeholder={`Pertanyaan Why ${lvl.level}`}
-                                className="w-full text-xs font-bold text-[#006F80] bg-transparent outline-none border-b border-transparent hover:border-[#CBD5E1] focus:border-[#008FA8]"
+                                className="w-full text-xs font-bold text-[#4B1C75] bg-transparent outline-none border-b border-transparent hover:border-[#E8E1EF] focus:border-[#8B3FC7]"
                               />
 
                               {path.levels.length > 1 && (
@@ -1421,7 +1421,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
 
                             {/* Answer Statement */}
                             <div>
-                              <label className="block text-[11px] font-semibold text-[#475569] mb-1">
+                              <label className="block text-[11px] font-semibold text-[#756B7D] mb-1">
                                 Uraian Penyebab (Jawaban Why {lvl.level}) <span className="text-rose-600">*</span>
                               </label>
                               <textarea
@@ -1429,14 +1429,14 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                                 value={lvl.answer}
                                 onChange={e => handleUpdateWhyLevel(path.id, lvlIdx, 'answer', e.target.value)}
                                 placeholder={`Uraikan mengapa hal tersebut terjadi pada level ${lvl.level}...`}
-                                className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs text-[#1E293B] outline-none focus:border-[#008FA8] focus:ring-1 focus:ring-[#008FA8]"
+                                className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7] focus:ring-1 focus:ring-[#8B3FC7]"
                               />
                             </div>
 
                             {/* Evidence & Verification status for this step */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                               <div>
-                                <label className="block text-[10px] font-bold text-[#64748B] mb-0.5">
+                                <label className="block text-[10px] font-bold text-[#756B7D] mb-0.5">
                                   Bukti Pengamatan / Uji Coba / Data Lapangan
                                 </label>
                                 <input
@@ -1444,17 +1444,17 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                                   value={lvl.evidence || ''}
                                   onChange={e => handleUpdateWhyLevel(path.id, lvlIdx, 'evidence', e.target.value)}
                                   placeholder="Contoh: Logsheet mesin, foto temuan, hasil pengukuran"
-                                  className="w-full rounded-lg border border-[#DCE5EC] bg-white px-2.5 py-1.5 text-xs text-[#334155] outline-none focus:border-[#008FA8]"
+                                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                                 />
                               </div>
 
                               <div className="flex items-center gap-2 self-end pb-1.5">
-                                <label className="flex items-center gap-2 text-xs text-[#334155] cursor-pointer">
+                                <label className="flex items-center gap-2 text-xs text-[#241B2B] cursor-pointer">
                                   <input
                                     type="checkbox"
                                     checked={Boolean(lvl.isReviewed)}
                                     onChange={e => handleUpdateWhyLevel(path.id, lvlIdx, 'isReviewed', e.target.checked)}
-                                    className="h-4 w-4 rounded accent-[#008FA8]"
+                                    className="h-4 w-4 rounded accent-[#8B3FC7]"
                                   />
                                   <span className="text-[11px] font-semibold">Telah ditinjau & didukung fakta</span>
                                 </label>
@@ -1470,7 +1470,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                       <button
                         type="button"
                         onClick={() => handleAddWhyLevel(path.id)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[#008FA8] bg-[#F0FAFB] px-3.5 py-2 text-xs font-bold text-[#006F80] hover:bg-[#E3F6F8] transition"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[#4B1C75] bg-[#F1EAF8] px-3.5 py-2 text-xs font-bold text-[#4B1C75] hover:bg-[#F1EAF8] transition"
                       >
                         <Plus className="h-4 w-4" />
                         <span>Tambah Level Why (Why {path.levels.length + 1})</span>
@@ -1478,26 +1478,26 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                     </div>
 
                     {/* Path Conclusion & Root Cause Candidate */}
-                    <div className="mt-4 rounded-xl border-2 border-[#B8E2E8] bg-[#F0FAFB] p-4 sm:p-5 space-y-3">
+                    <div className="mt-4 rounded-xl border-2 border-[#DDC9EB] bg-[#F1EAF8] p-4 sm:p-5 space-y-3">
                       <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 font-bold text-xs sm:text-sm text-[#006F80]">
-                          <ShieldCheck className="h-4 w-4 text-[#008FA8]" />
+                        <div className="flex items-center gap-2 font-bold text-xs sm:text-sm text-[#4B1C75]">
+                          <ShieldCheck className="h-4 w-4 text-[#4B1C75]" />
                           <span>Kesimpulan Akar Masalah Jalur Ini</span>
                         </div>
 
-                        <label className="flex items-center gap-2 text-xs font-bold text-[#1E293B] cursor-pointer">
+                        <label className="flex items-center gap-2 text-xs font-bold text-[#241B2B] cursor-pointer">
                           <input
                             type="checkbox"
                             checked={path.isConcluded}
                             onChange={e => handleUpdateWhyPath(path.id, { isConcluded: e.target.checked })}
-                            className="h-4 w-4 rounded accent-[#008FA8]"
+                            className="h-4 w-4 rounded accent-[#8B3FC7]"
                           />
                           <span>Jalur Selesai (Akar Masalah Ditemukan)</span>
                         </label>
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-[#1E293B] mb-1">
+                        <label className="block text-xs font-bold text-[#241B2B] mb-1">
                           Rumusan Temuan Akar Masalah <span className="text-rose-600">*</span>
                         </label>
                         <textarea
@@ -1505,12 +1505,12 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                           value={path.rootCauseCandidate || ''}
                           onChange={e => handleUpdateWhyPath(path.id, { rootCauseCandidate: e.target.value })}
                           placeholder="Tuliskan akar masalah mendasar yang ditemukan setelah rantai Why selesai..."
-                          className="w-full rounded-lg border border-[#008FA8] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#1E293B] outline-none focus:ring-2 focus:ring-[#008FA8]/20"
+                          className="w-full rounded-lg border border-[#4B1C75] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#241B2B] outline-none focus:ring-2 focus:ring-[#8B3FC7]/20"
                         />
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                        <label className="flex items-center gap-2 text-[11px] text-[#475569] cursor-pointer">
+                        <label className="flex items-center gap-2 text-[11px] text-[#756B7D] cursor-pointer">
                           <input
                             type="checkbox"
                             checked={Boolean(path.needsFurtherAnalysis)}
@@ -1523,7 +1523,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                         <button
                           type="button"
                           onClick={() => handlePromoteToRootCause(path)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#008FA8] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#007F91] transition shadow-xs"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B3FC7] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#8B3FC7] transition shadow-xs"
                         >
                           <CornerDownRight className="h-4 w-4" />
                           <span>Kirim / Sinkronkan ke Tab Akar Penyebab</span>
@@ -1541,18 +1541,18 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
       {/* 5. TAB 3: AKAR PENYEBAB (Daftar & Verifikasi Akar Masalah untuk Step 5) */}
       {activeTab === 'akar' && (
         <section className="space-y-6">
-          <div className="rounded-xl border border-[#DCE5EC] bg-white p-4 sm:p-6 shadow-xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#F1F5F9] pb-3">
+          <div className="rounded-xl border border-[#E8E1EF] bg-white p-4 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#F8F5FD] pb-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#E8F7F9] text-xs font-bold text-[#008FA8]">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#F1EAF8] text-xs font-bold text-[#4B1C75]">
                     3
                   </span>
-                  <h4 className="text-sm font-bold text-[#1E293B]">
+                  <h4 className="text-sm font-bold text-[#241B2B]">
                     Daftar Akar Masalah & Hasil Verifikasi (Step 4 → Step 5)
                   </h4>
                 </div>
-                <p className="mt-1 text-xs text-[#64748B]">
+                <p className="mt-1 text-xs text-[#756B7D]">
                   Seluruh akar masalah yang teridentifikasi ditampilkan secara lengkap. <strong>Tidak ada pemilihan tunggal</strong>; semua akar masalah yang valid diteruskan ke Step 5 (Rencana Penanggulangan).
                 </p>
               </div>
@@ -1561,7 +1561,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                 <button
                   type="button"
                   onClick={handleSyncAllFromWhy}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#B8E2E8] bg-[#F0FAFB] px-3 py-2 text-xs font-bold text-[#006F80] hover:bg-[#E3F6F8] transition"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] px-3 py-2 text-xs font-bold text-[#4B1C75] hover:bg-[#F1EAF8] transition"
                   title="Ambil seluruh temuan akar masalah dari kesimpulan Why Analysis"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
@@ -1571,7 +1571,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                 <button
                   type="button"
                   onClick={openNewRootCauseModal}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#008FA8] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#007F91] transition shadow-xs"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#8B3FC7] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#8B3FC7] transition shadow-xs"
                 >
                   <Plus className="h-4 w-4" />
                   <span>Tambah Akar Masalah</span>
@@ -1581,9 +1581,9 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
 
             {/* Verification Status Badges Summary */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="rounded-xl border border-[#E2E8F0] bg-white p-3">
-                <span className="block text-[10px] font-bold uppercase text-[#64748B]">Total Akar Masalah</span>
-                <span className="mt-0.5 block text-base font-extrabold text-[#1E293B]">
+              <div className="rounded-xl border border-[#E8E1EF] bg-white p-3">
+                <span className="block text-[10px] font-bold uppercase text-[#756B7D]">Total Akar Masalah</span>
+                <span className="mt-0.5 block text-base font-extrabold text-[#241B2B]">
                   {rootCauses.length}
                 </span>
               </div>
@@ -1609,10 +1609,10 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
 
             {/* Root Causes Table */}
             {rootCauses.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#CBD5E1] p-8 text-center text-xs text-[#64748B]">
-                <ShieldCheck className="h-8 w-8 text-[#008FA8] mx-auto mb-2 opacity-60" />
-                <h5 className="text-sm font-bold text-[#1E293B]">Belum ada akar masalah yang didaftarkan</h5>
-                <p className="mt-1 text-[#64748B]">
+              <div className="rounded-xl border border-dashed border-[#E8E1EF] p-8 text-center text-xs text-[#756B7D]">
+                <ShieldCheck className="h-8 w-8 text-[#4B1C75] mx-auto mb-2 opacity-60" />
+                <h5 className="text-sm font-bold text-[#241B2B]">Belum ada akar masalah yang didaftarkan</h5>
+                <p className="mt-1 text-[#756B7D]">
                   Klik tombol "Sinkronkan dari Why Analysis" atau "+ Tambah Akar Masalah" di atas.
                 </p>
               </div>
@@ -1621,8 +1621,8 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                 {rootCauses.map((rc, idx) => (
                   <div
                     key={rc.id || idx}
-                    className={`rounded-xl border bg-white p-4 shadow-2xs space-y-3 transition hover:border-[#008FA8] ${
-                      rc.needsReview ? 'border-rose-300 ring-1 ring-rose-200' : 'border-[#DCE5EC]'
+                    className={`rounded-xl border bg-white p-4 shadow-2xs space-y-3 transition hover:border-[#8B3FC7] ${
+                      rc.needsReview ? 'border-rose-300 ring-1 ring-rose-200' : 'border-[#E8E1EF]'
                     }`}
                   >
                     {rc.needsReview && (
@@ -1638,17 +1638,17 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="flex h-5 w-5 items-center justify-center rounded-md bg-[#008FA8] text-[10px] font-bold text-white">
+                          <span className="flex h-5 w-5 items-center justify-center rounded-md bg-[#8B3FC7] text-[10px] font-bold text-white">
                             #{idx + 1}
                           </span>
-                          <h5 className="text-sm font-bold text-[#1E293B]">
+                          <h5 className="text-sm font-bold text-[#241B2B]">
                             {rc.rootCause}
                           </h5>
                         </div>
 
                         {rc.sourceActual && (
-                          <div className="flex items-start gap-1.5 text-xs text-[#475569]">
-                            <span className="font-semibold text-[#64748B] shrink-0 mt-0.5">Kondisi Aktual:</span>
+                          <div className="flex items-start gap-1.5 text-xs text-[#756B7D]">
+                            <span className="font-semibold text-[#756B7D] shrink-0 mt-0.5">Kondisi Aktual:</span>
                             <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-800 break-words" title={rc.sourceActual}>
                               {rc.sourceActual}
                             </span>
@@ -1656,7 +1656,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                         )}
 
                         {rc.whyChain && (
-                          <p className="text-[11px] text-[#64748B] italic">
+                          <p className="text-[11px] text-[#756B7D] italic">
                             Alur Why: {rc.whyChain}
                           </p>
                         )}
@@ -1685,7 +1685,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                                     saveRootCauses(updated);
                                     onShowNotice('Uraian akar masalah diselaraskan dengan Why Analysis.');
                                   }}
-                                  className="font-bold underline text-[#006F80] hover:text-[#005563]"
+                                  className="font-bold underline text-[#4B1C75] hover:text-[#4B1C75]"
                                 >
                                   Selaraskan Sekarang
                                 </button>
@@ -1723,7 +1723,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                         <button
                           type="button"
                           onClick={() => openEditRootCauseModal(rc)}
-                          className="rounded p-1 text-[#64748B] hover:bg-[#EEF2F6] hover:text-[#1E293B]"
+                          className="rounded p-1 text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B]"
                           title="Edit"
                         >
                           <Edit3 className="h-4 w-4" />
@@ -1740,16 +1740,16 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                     </div>
 
                     {/* Method & Evidence Grid */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#F1F5F9] text-xs">
-                      <div className="rounded-lg bg-[#F8FAFC] p-2.5 border border-[#EEF2F6]">
-                        <span className="block text-[10px] font-bold uppercase text-[#64748B]">Metode Verifikasi</span>
-                        <span className="mt-0.5 block font-medium text-[#334155]">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#F8F5FD] text-xs">
+                      <div className="rounded-lg bg-[#F8F5FD] p-2.5 border border-[#F8F5FD]">
+                        <span className="block text-[10px] font-bold uppercase text-[#756B7D]">Metode Verifikasi</span>
+                        <span className="mt-0.5 block font-medium text-[#241B2B]">
                           {rc.verificationMethod || rc.verification || 'Belum diisi'}
                         </span>
                       </div>
-                      <div className="rounded-lg bg-[#F8FAFC] p-2.5 border border-[#EEF2F6]">
-                        <span className="block text-[10px] font-bold uppercase text-[#64748B]">Bukti Verifikasi</span>
-                        <span className="mt-0.5 block font-medium text-[#334155]">
+                      <div className="rounded-lg bg-[#F8F5FD] p-2.5 border border-[#F8F5FD]">
+                        <span className="block text-[10px] font-bold uppercase text-[#756B7D]">Bukti Verifikasi</span>
+                        <span className="mt-0.5 block font-medium text-[#241B2B]">
                           {rc.verificationEvidence || 'Belum diisi'}
                         </span>
                       </div>
@@ -1764,14 +1764,14 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                       const planCount = rcName ? step5ActionPlan.filter(p => (p.rootCause ?? '').trim().toLowerCase() === rcName).length : 0;
 
                       return (
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#006F80] bg-[#F0FAFB] rounded-lg px-3 py-1.5 border border-[#B8E2E8]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#4B1C75] bg-[#F1EAF8] rounded-lg px-3 py-1.5 border border-[#DDC9EB]">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="flex items-center gap-1 font-semibold">
-                              <CheckCircle2 className="h-3.5 w-3.5 text-[#008FA8]" />
+                              <CheckCircle2 className="h-3.5 w-3.5 text-[#4B1C75]" />
                               <span>Tersedia sebagai rujukan di Step 5</span>
                             </span>
                             {(altCount > 0 || planCount > 0) && (
-                              <span className="rounded-full bg-white border border-[#008FA8] px-2 py-0.2 text-[10px] font-bold text-[#006F80]">
+                              <span className="rounded-full bg-white border border-[#4B1C75] px-2 py-0.2 text-[10px] font-bold text-[#4B1C75]">
                                 Dirujuk: {altCount} Solusi · {planCount} Rencana 5W2H
                               </span>
                             )}
@@ -1781,7 +1781,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                             <button
                               type="button"
                               onClick={() => onNavigateToStep(5)}
-                              className="font-bold underline hover:text-[#005563]"
+                              className="font-bold underline hover:text-[#4B1C75]"
                             >
                               Ke Step 5 →
                             </button>
@@ -1817,14 +1817,14 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
             className="w-full max-w-lg rounded-2xl bg-white p-5 sm:p-6 shadow-2xl space-y-4"
             onClick={e => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#EEF2F6] pb-3">
-              <h4 className="text-sm font-bold text-[#1E293B]">
+            <div className="flex items-center justify-between border-b border-[#F8F5FD] pb-3">
+              <h4 className="text-sm font-bold text-[#241B2B]">
                 {editingFishboneId ? 'Edit Dugaan Penyebab (Fishbone)' : 'Tambah Dugaan Penyebab (Fishbone)'}
               </h4>
               <button
                 type="button"
                 onClick={() => setFishboneModalOpen(false)}
-                className="text-xs font-bold text-[#64748B] hover:text-[#1E293B]"
+                className="text-xs font-bold text-[#756B7D] hover:text-[#241B2B]"
               >
                 Tutup ✕
               </button>
@@ -1832,13 +1832,13 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-bold text-[#334155] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Kategori Faktor 4M+1E <span className="text-rose-600">*</span>
                 </label>
                 <select
                   value={fbFormCategory}
                   onChange={e => setFbFormCategory(e.target.value as any)}
-                  className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs outline-none focus:border-[#8B3FC7]"
                 >
                   {CATEGORIES.map(cat => (
                     <option key={cat} value={cat}>{cat}</option>
@@ -1847,7 +1847,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
               </div>
 
               <div>
-                <label className="block font-bold text-[#334155] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Uraian Dugaan Penyebab <span className="text-rose-600">*</span>
                 </label>
                 <textarea
@@ -1855,12 +1855,12 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                   value={fbFormCause}
                   onChange={e => setFbFormCause(e.target.value)}
                   placeholder="Contoh: Suhu pemanasan nozzle tidak stabil, Operator belum mengikuti pelatihan SOP baru..."
-                  className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-[#334155] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Bukti Pendukung / Dasar Analisis
                 </label>
                 <input
@@ -1868,18 +1868,18 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                   value={fbFormEvidence}
                   onChange={e => setFbFormEvidence(e.target.value)}
                   placeholder="Contoh: Hasil check sheet harian, rekaman log mesin, visual inspection"
-                  className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-[#334155] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Tautkan ke Observasi Step 2 (Opsional)
                 </label>
                 <select
                   value={fbFormSourceObsId}
                   onChange={e => setFbFormSourceObsId(e.target.value)}
-                  className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs outline-none focus:border-[#8B3FC7]"
                 >
                   <option value="">Tidak ditautkan langsung</option>
                   {observations.map((obs, i) => (
@@ -1891,30 +1891,30 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
               </div>
 
               <div className="pt-1">
-                <label className="flex items-center gap-2 cursor-pointer font-bold text-[#1E293B]">
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-[#241B2B]">
                   <input
                     type="checkbox"
                     checked={fbFormNeedsWhy}
                     onChange={e => setFbFormNeedsWhy(e.target.checked)}
-                    className="h-4 w-4 rounded accent-[#008FA8]"
+                    className="h-4 w-4 rounded accent-[#8B3FC7]"
                   />
                   <span>Tandai untuk dianalisis lebih dalam pada Why Analysis</span>
                 </label>
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-[#EEF2F6] pt-3">
+            <div className="flex justify-end gap-2 border-t border-[#F8F5FD] pt-3">
               <button
                 type="button"
                 onClick={() => setFishboneModalOpen(false)}
-                className="rounded-lg border border-[#DCE5EC] px-3.5 py-2 text-xs font-semibold text-[#526477] hover:bg-[#F8FAFC]"
+                className="rounded-lg border border-[#E8E1EF] px-3.5 py-2 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC]"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={handleSaveFishbone}
-                className="rounded-lg bg-[#008FA8] px-4 py-2 text-xs font-bold text-white hover:bg-[#007F91]"
+                className="rounded-lg bg-[#8B3FC7] px-4 py-2 text-xs font-bold text-white hover:bg-[#8B3FC7]"
               >
                 Simpan Dugaan Penyebab
               </button>
@@ -1935,14 +1935,14 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
             className="w-full max-w-lg rounded-2xl bg-white p-5 sm:p-6 shadow-2xl space-y-4"
             onClick={e => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#EEF2F6] pb-3">
-              <h4 className="text-sm font-bold text-[#1E293B]">
+            <div className="flex items-center justify-between border-b border-[#F8F5FD] pb-3">
+              <h4 className="text-sm font-bold text-[#241B2B]">
                 {editingRootId ? 'Edit Akar Penyebab & Verifikasi' : 'Tambah Akar Penyebab Baru'}
               </h4>
               <button
                 type="button"
                 onClick={() => setRootCauseModalOpen(false)}
-                className="text-xs font-bold text-[#64748B] hover:text-[#1E293B]"
+                className="text-xs font-bold text-[#756B7D] hover:text-[#241B2B]"
               >
                 Tutup ✕
               </button>
@@ -1950,7 +1950,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-bold text-[#334155] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Uraian Akar Masalah Terverifikasi <span className="text-rose-600">*</span>
                 </label>
                 <textarea
@@ -1958,12 +1958,12 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                   value={rcFormText}
                   onChange={e => setRcFormText(e.target.value)}
                   placeholder="Contoh: Sensor termokopel aus sehingga pembacaan suhu melonjak dan PID controller salah merespons"
-                  className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-[#334155] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Rujukan Kondisi Aktual Step 2
                 </label>
                 <input
@@ -1971,12 +1971,12 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                   value={rcFormSourceActual}
                   onChange={e => setRcFormSourceActual(e.target.value)}
                   placeholder="Kondisi aktual terkait di Step 2"
-                  className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-[#334155] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Ringkasan Alur Why-Why
                 </label>
                 <input
@@ -1984,13 +1984,13 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                   value={rcFormWhyChain}
                   onChange={e => setRcFormWhyChain(e.target.value)}
                   placeholder="Contoh: Suhu naik → Sensor kotor → Kalibrasi tertunda → SOP tidak ada"
-                  className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs outline-none focus:border-[#8B3FC7]"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-[#334155] mb-1">
+                  <label className="block font-bold text-[#241B2B] mb-1">
                     Metode Verifikasi
                   </label>
                   <input
@@ -1998,18 +1998,18 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                     value={rcFormMethod}
                     onChange={e => setRcFormMethod(e.target.value)}
                     placeholder="Contoh: Uji coba parameter, inspeksi visual"
-                    className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs outline-none focus:border-[#008FA8]"
+                    className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs outline-none focus:border-[#8B3FC7]"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-[#334155] mb-1">
+                  <label className="block font-bold text-[#241B2B] mb-1">
                     Status Verifikasi
                   </label>
                   <select
                     value={rcFormStatus}
                     onChange={e => setRcFormStatus(e.target.value as any)}
-                    className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs font-bold outline-none focus:border-[#008FA8]"
+                    className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs font-bold outline-none focus:border-[#8B3FC7]"
                   >
                     <option value="Belum diverifikasi">Belum diverifikasi</option>
                     <option value="Didukung bukti">Didukung bukti (Terverifikasi)</option>
@@ -2020,7 +2020,7 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
               </div>
 
               <div>
-                <label className="block font-bold text-[#334155] mb-1">
+                <label className="block font-bold text-[#241B2B] mb-1">
                   Bukti Verifikasi Lapangan
                 </label>
                 <textarea
@@ -2028,23 +2028,23 @@ export const Step4RootCauseWorkspace: React.FC<Step4RootCauseWorkspaceProps> = (
                   value={rcFormEvidence}
                   onChange={e => setRcFormEvidence(e.target.value)}
                   placeholder="Cantumkan nomor dokumen, data pengujian, atau referensi foto bukti..."
-                  className="w-full rounded-lg border border-[#DCE5EC] bg-white px-3 py-2 text-xs outline-none focus:border-[#008FA8]"
+                  className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs outline-none focus:border-[#8B3FC7]"
                 />
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-[#EEF2F6] pt-3">
+            <div className="flex justify-end gap-2 border-t border-[#F8F5FD] pt-3">
               <button
                 type="button"
                 onClick={() => setRootCauseModalOpen(false)}
-                className="rounded-lg border border-[#DCE5EC] px-3.5 py-2 text-xs font-semibold text-[#526477] hover:bg-[#F8FAFC]"
+                className="rounded-lg border border-[#E8E1EF] px-3.5 py-2 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC]"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={handleSaveRootCause}
-                className="rounded-lg bg-[#008FA8] px-4 py-2 text-xs font-bold text-white hover:bg-[#007F91]"
+                className="rounded-lg bg-[#8B3FC7] px-4 py-2 text-xs font-bold text-white hover:bg-[#8B3FC7]"
               >
                 Simpan Akar Masalah
               </button>

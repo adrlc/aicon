@@ -83,7 +83,7 @@ export const DriveEvidenceUploader: React.FC<DriveEvidenceUploaderProps> = ({
             compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
           } ${
             isConnected
-              ? 'border-[#008FA8]/40 bg-[#F0F9FF] text-[#008FA8] hover:bg-[#E0F2FE]'
+              ? 'border-[#4B1C75]/40 bg-[#F1EAF8] text-[#4B1C75] hover:bg-[#F8F5FC]'
               : 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed'
           }`}
         >

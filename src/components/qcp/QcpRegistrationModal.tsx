@@ -41,7 +41,7 @@ export const QcpRegistrationModal: React.FC<QcpRegistrationModalProps> = ({
         </button>
 
         {/* Eyebrow */}
-        <div className="text-xs font-semibold tracking-wider text-[#008FA8] uppercase mb-2">
+        <div className="text-xs font-semibold tracking-wider text-[#4B1C75] uppercase mb-2">
           Quality Control Project
         </div>
 

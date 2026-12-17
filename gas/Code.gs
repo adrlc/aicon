@@ -1068,17 +1068,226 @@ function handleReviewerSubmitDecision_(payload) {
     return String(r.participationId) === participationId && String(r.recordType) === recordType;
   });
 
-  const now = new Date().toISOString();
-  const recordId =
-    (role === 'FACILITATOR' ? 'REV-' : role === 'COMMITTEE' ? 'COM-' : 'APP-') +
-    new Date().getTime();
-  const sequence = existing.length + 1;
-  const ss = getSpreadsheet_();
+  // Enforce Facilitator QCC workflow rules:
+  // 1. Revision requests (PERLU_REVISI) must include feedback comment and are ALWAYS allowed on any uploaded Step 1..8,
+  //    even if that Step was previously LULUS_REVIEW.
+  // 2. Cascading Status Reset: When Facilitator selects PERLU_REVISI on Step K, every subsequent Step S > K currently
+  //    in LULUS_REVIEW is automatically returned to MENUNGGU_REVIEW (persisted as non-destructive status reset records).
+  // 3. Sequential Approval Gate: LULUS_REVIEW on Step N (N >= 2) requires every prior Step 1..(N-1) to currently be
+  //    in effective LULUS_REVIEW status. Duplicate LULUS_REVIEW on an already-approved active version is prevented.
+  var stepTitlesMap_ = {
+    1: 'Menentukan Tema',
+    2: 'Analisa Kondisi yang Ada',
+    3: 'Menetapkan Target',
+    4: 'Analisa Sebab Akibat',
+    5: 'Rencana Penanggulangan',
+    6: 'Penanggulangan',
+    7: 'Evaluasi Hasil',
+    8: 'Standarisasi dan Rencana Berikutnya'
+  };
+  var stepsToCascadeReset = [];
 
-  ss.getSheetByName(CONFIG.SHEETS.REVIEWS_APPROVALS).appendRow([
+  if (role === 'FACILITATOR') {
+    if (decision === 'PERLU_REVISI' && !comment) {
+      return { ok: false, error: 'Catatan feedback wajib diisi saat memilih Perlu Revisi.' };
+    }
+
+    const extractStepVersionKey_ = function (labelText) {
+      const text = String(labelText || '');
+      const stepMatch = text.match(/Step\s*(\d)/i);
+      const verMatch = text.match(/\b(V\d+)\b/i);
+      return {
+        step: stepMatch ? Number(stepMatch[1]) : 0,
+        ver: verMatch ? verMatch[1].toUpperCase() : ''
+      };
+    };
+
+    const parseTimeMs_ = function (isoStr) {
+      const ms = isoStr ? new Date(String(isoStr)).getTime() : 0;
+      return isNaN(ms) ? 0 : ms;
+    };
+
+    const allPartEvidence = readSheetObjects_(CONFIG.SHEETS.EVIDENCE_FILES).filter(function (f) {
+      return String(f.participationId) === participationId;
+    });
+
+    const getStepFilesChrono_ = function (targetStep) {
+      return allPartEvidence
+        .filter(function (f) {
+          return Number(f.step || 0) === targetStep;
+        })
+        .sort(function (a, b) {
+          return parseTimeMs_(a.uploadedAt) - parseTimeMs_(b.uploadedAt);
+        });
+    };
+
+    // Sort Facilitator reviews chronologically ascending (preserving sheet order on timestamp ties)
+    const sortedExisting = existing
+      .map(function (r, idx) {
+        return { r: r, idx: idx, ms: parseTimeMs_(r.timestamp) };
+      })
+      .sort(function (a, b) {
+        if (a.ms !== b.ms) return a.ms - b.ms;
+        return a.idx - b.idx;
+      });
+
+    // Evaluate all 8 steps' effective Facilitator statuses (including cascading invalidation)
+    const stepStates = {};
+    var latestPriorRevision = null;
+    var hasPriorCurrentRevision = false;
+
+    for (var s = 1; s <= 8; s += 1) {
+      const stepFiles = getStepFilesChrono_(s);
+      const activeVerTag = stepFiles.length > 0 ? 'V' + stepFiles.length : '';
+      const activeFileMs =
+        stepFiles.length > 0 ? parseTimeMs_(stepFiles[stepFiles.length - 1].uploadedAt) : 0;
+
+      var latestDecisionType = 'NONE';
+      var latestApprovalMs = 0;
+      var latestApprovalIdx = -1;
+      var latestStepRev = null;
+
+      for (var i = 0; i < sortedExisting.length; i += 1) {
+        const entry = sortedExisting[i];
+        const recKey = extractStepVersionKey_(entry.r.versionId);
+        if (recKey.step !== s) continue;
+
+        const recDecision = String(entry.r.decision || '').trim().toUpperCase();
+        if (recDecision === 'PERLU_REVISI' || recDecision === 'REJECTED') {
+          latestStepRev = { ms: entry.ms, idx: entry.idx };
+        }
+
+        const matchesActiveVersion =
+          stepFiles.length > 0 &&
+          (recKey.ver
+            ? recKey.ver === activeVerTag
+            : stepFiles.length === 1 || (entry.ms > 0 && entry.ms >= activeFileMs));
+
+        if (!matchesActiveVersion) continue;
+
+        if (recDecision === 'LULUS_REVIEW' || recDecision === 'APPROVED') {
+          latestDecisionType = 'LULUS_REVIEW';
+          latestApprovalMs = entry.ms;
+          latestApprovalIdx = entry.idx;
+        } else if (recDecision === 'PERLU_REVISI' || recDecision === 'REJECTED') {
+          latestDecisionType = 'PERLU_REVISI';
+        } else if (recDecision === 'MENUNGGU_REVIEW' || recDecision === 'RESET_MENUNGGU_REVIEW') {
+          latestDecisionType = 'MENUNGGU_REVIEW';
+        }
+      }
+
+      var effectiveStatus = stepFiles.length === 0 ? 'BELUM_DIUNGGAH' : 'MENUNGGU_REVIEW';
+      if (stepFiles.length > 0) {
+        if (latestDecisionType === 'LULUS_REVIEW') {
+          const invalidatedByCurrent = hasPriorCurrentRevision;
+          const invalidatedByTime =
+            latestPriorRevision &&
+            latestPriorRevision.ms > 0 &&
+            latestApprovalMs > 0 &&
+            (latestPriorRevision.ms > latestApprovalMs ||
+              (latestPriorRevision.ms === latestApprovalMs &&
+                latestPriorRevision.idx > latestApprovalIdx));
+          const invalidatedByOrder =
+            latestPriorRevision &&
+            (latestPriorRevision.ms === 0 || latestApprovalMs === 0) &&
+            latestPriorRevision.idx > latestApprovalIdx;
+
+          effectiveStatus =
+            invalidatedByCurrent || invalidatedByTime || invalidatedByOrder
+              ? 'MENUNGGU_REVIEW'
+              : 'LULUS_REVIEW';
+        } else if (latestDecisionType === 'PERLU_REVISI') {
+          effectiveStatus = 'PERLU_REVISI';
+        } else {
+          effectiveStatus = 'MENUNGGU_REVIEW';
+        }
+      }
+
+      stepStates[s] = {
+        hasFiles: stepFiles.length > 0,
+        activeVerTag: activeVerTag,
+        status: effectiveStatus
+      };
+
+      if (effectiveStatus === 'PERLU_REVISI') {
+        hasPriorCurrentRevision = true;
+      }
+      if (
+        latestStepRev &&
+        (!latestPriorRevision ||
+          latestStepRev.ms > latestPriorRevision.ms ||
+          (latestStepRev.ms === latestPriorRevision.ms &&
+            latestStepRev.idx > latestPriorRevision.idx))
+      ) {
+        latestPriorRevision = latestStepRev;
+      }
+    }
+
+    const incomingKey = extractStepVersionKey_(stepLabel);
+
+    if (incomingKey.step >= 1 && incomingKey.step <= 8) {
+      if (!stepStates[incomingKey.step].hasFiles) {
+        return {
+          ok: false,
+          error: 'Dokumen untuk Step ' + incomingKey.step + ' belum diunggah.'
+        };
+      }
+    }
+
+    // Sequential approval enforcement & duplicate approval guard apply ONLY to LULUS_REVIEW / APPROVED
+    if (decision === 'LULUS_REVIEW' || decision === 'APPROVED') {
+      if (
+        incomingKey.step >= 1 &&
+        incomingKey.step <= 8 &&
+        stepStates[incomingKey.step].status === 'LULUS_REVIEW'
+      ) {
+        return {
+          ok: false,
+          error: 'Step ' + incomingKey.step + ' sudah berstatus Lulus Review untuk versi dokumen ini.'
+        };
+      }
+
+      if (incomingKey.step >= 2 && incomingKey.step <= 8) {
+        for (var priorStep = 1; priorStep < incomingKey.step; priorStep += 1) {
+          if (stepStates[priorStep].status !== 'LULUS_REVIEW') {
+            return {
+              ok: false,
+              error:
+                'Persetujuan Lulus Review harus dilakukan secara berurutan. Step ' +
+                priorStep +
+                ' belum dinyatakan Lulus Review oleh Fasilitator.'
+            };
+          }
+        }
+      }
+    }
+
+    // Identify subsequent approved steps (incomingKey.step + 1 .. 8) to cascade-reset when PERLU_REVISI is submitted
+    if (decision === 'PERLU_REVISI' && incomingKey.step >= 1 && incomingKey.step <= 7) {
+      for (var nextStep = incomingKey.step + 1; nextStep <= 8; nextStep += 1) {
+        if (stepStates[nextStep].status === 'LULUS_REVIEW') {
+          stepsToCascadeReset.push({
+            step: nextStep,
+            activeVerTag: stepStates[nextStep].activeVerTag,
+            triggerStep: incomingKey.step
+          });
+        }
+      }
+    }
+  }
+
+  const baseTimeMs = new Date().getTime();
+  const now = new Date(baseTimeMs).toISOString();
+  const recordId =
+    (role === 'FACILITATOR' ? 'REV-' : role === 'COMMITTEE' ? 'COM-' : 'APP-') + baseTimeMs;
+  var nextSequence = existing.length + 1;
+  const ss = getSpreadsheet_();
+  const reviewSheet = ss.getSheetByName(CONFIG.SHEETS.REVIEWS_APPROVALS);
+
+  reviewSheet.appendRow([
     recordId,
     recordType,
-    sequence,
+    nextSequence,
     participationId,
     stepLabel,
     decision,
@@ -1101,13 +1310,77 @@ function handleReviewerSubmitDecision_(payload) {
     comment || decision
   );
 
+  // Persist non-destructive cascading status reset records for subsequent previously-approved steps
+  const cascadedRecords = [];
+  for (var cIdx = 0; cIdx < stepsToCascadeReset.length; cIdx += 1) {
+    const resetTarget = stepsToCascadeReset[cIdx];
+    const resetTimeMs = baseTimeMs + cIdx + 1;
+    const resetIso = new Date(resetTimeMs).toISOString();
+    const resetRecordId = 'REV-' + resetTimeMs;
+    nextSequence += 1;
+    const resetVersionLabel = resetTarget.activeVerTag
+      ? 'Step ' +
+        resetTarget.step +
+        ' (' +
+        resetTarget.activeVerTag +
+        ') - ' +
+        (stepTitlesMap_[resetTarget.step] || 'Risalah')
+      : 'Step ' + resetTarget.step + ' - ' + (stepTitlesMap_[resetTarget.step] || 'Risalah');
+    const resetComment =
+      'Persetujuan Step ' +
+      resetTarget.step +
+      ' dikembalikan ke Menunggu Review secara otomatis karena Step ' +
+      resetTarget.triggerStep +
+      ' dinyatakan Perlu Revisi.';
+
+    reviewSheet.appendRow([
+      resetRecordId,
+      recordType,
+      nextSequence,
+      participationId,
+      resetVersionLabel,
+      'MENUNGGU_REVIEW',
+      actorId,
+      actorName,
+      role,
+      '',
+      resetComment,
+      resetIso
+    ]);
+
+    appendAudit_(
+      ss,
+      participationId,
+      resetVersionLabel,
+      recordType + '_CASCADE_RESET_MENUNGGU_REVIEW',
+      actorId,
+      actorName,
+      role,
+      resetComment
+    );
+
+    cascadedRecords.push({
+      recordId: resetRecordId,
+      recordType: recordType,
+      sequence: nextSequence,
+      participationId: participationId,
+      versionId: resetVersionLabel,
+      decision: 'MENUNGGU_REVIEW',
+      actorId: actorId,
+      actorName: actorName,
+      actorRole: role,
+      comment: resetComment,
+      timestamp: resetIso
+    });
+  }
+
   return {
     ok: true,
     data: {
       record: {
         recordId: recordId,
         recordType: recordType,
-        sequence: sequence,
+        sequence: existing.length + 1,
         participationId: participationId,
         versionId: stepLabel,
         decision: decision,
@@ -1116,7 +1389,8 @@ function handleReviewerSubmitDecision_(payload) {
         actorRole: role,
         comment: comment,
         timestamp: now
-      }
+      },
+      cascadedRecords: cascadedRecords
     }
   };
 }

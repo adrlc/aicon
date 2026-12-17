@@ -526,12 +526,12 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
   const activeHoverSlot = hoveredIdx !== null ? timelineSlots[hoveredIdx] : null;
 
   return (
-    <div className={`flex flex-col rounded-2xl border border-[#DCE5EC] bg-white p-3.5 sm:p-5 shadow-xs ${className}`}>
+    <div className={`flex flex-col rounded-2xl border border-[#E8E1EF] bg-white p-3.5 sm:p-5 shadow-xs ${className}`}>
       {/* Chart Top Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F1F5F9] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F8F5FD] pb-3">
         <div>
           <div className="flex items-center gap-2">
-            <h4 className="text-xs sm:text-sm font-bold text-[#1E293B]">
+            <h4 className="text-xs sm:text-sm font-bold text-[#241B2B]">
               Grafik Kolom Baseline & Target Sasaran
             </h4>
             <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
@@ -541,9 +541,9 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
               <span>{direction || 'Semakin rendah semakin baik'}</span>
             </span>
           </div>
-          <p className="mt-0.5 text-[11px] text-[#64748B]">
-            Indikator: <strong className="text-[#006F80]">{metric || 'Indikator belum diisi'}</strong>
-            {unit && <span className="ml-1 text-[#475569]">({unit})</span>}
+          <p className="mt-0.5 text-[11px] text-[#756B7D]">
+            Indikator: <strong className="text-[#4B1C75]">{metric || 'Indikator belum diisi'}</strong>
+            {unit && <span className="ml-1 text-[#756B7D]">({unit})</span>}
           </p>
         </div>
 
@@ -575,16 +575,16 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
             : 'border-amber-200 bg-amber-50/90 text-amber-950'
         }`}>
           <div className="flex items-center gap-2">
-            <span className="text-sm sm:text-base font-black tracking-tight text-[#0F172A] flex items-center gap-1">
+            <span className="text-sm sm:text-base font-black tracking-tight text-[#241B2B] flex items-center gap-1">
               {targetChangeInfo.pctText}
             </span>
-            <span className="text-[11px] sm:text-xs font-semibold text-[#334155]">
+            <span className="text-[11px] sm:text-xs font-semibold text-[#241B2B]">
               {targetChangeInfo.typeText}
             </span>
           </div>
 
-          <div className="hidden sm:flex items-center gap-2 text-[11px] font-medium text-[#64748B] shrink-0">
-            <span>Rata-rata Histori: <strong className="text-[#006F80]">{avgBaseline?.toFixed(1)} {unit}</strong></span>
+          <div className="hidden sm:flex items-center gap-2 text-[11px] font-medium text-[#756B7D] shrink-0">
+            <span>Rata-rata Histori: <strong className="text-[#4B1C75]">{avgBaseline?.toFixed(1)} {unit}</strong></span>
             <span>→</span>
             <span>Target: <strong className="text-[#B91C1C]">{targetNum?.toLocaleString('id-ID')} {unit}</strong></span>
           </div>
@@ -594,9 +594,9 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
       {/* SVG Canvas Container */}
       <div className="relative mt-3 w-full select-none overflow-hidden">
         {totalSlots === 0 ? (
-          <div className="flex h-56 flex-col items-center justify-center rounded-xl bg-[#F8FAFC] text-center p-6 text-xs text-[#94A3B8]">
-            <Info className="h-6 w-6 text-[#CBD5E1] mb-2" />
-            <p className="font-semibold text-[#64748B]">Belum ada deret waktu pengamatan</p>
+          <div className="flex h-56 flex-col items-center justify-center rounded-xl bg-[#F8F5FD] text-center p-6 text-xs text-[#756B7D]">
+            <Info className="h-6 w-6 text-[#E8E1EF] mb-2" />
+            <p className="font-semibold text-[#756B7D]">Belum ada deret waktu pengamatan</p>
             <p className="mt-1 text-[11px]">Tentukan rentang waktu baseline atau tentukan periode target untuk melihat visualisasi kolom.</p>
           </div>
         ) : (
@@ -613,7 +613,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
               textAnchor="middle"
               fontSize={isCompact ? '8.5' : '10'}
               fontWeight="700"
-              fill="#475569"
+              fill="#756B7D"
             >
               {metric || 'Nilai'}{unit ? ` (${unit})` : ''}
             </text>
@@ -625,7 +625,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
               textAnchor="middle"
               fontSize={isCompact ? '8.5' : '10'}
               fontWeight="700"
-              fill="#475569"
+              fill="#756B7D"
             >
               Periode Pengamatan
             </text>
@@ -640,7 +640,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
                     x2={W - padRight}
                     y1={y}
                     y2={y}
-                    stroke="#EEF2F6"
+                    stroke="#F8F5FD"
                     strokeWidth="1"
                     strokeDasharray={i === 0 ? undefined : '3 3'}
                   />
@@ -649,7 +649,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
                     y={y + 3.5}
                     textAnchor="end"
                     fontSize={isCompact ? '8.5' : '9.5'}
-                    fill="#94A3B8"
+                    fill="#756B7D"
                     fontWeight="500"
                   >
                     {tick.toLocaleString('id-ID')}
@@ -666,7 +666,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
                   x2={W - padRight}
                   y1={getY(avgBaseline)}
                   y2={getY(avgBaseline)}
-                  stroke="#475569"
+                  stroke="#756B7D"
                   strokeWidth="1.5"
                   strokeDasharray="5 4"
                 />
@@ -676,8 +676,8 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
                   width={isCompact ? 118 : 144}
                   height="14"
                   rx="3"
-                  fill="#F8FAFC"
-                  stroke="#64748B"
+                  fill="#F8F5FD"
+                  stroke="#756B7D"
                   strokeWidth="0.8"
                 />
                 <text
@@ -686,7 +686,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
                   textAnchor="middle"
                   fontSize={isCompact ? '7.5' : '8.5'}
                   fontWeight="700"
-                  fill="#334155"
+                  fill="#241B2B"
                 >
                   Rata-rata: {avgBaseline.toFixed(1)} {unit}
                 </text>
@@ -699,7 +699,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
               x2={W - padRight}
               y1={padTop + plotH}
               y2={padTop + plotH}
-              stroke="#CBD5E1"
+              stroke="#E8E1EF"
               strokeWidth="1.5"
             />
 
@@ -737,7 +737,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
                       y={padTop}
                       width={slotW - 4}
                       height={plotH}
-                      fill="#F1F5F9"
+                      fill="#F8F5FD"
                       fillOpacity="0.6"
                       rx="4"
                     />
@@ -759,7 +759,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
                               y={y}
                               width={halfW}
                               height={h}
-                              fill="#008FA8"
+                              fill="#8B3FC7"
                               rx="3"
                               className="transition-all"
                             />
@@ -769,7 +769,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
                               textAnchor="middle"
                               fontSize={isCompact ? '7.5' : '8.5'}
                               fontWeight="700"
-                              fill="#006F80"
+                              fill="#4B1C75"
                             >
                               {slot.baselineNum?.toLocaleString('id-ID')}
                             </text>
@@ -824,7 +824,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
                               y={y}
                               width={colW}
                               height={h}
-                              fill={isHovered ? '#007A8F' : '#008FA8'}
+                              fill={isHovered ? '#4B1C75' : '#8B3FC7'}
                               rx="4"
                               className="transition-all"
                             />
@@ -835,7 +835,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
                               textAnchor="middle"
                               fontSize={isCompact ? '8' : '9.5'}
                               fontWeight="700"
-                              fill="#1E293B"
+                              fill="#241B2B"
                             >
                               {slot.baselineNum.toLocaleString('id-ID')}
                             </text>
@@ -908,7 +908,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
                         cx={slotCenter}
                         cy={baseY}
                         r="2"
-                        fill="#CBD5E1"
+                        fill="#E8E1EF"
                       />
                     </g>
                   )}
@@ -925,7 +925,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
                           : (totalSlots > 12 ? '7.5' : '9')
                       }
                       fontWeight={slot.isTarget ? '800' : isHovered ? '700' : '600'}
-                      fill={slot.isTarget ? '#DC2626' : isHovered ? '#008FA8' : '#475569'}
+                      fill={slot.isTarget ? '#DC2626' : isHovered ? '#8B3FC7' : '#756B7D'}
                     >
                       {slot.shortLabel}
                     </text>
@@ -938,12 +938,12 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
 
         {/* Hover Tooltip Card */}
         {activeHoverSlot && (
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2 text-xs">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] px-3.5 py-2 text-xs">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-[#1E293B]">{activeHoverSlot.label}:</span>
+              <span className="font-bold text-[#241B2B]">{activeHoverSlot.label}:</span>
               {activeHoverSlot.hasBaseline && activeHoverSlot.baselineNum !== null && (
-                <span className="font-extrabold text-[#006F80] inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-[#008FA8]" />
+                <span className="font-extrabold text-[#4B1C75] inline-flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-[#8B3FC7]" />
                   Histori: {activeHoverSlot.baselineNum.toLocaleString('id-ID')} {unit}
                 </span>
               )}
@@ -954,7 +954,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
                 </span>
               )}
               {activeHoverSlot.isGap && (
-                <span className="text-[#94A3B8] italic font-medium">
+                <span className="text-[#756B7D] italic font-medium">
                   Periode antara baseline dan target (belum ada data)
                 </span>
               )}
@@ -967,7 +967,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
 
             {/* Context Comparison */}
             {activeHoverSlot.hasBaseline && activeHoverSlot.baselineNum !== null && avgBaseline !== null && (
-              <div className="text-[11px] text-[#64748B]">
+              <div className="text-[11px] text-[#756B7D]">
                 vs Rata-rata Baseline:{' '}
                 <strong className={activeHoverSlot.baselineNum <= avgBaseline ? 'text-emerald-700' : 'text-amber-700'}>
                   {(activeHoverSlot.baselineNum - avgBaseline) >= 0 ? '+' : ''}
@@ -980,11 +980,11 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
       </div>
 
       {/* Legend & Summary Footer */}
-      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[#F1F5F9] pt-3 text-[11px]">
+      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[#F8F5FD] pt-3 text-[11px]">
         {/* Explicit Visual Legend */}
-        <div className="flex flex-wrap items-center gap-4 text-[#475569]">
+        <div className="flex flex-wrap items-center gap-4 text-[#756B7D]">
           <span className="inline-flex items-center gap-1.5 font-bold">
-            <span className="h-3 w-3 rounded-xs bg-[#008FA8]" />
+            <span className="h-3 w-3 rounded-xs bg-[#8B3FC7]" />
             <span>Data Histori</span>
           </span>
 
@@ -994,7 +994,7 @@ export const Step3TargetTrendChart: React.FC<Step3TargetTrendChartProps> = ({
           </span>
 
           <span className="inline-flex items-center gap-1.5 font-bold">
-            <span className="h-0 w-4 border-t-2 border-dashed border-[#475569]" />
+            <span className="h-0 w-4 border-t-2 border-dashed border-[#756B7D]" />
             <span>Rata-rata Histori {avgBaseline !== null ? `(${avgBaseline.toFixed(1)} ${unit})` : ''}</span>
           </span>
         </div>

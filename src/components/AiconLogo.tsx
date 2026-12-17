@@ -16,7 +16,7 @@ export const AiconLogo: React.FC<AiconLogoProps> = ({
   yearText = '2027'
 }) => {
   const isLight = variant === 'light';
-  const colorClass = isLight ? 'text-white' : 'text-[#541A83]';
+  const colorClass = isLight ? 'text-white' : 'text-[#4B1C75]';
 
   return (
     <div className={`inline-flex items-center gap-2 select-none ${className}`}>
@@ -40,8 +40,8 @@ export const AiconLogo: React.FC<AiconLogoProps> = ({
         <span
           className={`inline-flex items-center -skew-x-12 rounded-[5px] px-2 py-0.5 text-[11px] font-bold tracking-wide leading-none ${
             isLight
-              ? 'bg-[#A34BE0] text-white'
-              : 'bg-[#A34BE0] text-white'
+              ? 'bg-[#8B3FC7] text-white'
+              : 'bg-[#8B3FC7] text-white'
           }`}
         >
           <span className="skew-x-12">{yearText}</span>
@@ -64,7 +64,7 @@ export const AiconMark: React.FC<AiconMarkProps> = ({
 }) => {
   const isLight = variant === 'light';
   const isAccent = variant === 'cyan';
-  const colorClass = isLight ? 'text-white' : isAccent ? 'text-[#7626A8]' : 'text-[#541A83]';
+  const colorClass = isLight ? 'text-white' : isAccent ? 'text-[#8B3FC7]' : 'text-[#4B1C75]';
 
   return (
     <div className={`inline-flex items-center select-none ${className}`}>

@@ -137,34 +137,34 @@ export const getImplementationStatusBadge = (status: ImplementationStatus) => {
   switch (status) {
     case 'Selesai':
       return {
-        bg: 'bg-emerald-50',
-        text: 'text-emerald-700',
-        border: 'border-emerald-200',
+        bg: 'bg-[#10B981]/15',
+        text: 'text-[#34D399]',
+        border: 'border-[#34D399]/35',
         dot: 'bg-emerald-500',
         label: 'Selesai'
       };
     case 'Dalam Proses':
       return {
-        bg: 'bg-blue-50',
+        bg: 'bg-[#38BDF8]/15',
         text: 'text-blue-700',
         border: 'border-blue-200',
-        dot: 'bg-blue-500',
+        dot: 'bg-sky-500',
         label: 'Dalam Proses'
       };
     case 'Terhambat':
       return {
-        bg: 'bg-rose-50',
-        text: 'text-rose-700',
-        border: 'border-rose-200',
+        bg: 'bg-[#F43F5E]/15',
+        text: 'text-[#FB7185]',
+        border: 'border-[#FB7185]/35',
         dot: 'bg-rose-500',
         label: 'Terhambat'
       };
     case 'Belum Dimulai':
     default:
       return {
-        bg: 'bg-slate-50',
-        text: 'text-slate-600',
-        border: 'border-slate-200',
+        bg: 'bg-[#161233]',
+        text: 'text-[#B8B2D6]',
+        border: 'border-[#332A63]',
         dot: 'bg-slate-400',
         label: 'Belum Dimulai'
       };

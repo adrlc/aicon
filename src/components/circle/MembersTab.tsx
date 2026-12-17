@@ -115,27 +115,27 @@ export const MembersTab: React.FC<MembersTabProps> = ({
   };
 
   return (
-    <div className="space-y-5 text-[#211333]">
+    <div className="space-y-5 text-[#241B2B]">
       {/* Main Unified Members Card */}
-      <div className="rounded-2xl border border-[#E8E0EF] bg-white p-5 sm:p-7">
+      <div className="rounded-2xl border border-[#E8E1EF] bg-white p-5 sm:p-7">
         {/* Card Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#EFEBF5]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E8E1EF]">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="h-11 w-11 rounded-xl bg-[#F2E8FC] text-[#541A83] flex items-center justify-center shrink-0">
+            <div className="h-11 w-11 rounded-xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0">
               <Users className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-lg sm:text-2xl font-bold text-[#211333] font-heading truncate">
+              <h2 className="text-lg sm:text-2xl font-bold text-[#241B2B] font-heading truncate">
                 Circle Members Management
               </h2>
-              <p className="mt-0.5 text-xs text-[#746A80]">
+              <p className="mt-0.5 text-xs text-[#756B7D]">
                 Kelola anggota Circle, tetapkan peran, dan pantau kelengkapan data.
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <span className="inline-flex items-center rounded-full border border-[#E8E0EF] bg-[#FAF8FC] px-3.5 py-1.5 text-xs font-bold text-[#211333]">
+            <span className="inline-flex items-center rounded-full border border-[#E8E1EF] bg-[#F8F5FD] px-3.5 py-1.5 text-xs font-bold text-[#241B2B]">
               Total Anggota: {totalMemberCount}
             </span>
 
@@ -146,14 +146,14 @@ export const MembersTab: React.FC<MembersTabProps> = ({
                   setFeedbackToast(null);
                   setIsAddModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#6A1B9A] hover:bg-[#541A83] text-white py-2 px-4 text-xs font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#8B3FC7] hover:bg-[#762EAA] text-white py-2 px-4 text-xs font-semibold transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Add Member</span>
               </button>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F8F5FC] border border-[#E8E0EF] text-xs font-semibold text-[#746A80]">
-                <Lock className="h-3.5 w-3.5 text-[#7626A8]" />
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F8F5FC] border border-[#E8E1EF] text-xs font-semibold text-[#756B7D]">
+                <Lock className="h-3.5 w-3.5 text-[#4B1C75]" />
                 <span>Roster Terkunci</span>
               </span>
             )}
@@ -161,24 +161,14 @@ export const MembersTab: React.FC<MembersTabProps> = ({
         </div>
 
         {/* Governance Note Banner (Ube Purple) */}
-        <div className="mt-4 rounded-xl bg-[#F8F2FD] border border-[#E8E0EF] p-3.5 flex items-start gap-2.5 text-xs text-[#541A83]">
-          {isLocked ? (
-            <Lock className="h-4 w-4 text-[#7626A8] shrink-0 mt-0.5" />
-          ) : (
-            <Info className="h-4 w-4 text-[#7626A8] shrink-0 mt-0.5" />
-          )}
-          <p className="leading-relaxed">
-            {isLocked ? (
-              <>
-                <strong>Final Submission Selesai:</strong> Perubahan anggota Circle kini terkunci. Perubahan pasca-final dilakukan melalui Komite AICON.
-              </>
-            ) : (
-              <>
-                <strong>Catatan:</strong> Circle Leader, Facilitator, dan Department Head dikelola pada Circle Profile. Anggota Circle mencakup seluruh member selain ketiga peran tersebut.
-              </>
-            )}
-          </p>
-        </div>
+        {isLocked && (
+          <div className="mt-4 rounded-xl bg-[#F1EAF8] border border-[#E8E1EF] p-3.5 flex items-start gap-2.5 text-xs text-[#4B1C75]">
+            <Lock className="h-4 w-4 text-[#4B1C75] shrink-0 mt-0.5" />
+            <p className="leading-relaxed">
+              <strong>Final Submission Selesai:</strong> Perubahan anggota Circle kini terkunci. Perubahan pasca-final dilakukan melalui Komite AICON.
+            </p>
+          </div>
+        )}
 
         {/* Feedback Toast */}
         {feedbackToast && (
@@ -204,23 +194,23 @@ export const MembersTab: React.FC<MembersTabProps> = ({
         {/* Designated Leadership Roles (Facilitator & Circle Leader — Managed in Circle Profile) */}
         <div className="mt-5 space-y-2.5">
           {/* Facilitator Card */}
-          <div className="p-3.5 sm:p-4 rounded-xl border border-[#E8E0EF] bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-3.5 sm:p-4 rounded-xl border border-[#E8E1EF] bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="h-10 w-10 rounded-full bg-[#EFE5FB] text-[#541A83] flex items-center justify-center text-xs font-bold shrink-0">
+              <div className="h-10 w-10 rounded-full bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center text-xs font-bold shrink-0">
                 {getInitials(facilitatorEmployee?.namaLengkap, facilitatorEmployee?.namaPanggilan)}
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs sm:text-sm font-bold text-[#211333] uppercase truncate">
+                  <span className="text-xs sm:text-sm font-bold text-[#241B2B] uppercase truncate">
                     {facilitatorEmployee?.namaLengkap || 'Belum ditetapkan'}
                   </span>
-                  <span className="rounded-full bg-[#F2E8FC] text-[#541A83] px-2.5 py-0.5 text-[10.5px] font-semibold">
+                  <span className="rounded-full bg-[#F1EAF8] text-[#4B1C75] px-2.5 py-0.5 text-[10.5px] font-semibold">
                     Facilitator
                   </span>
                 </div>
-                <div className="text-[11px] text-[#746A80] mt-0.5 truncate">
+                <div className="text-[11px] text-[#756B7D] mt-0.5 truncate">
                   <span className="font-mono">NIP: {facilitatorEmployee?.nip || '-'}</span>
-                  <span className="mx-1.5 text-[#D8CCE6]">|</span>
+                  <span className="mx-1.5 text-[#DDC9EB]">|</span>
                   <span className="uppercase">{facilitatorEmployee?.jabatan || 'Facilitator QCC'}</span>
                 </div>
               </div>
@@ -228,7 +218,7 @@ export const MembersTab: React.FC<MembersTabProps> = ({
             <button
               type="button"
               onClick={onNavigateProfile}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#746A80] hover:text-[#541A83] transition-colors shrink-0 self-end sm:self-center"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#756B7D] hover:text-[#32114E] transition-colors shrink-0 self-end sm:self-center"
             >
               <span>Dikelola di Circle Profile</span>
               <ExternalLink className="h-3.5 w-3.5" />
@@ -236,23 +226,23 @@ export const MembersTab: React.FC<MembersTabProps> = ({
           </div>
 
           {/* Circle Leader Card */}
-          <div className="p-3.5 sm:p-4 rounded-xl border border-[#E8E0EF] bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-3.5 sm:p-4 rounded-xl border border-[#E8E1EF] bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="h-10 w-10 rounded-full bg-[#EFE5FB] text-[#541A83] flex items-center justify-center text-xs font-bold shrink-0">
+              <div className="h-10 w-10 rounded-full bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center text-xs font-bold shrink-0">
                 {getInitials(leaderEmployee?.namaLengkap, leaderEmployee?.namaPanggilan)}
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs sm:text-sm font-bold text-[#211333] uppercase truncate">
+                  <span className="text-xs sm:text-sm font-bold text-[#241B2B] uppercase truncate">
                     {leaderEmployee?.namaLengkap || 'Belum ditetapkan'}
                   </span>
-                  <span className="rounded-full bg-[#F2E8FC] text-[#7626A8] px-2.5 py-0.5 text-[10.5px] font-semibold">
+                  <span className="rounded-full bg-[#F1EAF8] text-[#4B1C75] px-2.5 py-0.5 text-[10.5px] font-semibold">
                     Circle Leader
                   </span>
                 </div>
-                <div className="text-[11px] text-[#746A80] mt-0.5 truncate">
+                <div className="text-[11px] text-[#756B7D] mt-0.5 truncate">
                   <span className="font-mono">NIP: {leaderEmployee?.nip || '-'}</span>
-                  <span className="mx-1.5 text-[#D8CCE6]">|</span>
+                  <span className="mx-1.5 text-[#DDC9EB]">|</span>
                   <span className="uppercase">{leaderEmployee?.jabatan || 'Circle Leader'}</span>
                 </div>
               </div>
@@ -260,7 +250,7 @@ export const MembersTab: React.FC<MembersTabProps> = ({
             <button
               type="button"
               onClick={onNavigateProfile}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#746A80] hover:text-[#541A83] transition-colors shrink-0 self-end sm:self-center"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#756B7D] hover:text-[#32114E] transition-colors shrink-0 self-end sm:self-center"
             >
               <span>Dikelola di Circle Profile</span>
               <ExternalLink className="h-3.5 w-3.5" />
@@ -271,36 +261,36 @@ export const MembersTab: React.FC<MembersTabProps> = ({
         {/* Additional Circle Members Header + Search */}
         <div className="mt-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5">
-            <h3 className="text-sm font-bold text-[#211333] font-heading">
+            <h3 className="text-sm font-bold text-[#241B2B] font-heading">
               Additional Circle Members ({additionalMembers.length})
             </h3>
 
             {additionalMembers.length > 0 && (
               <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#9B90A8]" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#756B7D]" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari anggota..."
-                  className="w-full rounded-xl border border-[#E8E0EF] bg-[#FAF8FC] py-2 pl-9 pr-3 text-xs text-[#211333] placeholder-[#9B90A8] focus:border-[#7626A8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#A34BE0]/20"
+                  className="w-full rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] py-2 pl-9 pr-3 text-xs text-[#241B2B] placeholder-[#756B7D] focus:border-[#8B3FC7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8B3FC7]/20"
                 />
               </div>
             )}
           </div>
 
           {additionalMembers.length === 0 ? (
-            <div className="text-center p-8 rounded-xl border border-dashed border-[#D8CCE6] bg-[#FAF8FC]">
-              <Users className="h-8 w-8 text-[#9B90A8] mx-auto mb-2" />
-              <p className="text-xs font-bold text-[#211333]">Belum ada anggota tambahan</p>
-              <p className="text-[11.5px] text-[#746A80] mt-0.5 mb-3">
+            <div className="text-center p-8 rounded-xl border border-dashed border-[#DDC9EB] bg-[#F8F5FD]">
+              <Users className="h-8 w-8 text-[#756B7D] mx-auto mb-2" />
+              <p className="text-xs font-bold text-[#241B2B]">Belum ada anggota tambahan</p>
+              <p className="text-[11.5px] text-[#756B7D] mt-0.5 mb-3">
                 Tambahkan rekan kerja satu departemen untuk melengkapi roster Circle Anda.
               </p>
               {!isLocked && (
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#6A1B9A] hover:bg-[#541A83] text-white py-2 px-4 text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#8B3FC7] hover:bg-[#762EAA] text-white py-2 px-4 text-xs font-semibold transition-colors"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Pilih Karyawan</span>
@@ -308,16 +298,16 @@ export const MembersTab: React.FC<MembersTabProps> = ({
               )}
             </div>
           ) : filteredAdditionalMembers.length === 0 ? (
-            <div className="text-center p-6 rounded-xl border border-[#E8E0EF] bg-[#FAF8FC] text-xs text-[#746A80]">
+            <div className="text-center p-6 rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] text-xs text-[#756B7D]">
               Tidak ada anggota yang cocok dengan kata kunci &ldquo;{searchQuery}&rdquo;.
             </div>
           ) : (
             <>
               {/* Desktop Table View (matching AICON 2027 Members Mockup) */}
-              <div className="hidden md:block overflow-x-auto rounded-xl border border-[#E8E0EF]">
+              <div className="hidden md:block overflow-x-auto rounded-xl border border-[#E8E1EF]">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-[#F8F5FC] border-b border-[#E8E0EF] text-[11.5px] font-bold text-[#746A80]">
+                    <tr className="bg-[#F8F5FC] border-b border-[#E8E1EF] text-[11.5px] font-bold text-[#756B7D]">
                       <th className="py-3 px-4 w-14">No.</th>
                       <th className="py-3 px-4">Nama Anggota</th>
                       <th className="py-3 px-4">NIP</th>
@@ -325,27 +315,27 @@ export const MembersTab: React.FC<MembersTabProps> = ({
                       {!isLocked && <th className="py-3 px-4 text-right w-20">Aksi</th>}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#EFEBF5] text-xs bg-white">
+                  <tbody className="divide-y divide-[#E8E1EF] text-xs bg-white">
                     {filteredAdditionalMembers.map(({ employee }, index) => (
-                      <tr key={employee.employeeId} className="hover:bg-[#FCF9FE] transition-colors">
-                        <td className="py-3.5 px-4 font-mono text-[#746A80]">{index + 1}.</td>
+                      <tr key={employee.employeeId} className="hover:bg-[#F8F5FD] transition-colors">
+                        <td className="py-3.5 px-4 font-mono text-[#756B7D]">{index + 1}.</td>
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
-                            <div className="h-8 w-8 rounded-full bg-[#EFE5FB] text-[#541A83] flex items-center justify-center text-[11px] font-bold shrink-0">
+                            <div className="h-8 w-8 rounded-full bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center text-[11px] font-bold shrink-0">
                               {getInitials(employee.namaLengkap, employee.namaPanggilan)}
                             </div>
-                            <span className="font-bold text-[#211333] uppercase">
+                            <span className="font-bold text-[#241B2B] uppercase">
                               {employee.namaLengkap}
                             </span>
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-[#746A80]">
+                        <td className="py-3.5 px-4 font-mono text-[#756B7D]">
                           NIP: {employee.nip}
                         </td>
-                        <td className="py-3.5 px-4 text-[#746A80] uppercase">
+                        <td className="py-3.5 px-4 text-[#756B7D] uppercase">
                           <span>{employee.jabatan || 'ANGGOTA'}</span>
-                          <span className="mx-1.5 text-[#D8CCE6]">|</span>
-                          <span className="font-medium text-[#211333]">{employee.departemen}</span>
+                          <span className="mx-1.5 text-[#DDC9EB]">|</span>
+                          <span className="font-medium text-[#241B2B]">{employee.departemen}</span>
                         </td>
                         {!isLocked && (
                           <td className="py-3.5 px-4 text-right">
@@ -376,20 +366,20 @@ export const MembersTab: React.FC<MembersTabProps> = ({
                 {filteredAdditionalMembers.map(({ employee }) => (
                   <div
                     key={employee.employeeId}
-                    className="p-3.5 rounded-xl border border-[#E8E0EF] bg-white flex items-center justify-between gap-3"
+                    className="p-3.5 rounded-xl border border-[#E8E1EF] bg-white flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="h-10 w-10 rounded-full bg-[#EFE5FB] text-[#541A83] flex items-center justify-center text-xs font-bold shrink-0">
+                      <div className="h-10 w-10 rounded-full bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center text-xs font-bold shrink-0">
                         {getInitials(employee.namaLengkap, employee.namaPanggilan)}
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#211333] uppercase truncate">
+                        <p className="text-xs font-bold text-[#241B2B] uppercase truncate">
                           {employee.namaLengkap}
                         </p>
-                        <p className="text-[11px] font-mono text-[#746A80] mt-0.5">
+                        <p className="text-[11px] font-mono text-[#756B7D] mt-0.5">
                           NIP: {employee.nip}
                         </p>
-                        <p className="text-[10.5px] text-[#746A80] uppercase truncate mt-0.5">
+                        <p className="text-[10.5px] text-[#756B7D] uppercase truncate mt-0.5">
                           {employee.jabatan || 'Anggota'} · {employee.departemen}
                         </p>
                       </div>
@@ -436,10 +426,10 @@ export const MembersTab: React.FC<MembersTabProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#211333]/55"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#241B2B]/55"
         >
-          <div className="w-full max-w-md rounded-2xl border border-[#E8E0EF] bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between pb-3 border-b border-[#EFEBF5]">
+          <div className="w-full max-w-md rounded-2xl border border-[#E8E1EF] bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between pb-3 border-b border-[#E8E1EF]">
               <div className="flex items-center gap-2 text-[#DC4C5A] font-bold text-base">
                 <AlertCircle className="h-5 w-5" />
                 <span>Hapus Anggota Circle</span>
@@ -447,21 +437,21 @@ export const MembersTab: React.FC<MembersTabProps> = ({
               <button
                 type="button"
                 onClick={() => setPendingRemovalMember(null)}
-                className="text-[#746A80] hover:text-[#211333]"
+                className="text-[#756B7D] hover:text-[#241B2B]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <p className="mt-4 text-xs sm:text-sm text-[#746A80] leading-relaxed">
-              Apakah Anda yakin ingin menghapus <strong className="text-[#211333]">{pendingRemovalMember.name}</strong> dari daftar anggota Circle?
+            <p className="mt-4 text-xs sm:text-sm text-[#756B7D] leading-relaxed">
+              Apakah Anda yakin ingin menghapus <strong className="text-[#241B2B]">{pendingRemovalMember.name}</strong> dari daftar anggota Circle?
             </p>
 
             <div className="mt-6 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={() => setPendingRemovalMember(null)}
-                className="px-4 py-2 text-xs font-semibold text-[#541A83] border border-[#D8CCE6] hover:bg-[#F8F5FC] rounded-xl"
+                className="px-4 py-2 text-xs font-semibold text-[#4B1C75] border border-[#DDC9EB] hover:bg-[#F8F5FC] rounded-xl"
               >
                 Batal
               </button>

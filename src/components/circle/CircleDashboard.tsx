@@ -25,6 +25,12 @@ import {
 } from '../../services/gasApi';
 import { CloudConnectionModal } from '../common/CloudConnectionModal';
 import { UbeLoadingState } from '../common/UbeLoadingState';
+import {
+  type RawDocumentRecord,
+  buildConsolidatedStepReviews,
+  normalizeGasReviews,
+  normalizeMockReviews
+} from '../../utils/risalahDocumentVersioning';
 import { Info, X, ArrowRight, FolderX, Cloud, Home, Layers, Users, FileText, CheckCircle2 } from 'lucide-react';
 
 interface CircleDashboardProps {
@@ -54,8 +60,11 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
   const [deptHeadEmployee, setDeptHeadEmployee] = useState<Employee | undefined>(undefined);
   const [project, setProject] = useState<ProjectData | null>(null);
   const [mockConfig, setMockConfig] = useState<WorkspaceMockConfig | null>(null);
-  const [rawReviews, setRawReviews] = useState<GasReviewRecord[]>([]);
   const [completedStepsCount, setCompletedStepsCount] = useState<number>(0);
+  const [completedSteps, setCompletedSteps] = useState<number[]>([]);
+  const [evidenceFiles, setEvidenceFiles] = useState<RawDocumentRecord[]>([]);
+  const [rawReviews, setRawReviews] = useState<GasReviewRecord[]>([]);
+  const [targetRisalahStep, setTargetRisalahStep] = useState<number | undefined>(undefined);
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
@@ -107,17 +116,27 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
       const res = await gasGetWorkspace(targetId);
       if (res.ok && res.data?.participation) {
         const live = res.data;
-        setRawReviews((live.reviews as unknown as GasReviewRecord[]) || []);
         const fallbackMock = getWorkspaceCircleData(targetId);
-        const mappedReviews: WorkspaceMockConfig['reviewFeedbacks'] = (live.reviews || []).map(
+        const isDeptHeadReviewRecord = (r: Record<string, unknown>): boolean => {
+          const roleRaw = String(r.actorRole || '').trim().toUpperCase();
+          const typeRaw = String(r.recordType || '').trim().toUpperCase();
+          return (
+            roleRaw.includes('DEPT_HEAD') ||
+            roleRaw.includes('DEPARTMENT HEAD') ||
+            roleRaw.includes('SPONSOR') ||
+            typeRaw === 'DEPT_HEAD_APPROVAL'
+          );
+        };
+
+        const circleAllowedReviews = (live.reviews || []).filter(
+          (r: Record<string, unknown>) => !isDeptHeadReviewRecord(r)
+        );
+
+        const mappedReviews: WorkspaceMockConfig['reviewFeedbacks'] = circleAllowedReviews.map(
           (r: Record<string, unknown>, idx: number) => {
             const roleRaw = String(r.actorRole || '').toUpperCase();
-            const reviewerRole: 'Facilitator QCC' | 'Department Head QCC' | 'Committee QCC' =
-              roleRaw === 'DEPT_HEAD'
-                ? 'Department Head QCC'
-                : roleRaw === 'COMMITTEE'
-                  ? 'Committee QCC'
-                  : 'Facilitator QCC';
+            const reviewerRole: 'Facilitator QCC' | 'Committee QCC' =
+              roleRaw === 'COMMITTEE' ? 'Committee QCC' : 'Facilitator QCC';
             const dec = String(r.decision || '').toUpperCase();
             const status: 'REVISION_REQUIRED' | 'APPROVED' | 'NOTE' =
               dec === 'APPROVED' || dec === 'LULUS_REVIEW'
@@ -155,6 +174,26 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
             : latestRev?.status === 'REVISION_REQUIRED'
               ? 'Perlu Revisi'
               : 'Aktif (Google Sheets)';
+
+        // Resolve Facilitator dari response GAS atau lookup langsung ke sheet Personal Profile via facilitatorEmployeeId
+        let resolvedFacilitator: Employee | null = live.facilitatorEmployee || null;
+        const facId = String(live.participation.facilitatorEmployeeId || '').trim();
+        if (!resolvedFacilitator && facId) {
+          const cleanFacNip = facId.replace(/^EMP-/i, '');
+          const facSearchRes = await gasSearchEmployees({
+            query: cleanFacNip,
+            limit: 20
+          });
+          if (facSearchRes.ok && facSearchRes.data?.employees) {
+            resolvedFacilitator =
+              facSearchRes.data.employees.find(
+                (e) =>
+                  String(e.employeeId) === facId ||
+                  String(e.nip) === facId ||
+                  String(e.nip) === cleanFacNip
+              ) || null;
+          }
+        }
 
         // Resolve Department Head dari response GAS atau lookup langsung ke sheet Personal Profile via deptHeadEmployeeId
         let resolvedDeptHead: Employee | null = live.deptHeadEmployee || null;
@@ -212,28 +251,50 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
             : {}),
           state: resolvedState,
           stateLabel: resolvedStateLabel,
-          reviewFeedbacks: mappedReviews.length > 0 ? mappedReviews : (fallbackMock?.config.reviewFeedbacks ?? [])
+          reviewFeedbacks: mappedReviews
         };
 
         // Hitung jumlah step Risalah (1-8) yang benar-benar sudah memiliki file terunggah di Google Drive
-        let realCompletedSteps = 0;
+        let realCompletedStepsList: number[] = [];
+        let loadedEvidenceFiles: RawDocumentRecord[] = [];
         const evRes = await gasListEvidence(live.participation.participationId);
         if (evRes.ok && evRes.data?.files) {
+          loadedEvidenceFiles = evRes.data.files as unknown as RawDocumentRecord[];
           const uniqueSteps = new Set<number>();
           evRes.data.files.forEach((f) => {
             const st = Number((f as unknown as Record<string, unknown>).step || 0);
             if (st >= 1 && st <= 8) uniqueSteps.add(st);
           });
-          realCompletedSteps = uniqueSteps.size;
+          realCompletedStepsList = Array.from(uniqueSteps).sort((a, b) => a - b);
+        }
+
+        const liveReviewsList = circleAllowedReviews as unknown as GasReviewRecord[];
+        const consolidatedCheck = buildConsolidatedStepReviews(
+          loadedEvidenceFiles,
+          liveReviewsList.length > 0
+            ? normalizeGasReviews(liveReviewsList)
+            : normalizeMockReviews(defaultConfig.reviewFeedbacks).filter(
+                (rev) => rev.reviewerRoleKey !== 'DEPT_HEAD'
+              )
+        );
+        if (consolidatedCheck.summary.revisionRequiredCount > 0) {
+          defaultConfig.state = 'REVISION_REQUIRED';
+          defaultConfig.stateLabel = 'Perlu Revisi';
+        } else if (consolidatedCheck.summary.approvedCount === 8) {
+          defaultConfig.state = 'READY_FOR_NEXT_STAGE';
+          defaultConfig.stateLabel = 'Disetujui / Lulus Review';
         }
 
         setParticipation(live.participation);
         setLeaderEmployee(live.leaderEmployee || fallbackMock?.leaderEmployee);
-        setFacilitatorEmployee(live.facilitatorEmployee || fallbackMock?.facilitatorEmployee);
+        setFacilitatorEmployee(resolvedFacilitator || undefined);
         setDeptHeadEmployee(resolvedDeptHead || undefined);
         setMembers(live.members || []);
         setProject(live.project || fallbackMock?.project || null);
-        setCompletedStepsCount(realCompletedSteps);
+        setCompletedSteps(realCompletedStepsList);
+        setCompletedStepsCount(realCompletedStepsList.length);
+        setEvidenceFiles(loadedEvidenceFiles);
+        setRawReviews(liveReviewsList);
         setMockConfig(defaultConfig);
         setIsLoading(false);
         return;
@@ -267,12 +328,47 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
     }
 
     // Populate shared in-memory state
+    let localCompletedSteps: number[] = [];
+    let localEvidenceFiles: RawDocumentRecord[] = [];
+    try {
+      const saved = localStorage.getItem(`aicon:risalah-step-uploads:v1:${record.participation.participationId}`);
+      if (saved) {
+        const parsed = JSON.parse(saved) as RawDocumentRecord[];
+        localEvidenceFiles = parsed;
+        const uniqueSteps = new Set<number>();
+        parsed.forEach((item) => {
+          const st = Number(item.step || 0);
+          if (st >= 1 && st <= 8) uniqueSteps.add(st);
+        });
+        localCompletedSteps = Array.from(uniqueSteps).sort((a, b) => a - b);
+      }
+    } catch {
+      localCompletedSteps = [];
+      localEvidenceFiles = [];
+    }
+
+    const sanitizedLocalConfig: WorkspaceMockConfig = {
+      ...record.config,
+      reviewFeedbacks: (record.config.reviewFeedbacks || []).filter((fb) => {
+        const upperRole = String(fb.reviewerRole || '').toUpperCase();
+        return (
+          !upperRole.includes('DEPT_HEAD') &&
+          !upperRole.includes('DEPARTMENT HEAD') &&
+          !upperRole.includes('SPONSOR')
+        );
+      })
+    };
+
     setParticipation(record.participation);
     setLeaderEmployee(record.leaderEmployee);
     setFacilitatorEmployee(record.facilitatorEmployee);
     setMembers(record.members);
     setProject(record.project);
-    setMockConfig(record.config);
+    setCompletedSteps(localCompletedSteps);
+    setCompletedStepsCount(localCompletedSteps.length);
+    setEvidenceFiles(localEvidenceFiles);
+    setRawReviews([]);
+    setMockConfig(sanitizedLocalConfig);
     setIsLoading(false);
   }, []);
 
@@ -439,66 +535,66 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
   if (notFoundId || !participation || !mockConfig) {
     const availableCircles = getAllWorkspaceDemoCircles();
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-4 sm:p-6">
+      <div className="min-h-screen bg-[#F8F5FD] flex flex-col items-center justify-center p-4 sm:p-6">
         <div className="rounded-2xl border border-amber-200 bg-white p-6 sm:p-8 max-w-lg w-full text-center shadow-lg">
           <div className="h-14 w-14 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto text-amber-700 mb-4 shadow-2xs">
             <FolderX className="h-7 w-7" />
           </div>
-          <h2 className="text-xl sm:text-2xl font-black text-[#0F172A] font-heading">
+          <h2 className="text-xl sm:text-2xl font-black text-[#241B2B] font-heading">
             Data Circle Tidak Ditemukan
           </h2>
-          <p className="mt-2 text-xs sm:text-sm text-[#475569] leading-relaxed">
+          <p className="mt-2 text-xs sm:text-sm text-[#756B7D] leading-relaxed">
             {notFoundId ? (
-              <>Data Circle dengan identitas <code className="bg-[#F1F5F9] px-2 py-0.5 rounded font-mono text-[#008FA8] font-bold">{notFoundId}</code> tidak terdaftar dalam repositori demonstrasi.</>
+              <>Data Circle dengan identitas <code className="bg-[#F8F5FD] px-2 py-0.5 rounded font-mono text-[#4B1C75] font-bold">{notFoundId}</code> tidak terdaftar dalam repositori demonstrasi.</>
             ) : (
               <>Sesi ini tidak memiliki identitas Circle yang valid. Pilih data demonstrasi secara eksplisit di bawah, atau kembali ke halaman masuk.</>
             )}
           </p>
-          <div className="mt-3 p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#64748B] text-left">
-            <strong className="text-[#0F172A] block mb-1">Ketentuan Integritas Mock Data:</strong>
+          <div className="mt-3 p-3 rounded-xl bg-[#F8F5FD] border border-[#E8E1EF] text-xs text-[#756B7D] text-left">
+            <strong className="text-[#241B2B] block mb-1">Ketentuan Integritas Mock Data:</strong>
             Sistem tidak melakukan pengalihan otomatis ke Circle lain (silent fallback) untuk mencegah kesalahan interpretasi data.
           </div>
 
           {/* Explicit Demonstration Circle Options */}
           <div className="mt-6 text-left">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#64748B] block mb-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#756B7D] block mb-2">
               Pilih Circle Demonstrasi yang Tersedia (data contoh):
             </span>
-            <p className="text-[11px] text-[#64748B] mb-3">Memilih opsi di bawah hanya memuat data contoh untuk prototipe; tindakan ini tidak memulihkan akun atau mengubah keanggotaan sebenarnya.</p>
+            <p className="text-[11px] text-[#756B7D] mb-3">Memilih opsi di bawah hanya memuat data contoh untuk prototipe; tindakan ini tidak memulihkan akun atau mengubah keanggotaan sebenarnya.</p>
             <div className="space-y-2">
               {availableCircles.map(c => (
                 <button
                   key={c.participationId}
                   type="button"
                   onClick={() => handleSelectDemoCircle(c.participationId)}
-                  className="w-full p-3 rounded-xl border border-[#CBD5E1] bg-white hover:border-[#008FA8] hover:bg-[#F0F9FF] transition-all flex items-center justify-between text-left group"
+                  className="w-full p-3 rounded-xl border border-[#E8E1EF] bg-white hover:border-[#8B3FC7] hover:bg-[#F8F5FC] transition-all flex items-center justify-between text-left group"
                 >
                   <div>
-                    <div className="text-xs font-bold text-[#0F172A] group-hover:text-[#008FA8]">
+                    <div className="text-xs font-bold text-[#241B2B] group-hover:text-[#32114E]">
                       {c.circleName} ({c.circleId})
                     </div>
-                    <div className="text-[11px] text-[#64748B]">
-                      {c.departemen} · <span className="font-medium text-[#008FA8]">{c.stageLabel}</span>
+                    <div className="text-[11px] text-[#756B7D]">
+                      {c.departemen} · <span className="font-medium text-[#4B1C75]">{c.stageLabel}</span>
                     </div>
                   </div>
-                  <ArrowRight className="h-4 w-4 text-[#94A3B8] group-hover:text-[#008FA8] group-hover:translate-x-0.5 transition-all" />
+                  <ArrowRight className="h-4 w-4 text-[#756B7D] group-hover:text-[#32114E] group-hover:translate-x-0.5 transition-all" />
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="mt-6 pt-4 border-t border-[#F1F5F9] flex flex-col sm:flex-row gap-2">
+          <div className="mt-6 pt-4 border-t border-[#F8F5FD] flex flex-col sm:flex-row gap-2">
             <button
               type="button"
               onClick={onGoToPublic}
-              className="flex-1 py-2.5 px-4 rounded-xl border border-[#CBD5E1] text-[#475569] hover:bg-[#F8FAFC] text-xs font-semibold"
+              className="flex-1 py-2.5 px-4 rounded-xl border border-[#E8E1EF] text-[#756B7D] hover:bg-[#F8F5FC] text-xs font-semibold"
             >
               Kembali ke Beranda
             </button>
             <button
               type="button"
               onClick={onSignOut}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-[#008FA8] hover:bg-[#007D93] text-white text-xs font-semibold"
+              className="flex-1 py-2.5 px-4 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] text-white text-xs font-semibold"
             >
               Halaman Masuk
             </button>
@@ -509,7 +605,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
   }
 
   return (
-    <div className="min-h-screen flex bg-[#F8F5FC] text-[#211333]">
+    <div className="min-h-screen flex bg-[#F8F5FC] text-[#241B2B]">
       {/* Collapsible Left Purple Enterprise Sidebar */}
       <CircleSidebar
         currentTab={currentTab}
@@ -541,66 +637,20 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
           onToggleSidebarCollapse={handleToggleSidebarCollapse}
         />
 
-        {/* Cloud / Local Storage Status Banner */}
-        <div className="px-4 sm:px-6 lg:px-7 pt-3.5">
-          <div
-            className={`rounded-xl border px-3.5 py-2.5 text-xs flex items-center justify-between gap-3 ${
-              isCloudMode
-                ? 'bg-[#ECFBF3] border-[#C6F0D8] text-[#14532D]'
-                : 'bg-[#F4ECFD] border-[#E8E0EF] text-[#541A83]'
-            }`}
-          >
-            <div className="flex items-center gap-2 min-w-0 truncate">
-              <span
-                className={`h-2 w-2 rounded-full shrink-0 ${
-                  isCloudMode ? 'bg-[#16A36A]' : 'bg-[#7626A8]'
-                }`}
-              />
-              <span className="truncate">
-                {isCloudMode ? (
-                  <>
-                    <strong>Google Sheets & Drive Aktif:</strong>{' '}
-                    <span className="hidden sm:inline">Data Circle, versi Risalah, dan lampiran tersimpan otomatis ke cloud Anda.</span>
-                    <span className="sm:hidden">Data tersimpan otomatis ke cloud Anda.</span>
-                  </>
-                ) : (
-                  <>
-                    <strong>Mode Lokal:</strong>{' '}
-                    <span className="hidden sm:inline">Belum terhubung ke Google Sheets & Drive. Klik Pengaturan Cloud untuk menghubungkan.</span>
-                    <span className="sm:hidden">Belum terhubung ke cloud.</span>
-                  </>
-                )}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setCloudModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#D5BBEF] bg-white px-3 py-1 text-[11px] font-semibold text-[#541A83] hover:bg-[#F8F2FD] transition-colors"
-              >
-                <Cloud className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{isCloudMode ? 'Pengaturan Cloud' : 'Hubungkan Cloud'}</span>
-                <span className="sm:hidden">Cloud</span>
-              </button>
-              <span className="hidden sm:inline-flex text-[11px] font-mono font-bold text-[#541A83] bg-[#F2E8FC] px-2.5 py-1 rounded-full">
-                {participation.circleId}
-              </span>
-            </div>
-          </div>
-        </div>
+
 
         {/* Global Action Toast Notice (if triggered) */}
         {prototypeNotice && (
           <div className="px-4 sm:px-6 lg:px-7 pt-3">
-            <div className="rounded-xl bg-[#F4ECFD] border border-[#D5BBEF] py-2.5 px-4 text-xs text-[#541A83] flex items-center justify-between gap-3">
+            <div className="rounded-xl bg-[#F1EAF8] border border-[#DDC9EB] py-2.5 px-4 text-xs text-[#4B1C75] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Info className="h-4 w-4 text-[#7626A8] shrink-0" />
+                <Info className="h-4 w-4 text-[#4B1C75] shrink-0" />
                 <span>{prototypeNotice}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setPrototypeNotice(null)}
-                className="text-xs font-bold text-[#541A83] hover:text-[#211333] shrink-0 p-1"
+                className="text-xs font-bold text-[#4B1C75] hover:text-[#241B2B] shrink-0 p-1"
                 aria-label="Tutup pemberitahuan"
               >
                 <X className="h-4 w-4" />
@@ -620,8 +670,15 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               memberCount={1 + members.filter(m => m.employee.employeeId !== participation.leaderEmployeeId).length}
               project={project}
               completedStepsCount={completedStepsCount}
+              completedSteps={completedSteps}
+              evidenceFiles={evidenceFiles}
+              reviews={rawReviews}
               mockConfig={mockConfig}
               onNavigateTab={setCurrentTab}
+              onNavigateToRisalahStep={(stepNum) => {
+                setTargetRisalahStep(stepNum);
+                setCurrentTab('risalah');
+              }}
               onShowPrototypeNotice={handleShowNotice}
             />
           )}
@@ -661,7 +718,10 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               project={project}
               mockConfig={mockConfig}
               reviews={rawReviews}
+              initialStep={targetRisalahStep}
               onCompletedStepsChange={setCompletedStepsCount}
+              onCompletedStepsDetailChange={setCompletedSteps}
+              onFilesChange={setEvidenceFiles}
               onNavigateFeedback={() => setCurrentTab('feedback')}
               onShowNotice={handleShowNotice}
             />
@@ -672,7 +732,14 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
             <ReviewFeedbackTab
               participation={participation}
               mockConfig={mockConfig}
-              onNavigateRisalah={() => setCurrentTab('risalah')}
+              evidenceFiles={evidenceFiles}
+              reviews={rawReviews}
+              onNavigateRisalah={(stepNum) => {
+                if (stepNum && stepNum >= 1 && stepNum <= 8) {
+                  setTargetRisalahStep(stepNum);
+                }
+                setCurrentTab('risalah');
+              }}
               onShowNotice={handleShowNotice}
             />
           )}
@@ -681,7 +748,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
 
       {/* Mobile Bottom Navigation (<= 1023px) — AICON 2027 App Experience */}
       <nav
-        className="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-white border-t border-[#E8E0EF] px-1 py-1.5"
+        className="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-white border-t border-[#E8E1EF] px-1 py-1.5"
         aria-label="Navigasi Mobile Workspace"
       >
         <div className="grid grid-cols-5 gap-0.5">
@@ -700,10 +767,10 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
                 type="button"
                 onClick={() => setCurrentTab(item.key)}
                 className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[10.5px] font-semibold transition-colors ${
-                  isActive ? 'text-[#541A83]' : 'text-[#746A80]'
+                  isActive ? 'text-[#4B1C75]' : 'text-[#756B7D]'
                 }`}
               >
-                <Icon className={`h-5 w-5 ${isActive ? 'text-[#7626A8]' : 'text-[#746A80]'}`} />
+                <Icon className={`h-5 w-5 ${isActive ? 'text-[#4B1C75]' : 'text-[#756B7D]'}`} />
                 <span>{item.label}</span>
               </button>
             );

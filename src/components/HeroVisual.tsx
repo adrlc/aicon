@@ -5,7 +5,7 @@ export const HeroVisual: React.FC = () => {
     <div className="relative w-full flex items-center justify-center lg:justify-end select-none">
       {/* Subtle ambient soft teal backdrop aura */}
       <div 
-        className="absolute -right-4 top-1/2 -translate-y-1/2 w-72 h-72 sm:w-96 sm:h-96 rounded-full bg-[#008FA8]/8 blur-3xl pointer-events-none -z-10" 
+        className="absolute -right-4 top-1/2 -translate-y-1/2 w-72 h-72 sm:w-96 sm:h-96 rounded-full bg-[#4B1C75]/8 blur-3xl pointer-events-none -z-10" 
         aria-hidden="true"
       />
 

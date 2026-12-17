@@ -181,9 +181,9 @@ export const SignupModal: React.FC<SignupModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="signup-dialog-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A192F]/65 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B092C]/65 backdrop-blur-xs"
     >
-      <div className="relative w-full max-w-2xl overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-2xl sm:p-8 max-h-[92vh] overflow-y-auto">
+      <div className="relative w-full max-w-2xl overflow-hidden rounded-3xl border border-[#E8E1EF] bg-white p-6 shadow-2xl sm:p-8 max-h-[92vh] overflow-y-auto">
         {/* Close Button */}
         <button
           type="button"
@@ -191,7 +191,7 @@ export const SignupModal: React.FC<SignupModalProps> = ({
             handleReset();
             onClose();
           }}
-          className="absolute top-5 right-5 rounded-full p-2 text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors"
+          className="absolute top-5 right-5 rounded-full p-2 text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B] transition-colors"
           aria-label="Close dialog"
         >
           <X className="h-5 w-5" />
@@ -199,13 +199,13 @@ export const SignupModal: React.FC<SignupModalProps> = ({
 
         {/* Modal Header (PRD Section 27) */}
         <div className="flex items-center justify-between mb-2">
-          <span className="font-heading text-xl font-black tracking-tight text-[#0F172A]">AICON</span>
+          <span className="font-heading text-xl font-black tracking-tight text-[#241B2B]">AICON</span>
         </div>
 
-        <h3 id="signup-dialog-title" className="mt-2.5 text-2xl font-black text-[#0F172A] font-heading">
+        <h3 id="signup-dialog-title" className="mt-2.5 text-2xl font-black text-[#241B2B] font-heading">
           Register Your Circle
         </h3>
-        <p className="mt-1 text-xs text-[#475569] leading-relaxed">
+        <p className="mt-1 text-xs text-[#756B7D] leading-relaxed">
           Create your Circle profile to access the AICON 2026 platform.
         </p>
 
@@ -255,31 +255,31 @@ export const SignupModal: React.FC<SignupModalProps> = ({
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-6">
             {/* Section 1 — Circle Information */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-4">
-              <div className="text-xs font-black uppercase tracking-wider text-[#0F172A] flex items-center gap-2 pb-2 border-b border-[#E2E8F0]">
-                <Building2 className="h-4 w-4 text-[#008FA8]" />
+            <div className="rounded-xl border border-[#E8E1EF] bg-white p-5 space-y-4">
+              <div className="text-xs font-black uppercase tracking-wider text-[#241B2B] flex items-center gap-2 pb-2 border-b border-[#E8E1EF]">
+                <Building2 className="h-4 w-4 text-[#4B1C75]" />
                 <span>Section 1 — Circle Information</span>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#0F172A]">Circle Name *</label>
+                <label className="block text-xs font-bold text-[#241B2B]">Circle Name *</label>
                 <input
                   type="text"
                   required
                   value={circleName}
                   onChange={(e) => setCircleName(e.target.value)}
                   placeholder="e.g. QCC Omega Kaizen"
-                  className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2 px-3.5 text-xs sm:text-sm text-[#0F172A] placeholder-[#94A3B8] focus:border-[#008FA8] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#008FA8]/20"
+                  className="mt-1 w-full rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] py-2 px-3.5 text-xs sm:text-sm text-[#241B2B] placeholder-[#756B7D] focus:border-[#8B3FC7] focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#8B3FC7]/20"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-[#0F172A]">Division *</label>
+                  <label className="block text-xs font-bold text-[#241B2B]">Division *</label>
                   <select
                     value={selectedDivisi}
                     onChange={(e) => handleDivisiChange(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2 px-3 text-xs text-[#0F172A] focus:border-[#008FA8] focus:bg-white focus:outline-hidden"
+                    className="mt-1 w-full rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] py-2 px-3 text-xs text-[#241B2B] focus:border-[#8B3FC7] focus:bg-white focus:outline-hidden"
                   >
                     {MASTER_ORGANIZATION.map(d => (
                       <option key={d.divisi} value={d.divisi}>{d.divisi}</option>
@@ -288,11 +288,11 @@ export const SignupModal: React.FC<SignupModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#0F172A]">Sub Division *</label>
+                  <label className="block text-xs font-bold text-[#241B2B]">Sub Division *</label>
                   <select
                     value={selectedSubDivisi}
                     onChange={(e) => handleSubDivisiChange(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2 px-3 text-xs text-[#0F172A] focus:border-[#008FA8] focus:bg-white focus:outline-hidden"
+                    className="mt-1 w-full rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] py-2 px-3 text-xs text-[#241B2B] focus:border-[#8B3FC7] focus:bg-white focus:outline-hidden"
                   >
                     {currentDivObj.subDivisiList.map(s => (
                       <option key={s.subDivisi} value={s.subDivisi}>{s.subDivisi}</option>
@@ -301,11 +301,11 @@ export const SignupModal: React.FC<SignupModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#0F172A]">Department *</label>
+                  <label className="block text-xs font-bold text-[#241B2B]">Department *</label>
                   <select
                     value={selectedDepartemen}
                     onChange={(e) => setSelectedDepartemen(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2 px-3 text-xs text-[#0F172A] focus:border-[#008FA8] focus:bg-white focus:outline-hidden"
+                    className="mt-1 w-full rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] py-2 px-3 text-xs text-[#241B2B] focus:border-[#8B3FC7] focus:bg-white focus:outline-hidden"
                   >
                     {currentSubDivObj.departemenList.map(dept => (
                       <option key={dept} value={dept}>{dept}</option>
@@ -316,32 +316,32 @@ export const SignupModal: React.FC<SignupModalProps> = ({
             </div>
 
             {/* Section 2 — Circle Leader (PRD Section 13 & 14) */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3">
-              <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
-                <div className="text-xs font-black uppercase tracking-wider text-[#0F172A] flex items-center gap-2">
-                  <User className="h-4 w-4 text-[#008FA8]" />
+            <div className="rounded-xl border border-[#E8E1EF] bg-white p-5 space-y-3">
+              <div className="flex items-center justify-between border-b border-[#E8E1EF] pb-2">
+                <div className="text-xs font-black uppercase tracking-wider text-[#241B2B] flex items-center gap-2">
+                  <User className="h-4 w-4 text-[#4B1C75]" />
                   <span>Section 2 — Circle Leader</span>
                 </div>
-                <span className="text-[10px] text-[#008FA8] font-bold">Auto-included as Member</span>
+                <span className="text-[10px] text-[#4B1C75] font-bold">Auto-included as Member</span>
               </div>
 
               {leader ? (
-                <div className="flex items-center justify-between p-3 rounded-lg bg-[#E0F2FE]/50 border border-[#BAE6FD]">
+                <div className="flex items-center justify-between p-3 rounded-lg bg-[#F1EAF8]/50 border border-[#DDC9EB]">
                   <div>
-                    <div className="text-xs font-bold text-[#0F172A] flex items-center gap-2">
+                    <div className="text-xs font-bold text-[#241B2B] flex items-center gap-2">
                       <span>{leader.namaLengkap}</span>
-                      <span className="font-mono text-[10px] text-[#64748B] bg-white px-1.5 py-0.5 rounded">
+                      <span className="font-mono text-[10px] text-[#756B7D] bg-white px-1.5 py-0.5 rounded">
                         NIP: {leader.nip}
                       </span>
                     </div>
-                    <div className="text-[11px] text-[#475569] mt-0.5">
+                    <div className="text-[11px] text-[#756B7D] mt-0.5">
                       {leader.departemen} · {leader.divisi}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setLookupTarget('leader')}
-                    className="text-xs font-bold text-[#008FA8] hover:underline"
+                    className="text-xs font-bold text-[#4B1C75] hover:underline"
                   >
                     Change
                   </button>
@@ -350,7 +350,7 @@ export const SignupModal: React.FC<SignupModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setLookupTarget('leader')}
-                  className="w-full border-2 border-dashed border-[#CBD5E1] rounded-lg p-3.5 text-xs text-[#64748B] hover:border-[#008FA8] hover:text-[#008FA8] transition-colors flex items-center justify-center gap-2"
+                  className="w-full border-2 border-dashed border-[#E8E1EF] rounded-lg p-3.5 text-xs text-[#756B7D] hover:border-[#8B3FC7] hover:text-[#32114E] transition-colors flex items-center justify-center gap-2"
                 >
                   <Search className="h-4 w-4" />
                   <span>Select Circle Leader from Employee Master *</span>
@@ -359,20 +359,20 @@ export const SignupModal: React.FC<SignupModalProps> = ({
             </div>
 
             {/* Section 3 — Circle Members (PRD Section 15 & 19) */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
+            <div className="rounded-xl border border-[#E8E1EF] bg-white p-5 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E8E1EF] pb-2">
                 <div>
-                  <div className="text-xs font-black uppercase tracking-wider text-[#0F172A] flex items-center gap-2">
-                    <Users className="h-4 w-4 text-[#008FA8]" />
+                  <div className="text-xs font-black uppercase tracking-wider text-[#241B2B] flex items-center gap-2">
+                    <Users className="h-4 w-4 text-[#4B1C75]" />
                     <span>Section 3 — Circle Members</span>
                   </div>
-                  <div className="text-[11px] text-[#64748B] mt-0.5">
+                  <div className="text-[11px] text-[#756B7D] mt-0.5">
                     Add 3–12 employees, including the Circle Leader.
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-bold text-[#0F172A] bg-[#F1F5F9] px-2.5 py-1 rounded-full">
+                  <span className="font-mono text-xs font-bold text-[#241B2B] bg-[#F8F5FD] px-2.5 py-1 rounded-full">
                     {totalMemberCount} / 12
                   </span>
                   <button
@@ -388,34 +388,34 @@ export const SignupModal: React.FC<SignupModalProps> = ({
               </div>
 
               {/* Informational Guidance */}
-              <div className="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] p-2.5 text-[11px] text-[#64748B] flex items-center gap-2">
-                <Info className="h-3.5 w-3.5 text-[#008FA8] shrink-0" />
+              <div className="rounded-lg bg-[#F8F5FD] border border-[#E8E1EF] p-2.5 text-[11px] text-[#756B7D] flex items-center gap-2">
+                <Info className="h-3.5 w-3.5 text-[#4B1C75] shrink-0" />
                 <span>QCC teams are encouraged to involve members from the same function. Cross-functional participation is permitted.</span>
               </div>
 
               {/* List of Current Members */}
               <div className="space-y-2 pt-1">
                 {leader && (
-                  <div className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-[#CBD5E1]">
+                  <div className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-[#E8E1EF]">
                     <div className="flex items-center gap-2">
-                      <span className="rounded-full bg-[#008FA8] text-white px-2 py-0.5 text-[9px] font-black uppercase">
+                      <span className="rounded-full bg-[#8B3FC7] text-white px-2 py-0.5 text-[9px] font-black uppercase">
                         LEADER
                       </span>
-                      <span className="text-xs font-bold text-[#0F172A]">{leader.namaLengkap}</span>
-                      <span className="text-[10px] text-[#64748B]">({leader.departemen})</span>
+                      <span className="text-xs font-bold text-[#241B2B]">{leader.namaLengkap}</span>
+                      <span className="text-[10px] text-[#756B7D]">({leader.departemen})</span>
                     </div>
-                    <span className="text-[10px] text-[#64748B] italic">Mandatory</span>
+                    <span className="text-[10px] text-[#756B7D] italic">Mandatory</span>
                   </div>
                 )}
 
                 {additionalMembers.map(emp => (
-                  <div key={emp.employeeId} className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-[#E2E8F0]">
+                  <div key={emp.employeeId} className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-[#E8E1EF]">
                     <div className="flex items-center gap-2">
-                      <span className="rounded-full bg-[#E0F2FE] text-[#008FA8] px-2 py-0.5 text-[9px] font-black uppercase">
+                      <span className="rounded-full bg-[#F1EAF8] text-[#4B1C75] px-2 py-0.5 text-[9px] font-black uppercase">
                         MEMBER
                       </span>
-                      <span className="text-xs font-bold text-[#0F172A]">{emp.namaLengkap}</span>
-                      <span className="text-[10px] text-[#64748B]">({emp.departemen})</span>
+                      <span className="text-xs font-bold text-[#241B2B]">{emp.namaLengkap}</span>
+                      <span className="text-[10px] text-[#756B7D]">({emp.departemen})</span>
                     </div>
                     <button
                       type="button"
@@ -431,32 +431,32 @@ export const SignupModal: React.FC<SignupModalProps> = ({
             </div>
 
             {/* Section 4 — Facilitator (PRD Section 20 & 21) */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3">
-              <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
-                <div className="text-xs font-black uppercase tracking-wider text-[#0F172A] flex items-center gap-2">
-                  <Compass className="h-4 w-4 text-[#008FA8]" />
+            <div className="rounded-xl border border-[#E8E1EF] bg-white p-5 space-y-3">
+              <div className="flex items-center justify-between border-b border-[#E8E1EF] pb-2">
+                <div className="text-xs font-black uppercase tracking-wider text-[#241B2B] flex items-center gap-2">
+                  <Compass className="h-4 w-4 text-[#4B1C75]" />
                   <span>Section 4 — Facilitator</span>
                 </div>
-                <span className="text-[10px] text-[#64748B]">Mentor / Reviewer / Advisor</span>
+                <span className="text-[10px] text-[#756B7D]">Mentor / Reviewer / Advisor</span>
               </div>
 
               {facilitator ? (
-                <div className="flex items-center justify-between p-3 rounded-lg bg-[#E0F2FE]/50 border border-[#BAE6FD]">
+                <div className="flex items-center justify-between p-3 rounded-lg bg-[#F1EAF8]/50 border border-[#DDC9EB]">
                   <div>
-                    <div className="text-xs font-bold text-[#0F172A] flex items-center gap-2">
+                    <div className="text-xs font-bold text-[#241B2B] flex items-center gap-2">
                       <span>{facilitator.namaLengkap}</span>
-                      <span className="font-mono text-[10px] text-[#64748B] bg-white px-1.5 py-0.5 rounded">
+                      <span className="font-mono text-[10px] text-[#756B7D] bg-white px-1.5 py-0.5 rounded">
                         NIP: {facilitator.nip}
                       </span>
                     </div>
-                    <div className="text-[11px] text-[#475569] mt-0.5">
+                    <div className="text-[11px] text-[#756B7D] mt-0.5">
                       {facilitator.departemen} · {facilitator.divisi}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setLookupTarget('facilitator')}
-                    className="text-xs font-bold text-[#008FA8] hover:underline"
+                    className="text-xs font-bold text-[#4B1C75] hover:underline"
                   >
                     Change
                   </button>
@@ -465,7 +465,7 @@ export const SignupModal: React.FC<SignupModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setLookupTarget('facilitator')}
-                  className="w-full border-2 border-dashed border-[#CBD5E1] rounded-lg p-3.5 text-xs text-[#64748B] hover:border-[#008FA8] hover:text-[#008FA8] transition-colors flex items-center justify-center gap-2"
+                  className="w-full border-2 border-dashed border-[#E8E1EF] rounded-lg p-3.5 text-xs text-[#756B7D] hover:border-[#8B3FC7] hover:text-[#32114E] transition-colors flex items-center justify-center gap-2"
                 >
                   <Search className="h-4 w-4" />
                   <span>Select Facilitator from Employee Master *</span>
@@ -474,45 +474,45 @@ export const SignupModal: React.FC<SignupModalProps> = ({
             </div>
 
             {/* Section 5 — Circle Account Credentials */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3">
-              <div className="text-xs font-black uppercase tracking-wider text-[#0F172A] flex items-center gap-2 pb-2 border-b border-[#E2E8F0]">
-                <ShieldCheck className="h-4 w-4 text-[#008FA8]" />
+            <div className="rounded-xl border border-[#E8E1EF] bg-white p-5 space-y-3">
+              <div className="text-xs font-black uppercase tracking-wider text-[#241B2B] flex items-center gap-2 pb-2 border-b border-[#E8E1EF]">
+                <ShieldCheck className="h-4 w-4 text-[#4B1C75]" />
                 <span>Section 5 — Circle Leader Credentials</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-[#0F172A]">Circle Username *</label>
+                  <label className="block text-xs font-bold text-[#241B2B]">Circle Username *</label>
                   <input
                     type="text"
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="e.g. qcc_leader"
-                    className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2 px-3.5 text-xs text-[#0F172A] placeholder-[#94A3B8] focus:border-[#008FA8] focus:bg-white focus:outline-hidden"
+                    className="mt-1 w-full rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] py-2 px-3.5 text-xs text-[#241B2B] placeholder-[#756B7D] focus:border-[#8B3FC7] focus:bg-white focus:outline-hidden"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#0F172A]">Password *</label>
+                  <label className="block text-xs font-bold text-[#241B2B]">Password *</label>
                   <input
                     type="password"
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Create circle password"
-                    className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2 px-3.5 text-xs text-[#0F172A] placeholder-[#94A3B8] focus:border-[#008FA8] focus:bg-white focus:outline-hidden"
+                    className="mt-1 w-full rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] py-2 px-3.5 text-xs text-[#241B2B] placeholder-[#756B7D] focus:border-[#8B3FC7] focus:bg-white focus:outline-hidden"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#0F172A]">Official Contact Email</label>
+                <label className="block text-xs font-bold text-[#241B2B]">Official Contact Email</label>
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="circle@adr-group.com"
-                  className="mt-1 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2 px-3.5 text-xs text-[#0F172A] placeholder-[#94A3B8] focus:border-[#008FA8] focus:bg-white focus:outline-hidden"
+                  className="mt-1 w-full rounded-lg border border-[#E8E1EF] bg-[#F8F5FD] py-2 px-3.5 text-xs text-[#241B2B] placeholder-[#756B7D] focus:border-[#8B3FC7] focus:bg-white focus:outline-hidden"
                 />
               </div>
             </div>
@@ -534,12 +534,12 @@ export const SignupModal: React.FC<SignupModalProps> = ({
               <ArrowRight className="h-4 w-4" />
             </button>
 
-            <div className="text-center text-xs text-[#475569]">
+            <div className="text-center text-xs text-[#756B7D]">
               <span>Already registered? </span>
               <button
                 type="button"
                 onClick={onSwitchToLogin}
-                className="font-bold text-[#008FA8] hover:underline"
+                className="font-bold text-[#4B1C75] hover:underline"
               >
                 Sign In to Circle Workspace
               </button>
