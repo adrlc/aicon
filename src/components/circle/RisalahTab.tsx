@@ -32,7 +32,6 @@ import {
   saveWorkingDraft,
   submitVersionForReview,
   recordFacilitatorReview,
-  recordDeptHeadApproval,
   getActiveOrApprovedVersion
 } from '../../services/risalahWorkflowEngine';
 import { runFinalReview } from '../../services/finalReviewEngine';
@@ -865,35 +864,6 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
     setWorkflowState(result.state);
     saveWorkflowStateToStorage(result.state);
     onShowNotice(`Review Fasilitator (${decision}) tersimpan untuk versi ${targetVersionId}.`);
-  };
-
-  const handleDeptHeadWorkflowDecision = (decision: 'APPROVED' | 'REJECTED', comment: string) => {
-    const targetVersionId = workflowState.submittedVersionId;
-    if (!targetVersionId) {
-      onShowNotice('Belum ada snapshot versi yang diajukan untuk approval.');
-      return;
-    }
-    const result = recordDeptHeadApproval(workflowState, {
-      versionId: targetVersionId,
-      decision,
-      actor: {
-        actorId: mockConfig.departmentHead.nip || 'dept-head',
-        actorName: mockConfig.departmentHead.namaLengkap || 'Department Head',
-        role: 'DEPT_HEAD'
-      },
-      comment
-    });
-    if (!result.ok) {
-      onShowNotice(result.error || 'Keputusan Department Head ditolak.');
-      return;
-    }
-    setWorkflowState(result.state);
-    saveWorkflowStateToStorage(result.state);
-    onShowNotice(
-      decision === 'APPROVED'
-        ? `Versi ${targetVersionId} telah disetujui oleh Department Head.`
-        : `Versi ${targetVersionId} dikembalikan untuk revisi oleh Department Head.`
-    );
   };
 
   const handleResolveWorkflowDependency = (
@@ -6145,12 +6115,11 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
         finalReviewReport={finalReviewReport}
         onSubmitSnapshot={handleSubmitWorkflowSnapshot}
         onFacilitatorDecision={handleFacilitatorWorkflowDecision}
-        onDeptHeadDecision={handleDeptHeadWorkflowDecision}
         onResolveDependency={handleResolveWorkflowDependency}
         onNavigateToStep={goToStep}
       />
 
-      <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] px-4 py-3 flex items-start gap-2.5"><Sparkles className="h-4 w-4 shrink-0 mt-0.5 text-[#4B1C75]" /><p className="text-[11px] leading-relaxed text-[#756B7D]">Draft lokal otomatis, versioning snapshot immutable, pemeriksaan lintas-step Final Review (Step 1–8), validasi approval Fasilitator → Department Head, dan pelacakan dampak dependensi aktif pada penyimpanan browser lokal. Sinkronisasi server dan autentikasi multi-perangkat memerlukan backend terpisah.</p></div>
+      <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] px-4 py-3 flex items-start gap-2.5"><Sparkles className="h-4 w-4 shrink-0 mt-0.5 text-[#4B1C75]" /><p className="text-[11px] leading-relaxed text-[#756B7D]">Draft lokal otomatis, versioning snapshot immutable, pemeriksaan lintas-step Final Review (Step 1–8), validasi review Fasilitator, dan pelacakan dampak dependensi aktif pada penyimpanan browser lokal. Sinkronisasi server dan autentikasi multi-perangkat memerlukan backend terpisah.</p></div>
 
       {/* Lightbox Modal for Observation Image Fullscreen Preview */}
       {previewModalImage && (

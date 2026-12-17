@@ -352,9 +352,9 @@ const ReviewFeedbackOverviewCard: React.FC<ReviewFeedbackOverviewCardProps> = ({
             </div>
           </div>
         ) : awaitingReviewCount > 0 ? (
-          <div className="min-h-[144px] rounded-xl border border-[#FDE68A] bg-[#FEF5E7] px-4 py-5 flex flex-col justify-center space-y-1.5">
-            <div className="flex items-center gap-2 text-[14px] font-semibold text-[#B45309] leading-[1.4]">
-              <Clock className="h-4 w-4 shrink-0 text-[#D9820B]" aria-hidden="true" />
+          <div className="min-h-[144px] rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-5 flex flex-col justify-center space-y-1.5">
+            <div className="flex items-center gap-2 text-[14px] font-semibold text-[#92400E] leading-[1.4]">
+              <Clock className="h-4 w-4 shrink-0 text-[#D97706]" aria-hidden="true" />
               <span>{awaitingReviewCount} Step menunggu review.</span>
             </div>
             <p className="text-[13px] sm:text-[14px] text-[#241B2B] leading-[1.45]">
@@ -362,12 +362,12 @@ const ReviewFeedbackOverviewCard: React.FC<ReviewFeedbackOverviewCardProps> = ({
             </p>
           </div>
         ) : approvedCount > 0 ? (
-          <div className="min-h-[144px] rounded-xl border border-[#BBF7D0] bg-[#E8F8F0] px-3.5 py-5 flex flex-col justify-center space-y-1.5">
-            <div className="flex items-center gap-2 text-[14px] font-semibold text-[#15803D] leading-[1.4]">
-              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <div className="min-h-[144px] rounded-xl border border-[#A7F3D0] bg-[#D1FAE5] px-3.5 py-5 flex flex-col justify-center space-y-1.5">
+            <div className="flex items-center gap-2 text-[14px] font-semibold text-[#065F46] leading-[1.4]">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
               <span>{approvedCount} Step telah disetujui.</span>
             </div>
-            <p className="text-[13px] xl:text-[12px] 2xl:text-[13px] text-[#166534] leading-[1.45] xl:whitespace-nowrap">
+            <p className="text-[13px] xl:text-[12px] 2xl:text-[13px] text-[#065F46] leading-[1.45] xl:whitespace-nowrap">
               Seluruh dokumen yang diunggah telah menyelesaikan proses review
             </p>
           </div>
@@ -409,13 +409,12 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
 }) => {
   const [guideModalOpen, setGuideModalOpen] = useState(false);
 
-  // Consolidated review status (strictly excluding Department Head records for Circle Workspace)
+  // Consolidated review status from Facilitator & Committee reviews
   const reviewState = useMemo(() => {
-    const base =
+    const allowedReviews =
       reviews && reviews.length > 0
         ? normalizeGasReviews(reviews)
         : normalizeMockReviews(mockConfig.reviewFeedbacks);
-    const allowedReviews = base.filter((rev) => rev.reviewerRoleKey !== 'DEPT_HEAD');
     const consolidated = buildConsolidatedStepReviews(evidenceFiles, allowedReviews);
     return {
       consolidated,
@@ -479,14 +478,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     const awaitingSteps = steps.filter((s) => s.aggregateStatus === 'MENUNGGU_REVIEW');
     const approvedSteps = steps.filter((s) => s.aggregateStatus === 'DISETUJUI');
 
-    // 1. Prioritize earliest Step requiring revision (highest urgency; also note cascaded awaiting-review steps)
+    // 1. Prioritize earliest Step requiring revision (highest urgency)
     if (earliestRevisionStep) {
-      const cascadedNote =
-        awaitingSteps.length > 0
-          ? ` ${awaitingSteps.length} Step setelahnya menunggu review ulang.`
-          : '';
       return {
-        statusText: `Step ${earliestRevisionStep.step} - ${earliestRevisionStep.stepTitle} dinyatakan perlu revisi oleh Fasilitator.${cascadedNote}`,
+        statusText: `Step ${earliestRevisionStep.step} - ${earliestRevisionStep.stepTitle} dinyatakan perlu revisi oleh Fasilitator.`,
         ctaLabel: `Perbaiki Step ${earliestRevisionStep.step} - ${earliestRevisionStep.stepTitle}`,
         targetStep: earliestRevisionStep.step
       };
@@ -652,7 +647,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 </div>
 
                 <div className="text-right shrink-0">
-                  <div className="text-[24px] sm:text-[28px] font-bold text-[#4B1C75] leading-[1.15] tabular-nums">
+                  <div
+                    className={`text-[24px] sm:text-[28px] font-bold leading-[1.15] tabular-nums ${
+                      clampedCompleted === 8 ? 'text-[#059669]' : 'text-[#6B21A8]'
+                    }`}
+                  >
                     {progressPercent}%
                   </div>
                   <p className="mt-1 text-[12px] sm:text-[14px] font-normal text-[#756B7D] leading-[1.4] tabular-nums">
@@ -688,7 +687,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                       key={s.step}
                       title={`Step ${s.step} - ${s.title}: ${statusLabel}`}
                       className={`h-2.5 rounded-full transition-colors ${
-                        isApproved ? 'bg-[#8B3FC7]' : 'bg-[#E8E1EF]'
+                        isApproved
+                          ? clampedCompleted === 8
+                            ? 'bg-[#059669]'
+                            : 'bg-[#9333EA]'
+                          : 'bg-[#E8E1EF]'
                       }`}
                     />
                   );
@@ -877,7 +880,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                         <span
                           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-bold tabular-nums ${
                             isDone
-                              ? 'bg-[#E8F8F0] text-[#16A36A]'
+                              ? 'bg-[#D1FAE5] text-[#059669]'
                               : 'bg-[#F1EAF8] text-[#32114E]'
                           }`}
                         >

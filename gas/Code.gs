@@ -341,6 +341,11 @@ function handleLogin_(payload) {
     return { ok: false, error: 'Username dan password wajib diisi.' };
   }
 
+  const allowedRoles = { CIRCLE: true, FACILITATOR: true, COMMITTEE: true };
+  if (expectedRole && !allowedRoles[expectedRole]) {
+    return { ok: false, error: 'Role tidak valid atau sudah tidak tersedia pada sistem AICON 2027.' };
+  }
+
   const normUser = function (val) {
     return String(val || '').trim().toLowerCase();
   };
@@ -355,8 +360,6 @@ function handleLogin_(payload) {
   };
 
   const users = readSheetObjects_(CONFIG.SHEETS.USERS);
-  // Cocokkan berdasarkan username + role (jika role dikirim) agar 1 NIP yang merangkap
-  // Facilitator & Dept Head tidak bentrok saat login.
   let user = null;
   if (expectedRole) {
     user = users.find(function (u) {
@@ -368,12 +371,20 @@ function handleLogin_(payload) {
   }
   if (!user) {
     user = users.find(function (u) {
-      return sameUsername(u.username, username);
+      return (
+        sameUsername(u.username, username) &&
+        allowedRoles[String(u.role || '').trim().toUpperCase()]
+      );
     });
   }
 
   if (!user) {
-    return { ok: false, error: 'Akun tidak ditemukan di database Spreadsheet.' };
+    return { ok: false, error: 'Akun tidak ditemukan atau role sudah tidak aktif.' };
+  }
+
+  const userRoleUpper = String(user.role || '').trim().toUpperCase();
+  if (!allowedRoles[userRoleUpper]) {
+    return { ok: false, error: 'Role akun ini sudah tidak tersedia pada sistem AICON 2027.' };
   }
 
   if (String(user.isActive).toUpperCase() === 'FALSE') {
@@ -703,9 +714,8 @@ function handleRegisterCircle_(payload) {
     circleId, participationId, leaderEmployeeId, email, circleName, 'TRUE', now
   ]);
 
-  // Otomatis buatkan akun NIP untuk Facilitator & Dept Head (tanpa duplikasi)
+  // Otomatis buatkan akun NIP untuk Facilitator (tanpa duplikasi)
   const facilitatorAccount = ensureRoleAccount_(ss, facilitatorEmployeeId, 'FACILITATOR', now);
-  const deptHeadAccount = ensureRoleAccount_(ss, deptHeadEmployeeId, 'DEPT_HEAD', now);
 
   appendAudit_(ss, participationId, '', 'CIRCLE_REGISTERED', userId, circleName, 'CIRCLE_LEADER', 'Registrasi Circle baru: ' + circleName);
 
@@ -717,8 +727,7 @@ function handleRegisterCircle_(payload) {
       projectId: projectId,
       userId: userId,
       username: username,
-      facilitatorUsername: facilitatorAccount ? facilitatorAccount.username : '',
-      deptHeadUsername: deptHeadAccount ? deptHeadAccount.username : ''
+      facilitatorUsername: facilitatorAccount ? facilitatorAccount.username : ''
     }
   };
 }

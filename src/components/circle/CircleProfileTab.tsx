@@ -13,20 +13,17 @@ import {
   Calendar,
   FileText,
   ChevronDown,
-  Search,
   X
 } from 'lucide-react';
 import { CircleParticipation, Employee, OrganizationStructure } from '../../types/circle';
 import { WorkspaceMockConfig } from '../../data/mockCircleWorkspace';
-import { MASTER_ORGANIZATION, CircleRoleTarget } from '../../services/circleService';
+import { MASTER_ORGANIZATION } from '../../services/circleService';
 import { gasGetOrganization, isGasBackendConfigured } from '../../services/gasApi';
-import { EmployeeSearchModal } from './EmployeeSearchModal';
 
 interface CircleProfileTabProps {
   participation: CircleParticipation;
   leaderEmployee?: Employee;
   facilitatorEmployee?: Employee;
-  deptHeadEmployee?: Employee;
   mockConfig: WorkspaceMockConfig;
   onRefreshData?: () => void;
   onUpdateProfile?: (updated: {
@@ -34,9 +31,6 @@ interface CircleProfileTabProps {
     divisi: string;
     subDivisi: string;
     departemen: string;
-    leaderEmployee?: Employee;
-    facilitatorEmployee?: Employee;
-    deptHeadEmployee?: Employee;
   }) => void;
   onShowNotice: (msg: string) => void;
 }
@@ -45,7 +39,6 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
   participation,
   leaderEmployee,
   facilitatorEmployee,
-  deptHeadEmployee,
   mockConfig,
   onUpdateProfile,
   onShowNotice
@@ -58,10 +51,6 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
   const [editDivisi, setEditDivisi] = useState(participation.divisi);
   const [editSubDivisi, setEditSubDivisi] = useState(participation.subDivisi);
   const [editDepartemen, setEditDepartemen] = useState(participation.departemen);
-  const [editLeader, setEditLeader] = useState<Employee | undefined>(leaderEmployee);
-  const [editFacilitator, setEditFacilitator] = useState<Employee | undefined>(facilitatorEmployee);
-  const [editDeptHead, setEditDeptHead] = useState<Employee | undefined>(deptHeadEmployee);
-  const [govSearchTarget, setGovSearchTarget] = useState<'leader' | 'facilitator' | 'deptHead' | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   // Mobile accordion sections
@@ -73,19 +62,8 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
     setEditDivisi(participation.divisi);
     setEditSubDivisi(participation.subDivisi);
     setEditDepartemen(participation.departemen);
-    setEditLeader(leaderEmployee);
-    setEditFacilitator(facilitatorEmployee);
-    setEditDeptHead(deptHeadEmployee);
     setValidationError(null);
-  }, [
-    participation.circleNameSnapshot,
-    participation.divisi,
-    participation.subDivisi,
-    participation.departemen,
-    leaderEmployee,
-    facilitatorEmployee,
-    deptHeadEmployee
-  ]);
+  }, [participation.circleNameSnapshot, participation.divisi, participation.subDivisi, participation.departemen]);
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [organizationList, setOrganizationList] = useState<OrganizationStructure[]>(MASTER_ORGANIZATION);
@@ -126,10 +104,6 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
     setEditDivisi(participation.divisi);
     setEditSubDivisi(participation.subDivisi);
     setEditDepartemen(participation.departemen);
-    setEditLeader(leaderEmployee);
-    setEditFacilitator(facilitatorEmployee);
-    setEditDeptHead(deptHeadEmployee);
-    setGovSearchTarget(null);
     setValidationError(null);
     setIsEditing(false);
   };
@@ -161,36 +135,16 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
         circleNameSnapshot: trimmedName,
         divisi: editDivisi,
         subDivisi: editSubDivisi,
-        departemen: editDepartemen,
-        leaderEmployee: editLeader,
-        facilitatorEmployee: editFacilitator,
-        deptHeadEmployee: editDeptHead
+        departemen: editDepartemen
       });
     }
     setIsEditing(false);
     onShowNotice(
       isGasBackendConfigured()
-        ? 'Perubahan Profil & Tata Kelola Circle berhasil disimpan ke Google Sheets.'
+        ? 'Perubahan profil Circle berhasil disimpan ke Google Sheets.'
         : 'Perubahan profil diperbarui dalam sesi lokal.'
     );
   };
-
-  const handleSelectGovEmployee = (emp: Employee) => {
-    if (!govSearchTarget) return;
-    setValidationError(null);
-    if (govSearchTarget === 'leader') setEditLeader(emp);
-    else if (govSearchTarget === 'facilitator') setEditFacilitator(emp);
-    else if (govSearchTarget === 'deptHead') setEditDeptHead(emp);
-    setGovSearchTarget(null);
-  };
-
-  const assignedMap = React.useMemo(() => {
-    const map: Record<string, { roleKey: CircleRoleTarget; roleLabel: string }> = {};
-    if (editLeader) map[editLeader.employeeId] = { roleKey: 'leader', roleLabel: 'Circle Leader' };
-    if (editFacilitator) map[editFacilitator.employeeId] = { roleKey: 'facilitator', roleLabel: 'Facilitator' };
-    if (editDeptHead) map[editDeptHead.employeeId] = { roleKey: 'deptHead', roleLabel: 'Department Head' };
-    return map;
-  }, [editLeader, editFacilitator, editDeptHead]);
 
   const handleConfirmDelete = () => {
     setIsDeleteModalOpen(false);
@@ -348,80 +302,6 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
                     <option key={d} value={d}>{d}</option>
                   ))}
                 </select>
-              </div>
-            </div>
-
-            {/* Edit Data Tata Kelola & Kepemimpinan */}
-            <div className="pt-2 border-t border-[#E8E1EF] space-y-2.5">
-              <div className="text-xs font-bold text-[#4B1C75]">
-                Edit Tata Kelola &amp; Kepemimpinan
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="rounded-xl border border-[#DDC9EB] bg-white p-3 flex flex-col justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold uppercase text-[#8B3FC7] block">
-                      Circle Leader
-                    </span>
-                    <span className="text-xs font-bold text-[#241B2B] block truncate mt-0.5 uppercase">
-                      {editLeader?.namaLengkap || 'Belum ditetapkan'}
-                    </span>
-                    <span className="text-[10.5px] font-mono text-[#756B7D] block">
-                      NIP: {editLeader?.nip || '-'}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setGovSearchTarget('leader')}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#F1EAF8] hover:bg-[#DDC9EB] text-[#4B1C75] px-2.5 py-1.5 text-[11px] font-bold transition-colors"
-                  >
-                    <Search className="h-3 w-3" />
-                    <span>Ganti Leader</span>
-                  </button>
-                </div>
-
-                <div className="rounded-xl border border-[#DDC9EB] bg-white p-3 flex flex-col justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold uppercase text-[#8B3FC7] block">
-                      Facilitator
-                    </span>
-                    <span className="text-xs font-bold text-[#241B2B] block truncate mt-0.5 uppercase">
-                      {editFacilitator?.namaLengkap || 'Belum ditetapkan'}
-                    </span>
-                    <span className="text-[10.5px] font-mono text-[#756B7D] block">
-                      NIP: {editFacilitator?.nip || '-'}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setGovSearchTarget('facilitator')}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#F1EAF8] hover:bg-[#DDC9EB] text-[#4B1C75] px-2.5 py-1.5 text-[11px] font-bold transition-colors"
-                  >
-                    <Search className="h-3 w-3" />
-                    <span>Ganti Facilitator</span>
-                  </button>
-                </div>
-
-                <div className="rounded-xl border border-[#DDC9EB] bg-white p-3 flex flex-col justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold uppercase text-[#8B3FC7] block">
-                      Department Head
-                    </span>
-                    <span className="text-xs font-bold text-[#241B2B] block truncate mt-0.5 uppercase">
-                      {editDeptHead?.namaLengkap || 'Belum ditetapkan'}
-                    </span>
-                    <span className="text-[10.5px] font-mono text-[#756B7D] block">
-                      NIP: {editDeptHead?.nip || '-'}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setGovSearchTarget('deptHead')}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#F1EAF8] hover:bg-[#DDC9EB] text-[#4B1C75] px-2.5 py-1.5 text-[11px] font-bold transition-colors"
-                  >
-                    <Search className="h-3 w-3" />
-                    <span>Ganti Dept Head</span>
-                  </button>
-                </div>
               </div>
             </div>
 
@@ -593,24 +473,6 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
           </div>
         </div>
       </div>
-
-      {/* Employee Search Modal for Governance Roles */}
-      <EmployeeSearchModal
-        isOpen={govSearchTarget !== null}
-        onClose={() => setGovSearchTarget(null)}
-        onSelect={handleSelectGovEmployee}
-        title={
-          govSearchTarget === 'leader'
-            ? 'Pilih Circle Leader'
-            : govSearchTarget === 'facilitator'
-            ? 'Pilih Facilitator'
-            : 'Pilih Department Head'
-        }
-        subtitle={`Cari karyawan dari departemen ${editDepartemen || participation.departemen}`}
-        departmentFilter={editDepartemen || participation.departemen}
-        roleTarget={govSearchTarget || 'leader'}
-        assignedEmployees={assignedMap}
-      />
 
       {/* Delete Draft Confirmation Modal */}
       {isDeleteModalOpen && (

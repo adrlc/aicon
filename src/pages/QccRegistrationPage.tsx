@@ -6,10 +6,7 @@ import {
   Check,
   CheckCircle2,
   Compass,
-  Eye,
-  EyeOff,
   Info,
-  Lock,
   Plus,
   Search,
   ShieldCheck,
@@ -72,7 +69,6 @@ interface SavedDraft {
   periodConfig: QccPeriodConfig;
   leader: Employee | null;
   facilitator: Employee | null;
-  deptHead: Employee | null;
   members: Employee[];
   contactEmail: string;
   contactPhone: string;
@@ -91,7 +87,6 @@ interface PendingRoleConflict {
 const ROLE_LABELS: Record<CircleRoleTarget, string> = {
   leader: 'Circle Leader',
   facilitator: 'Facilitator',
-  deptHead: 'Department Head',
   member: 'Anggota Circle'
 };
 
@@ -123,15 +118,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
   // Facilitator (Advisory, Seksi guideline, excluded from headcount [0])
   const [facilitator, setFacilitator] = useState<Employee | null>(null);
 
-  // Department Head (Manual selection, department authorization, excluded from headcount [0])
-  const [deptHead, setDeptHead] = useState<Employee | null>(null);
-
   // Anggota Circle (2 - 11 additional members, Operator to Sub Seksi)
   const [members, setMembers] = useState<Employee[]>([]);
 
-  // Contact Info & Circle Account Password
-  const [circlePassword, setCirclePassword] = useState('');
-  const [showCirclePassword, setShowCirclePassword] = useState(false);
+  // Contact Info
   const [contactEmail, setContactEmail] = useState('');
   const [contactPhone, setContactPhone] = useState('');
 
@@ -205,7 +195,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
   }, [circleName, effectivePeriod.seasonYear]);
 
   // Check if any employees are currently selected
-  const hasSelectedEmployees = Boolean(leader || facilitator || deptHead || members.length > 0);
+  const hasSelectedEmployees = Boolean(leader || facilitator || members.length > 0);
 
   // Assigned employees dictionary for lookup and conflict detection
   const assignedEmployees = useMemo<Record<string, AssignedRoleInfo>>(() => {
@@ -216,14 +206,11 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
     if (facilitator) {
       map[facilitator.employeeId] = { roleKey: 'facilitator', roleLabel: 'Facilitator' };
     }
-    if (deptHead) {
-      map[deptHead.employeeId] = { roleKey: 'deptHead', roleLabel: 'Department Head' };
-    }
     members.forEach(m => {
       map[m.employeeId] = { roleKey: 'member', roleLabel: 'Anggota Circle' };
     });
     return map;
-  }, [leader, facilitator, deptHead, members]);
+  }, [leader, facilitator, members]);
 
   // Handlers for cascading selects with reset warnings
   const handleDivisiSelect = (newDiv: string) => {
@@ -277,7 +264,6 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
   const resetAllSelectedEmployees = () => {
     setLeader(null);
     setFacilitator(null);
-    setDeptHead(null);
     setMembers([]);
   };
 
@@ -291,7 +277,6 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
     if (previousRole) {
       if (previousRole === 'leader') setLeader(null);
       if (previousRole === 'facilitator') setFacilitator(null);
-      if (previousRole === 'deptHead') setDeptHead(null);
       if (previousRole === 'member') {
         setMembers(prev => prev.filter(m => m.employeeId !== emp.employeeId));
       }
@@ -302,8 +287,6 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       setLeader(emp);
     } else if (targetRole === 'facilitator') {
       setFacilitator(emp);
-    } else if (targetRole === 'deptHead') {
-      setDeptHead(emp);
     } else if (targetRole === 'member') {
       setMembers(prev => {
         if (prev.some(m => m.employeeId === emp.employeeId)) return prev;
@@ -401,7 +384,6 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       periodConfig: effectivePeriod,
       leader,
       facilitator,
-      deptHead,
       members,
       contactEmail,
       contactPhone
@@ -421,12 +403,6 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       errors.push('Nama Circle wajib diisi.');
     } else if (!circleNameCheck.isAvailable) {
       errors.push(circleNameCheck.reason || 'Nama Circle tidak tersedia.');
-    }
-
-    if (!circlePassword.trim()) {
-      errors.push('Password akun Circle wajib diisi.');
-    } else if (circlePassword.trim().length < 6) {
-      errors.push('Password minimal terdiri dari 6 karakter.');
     }
 
     if (!selectedDivisi) {
@@ -472,12 +448,8 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       errors.push('Facilitator wajib dipilih dari daftar master karyawan.');
     }
 
-    if (!deptHead) {
-      errors.push('Department Head wajib dipilih manual dari daftar master karyawan.');
-    }
-
     // Alignment check: all personnel must belong to selected Department
-    const allEmployees = [leader, facilitator, deptHead, ...members].filter(Boolean) as Employee[];
+    const allEmployees = [leader, facilitator, ...members].filter(Boolean) as Employee[];
     const misaligned = allEmployees.find(
       e => e.departemen.trim().toLowerCase() !== selectedDepartemen.trim().toLowerCase()
     );
@@ -574,18 +546,17 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
         .replace(/[^a-z0-9]+/g, '_')
         .replace(/^_|_$/g, '');
       const autoUsername = slug || `qcc_${Date.now().toString().slice(-4)}`;
-      const finalPassword = circlePassword.trim() || 'aicon2026';
+      const defaultPassword = 'aicon2026';
 
       const res = await gasRegisterCircle({
         circleName: circleName.trim(),
         username: autoUsername,
-        password: finalPassword,
+        password: defaultPassword,
         divisi: selectedDivisi,
         subDivisi: selectedSubDivisi,
         departemen: selectedDepartemen,
         leaderEmployeeId: leader.employeeId,
         facilitatorEmployeeId: facilitator.employeeId,
-        deptHeadEmployeeId: deptHead?.employeeId || '',
         email: contactEmail.trim(),
         memberEmployeeIds: members.map(m => m.employeeId)
       });
@@ -609,7 +580,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       });
       setIsRegisteredSuccess(true);
       showToast(
-        `Pendaftaran berhasil disimpan ke Google Sheets! Username login: ${res.data.username}`,
+        `Pendaftaran berhasil disimpan ke Google Sheets! Akun login: ${res.data.username} / ${defaultPassword}`,
         'success'
       );
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -998,7 +969,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           Peringatan Perubahan Organisasi
                         </h3>
                         <p className="text-xs text-[#756B7D] mt-1 leading-relaxed">
-                          Mengubah organisasi akan <strong>mereset</strong> personel yang telah dipilih (Circle Leader, Facilitator, Department Head, dan anggota) karena seluruh personel wajib selaras dengan Departemen.
+                          Mengubah organisasi akan <strong>mereset</strong> personel yang telah dipilih (Circle Leader, Facilitator, dan anggota) karena seluruh personel wajib selaras dengan Departemen.
                         </p>
                       </div>
                     </div>
@@ -1174,67 +1145,6 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
 
                         <p className="mt-1.5 text-[11.5px] text-[#756B7D]">
                           Nama Circle harus unik, relevan, dan mencerminkan tema improvement yang disepakati.
-                        </p>
-                      </div>
-
-                      {/* 2b. Password Akun Circle */}
-                      <div>
-                        <label
-                          htmlFor="circle-password-input"
-                          className="block text-xs sm:text-[13px] font-bold text-[#241B2B] mb-1.5"
-                        >
-                          Password <span className="text-[#DC4C5A]">*</span>
-                        </label>
-                        <div className="relative">
-                          <Lock className="h-4 w-4 text-[#756B7D] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
-                          <input
-                            id="circle-password-input"
-                            type={showCirclePassword ? 'text' : 'password'}
-                            required
-                            minLength={6}
-                            value={circlePassword}
-                            onChange={(e) => setCirclePassword(e.target.value)}
-                            placeholder="Buat password akun Circle (minimal 6 karakter)"
-                            className={`w-full rounded-xl border py-2.5 sm:py-3 pl-10 pr-11 text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 ${
-                              attemptedStage1Submit && circlePassword.trim().length < 6
-                                ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
-                                : circlePassword.trim().length >= 6
-                                ? 'border-[#16A36A] bg-white focus:border-[#16A36A] focus:ring-[#16A36A]/20'
-                                : 'border-[#E8E1EF] bg-white focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
-                            }`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowCirclePassword(prev => !prev)}
-                            aria-label={showCirclePassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-[#756B7D] hover:text-[#4B1C75] hover:bg-[#F1EAF8] transition-colors"
-                          >
-                            {showCirclePassword ? (
-                              <EyeOff className="h-4 w-4" />
-                            ) : (
-                              <Eye className="h-4 w-4" />
-                            )}
-                          </button>
-                        </div>
-
-                        {attemptedStage1Submit && !circlePassword.trim() && (
-                          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#DC4C5A] font-medium">
-                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                            <span>Password akun Circle wajib diisi.</span>
-                          </div>
-                        )}
-
-                        {attemptedStage1Submit &&
-                          circlePassword.trim().length > 0 &&
-                          circlePassword.trim().length < 6 && (
-                            <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#DC4C5A] font-medium">
-                              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                              <span>Password minimal terdiri dari 6 karakter.</span>
-                            </div>
-                          )}
-
-                        <p className="mt-1.5 text-[11.5px] text-[#756B7D]">
-                          Password ini digunakan untuk login ke Circle Workspace AICON 2027.
                         </p>
                       </div>
 
@@ -1594,105 +1504,62 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       )}
                     </div>
 
-                    {/* 3. Facilitator & 4. Department Head */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {/* Facilitator */}
-                      <div className={`rounded-2xl border bg-white p-5 transition-colors ${attemptedStage2Submit && !facilitator ? 'border-[#DC4C5A] bg-[#FDECEF]/15' : 'border-[#E8E1EF]'}`}>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <div className="flex items-center gap-2">
-                            <Compass className="h-4 w-4 text-[#4B1C75]" />
-                            <h2 className="text-sm font-bold text-[#241B2B]">
-                              Facilitator <span className="text-[#DC4C5A]">*</span>
-                            </h2>
-                          </div>
-                          <span className="text-[10.5px] font-medium text-[#756B7D] bg-[#F8F5FC] border border-[#E8E1EF] px-2.5 py-0.5 rounded-full">
-                            Advisory · Luar Anggota
-                          </span>
+                    {/* 3. Facilitator */}
+                    <div className={`rounded-2xl border bg-white p-5 sm:p-6 transition-colors ${attemptedStage2Submit && !facilitator ? 'border-[#DC4C5A] bg-[#FDECEF]/15' : 'border-[#E8E1EF]'}`}>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <div className="flex items-center gap-2">
+                          <Compass className="h-4 w-4 text-[#4B1C75]" />
+                          <h2 className="text-sm sm:text-base font-bold text-[#241B2B] font-heading">
+                            Facilitator <span className="text-[#DC4C5A]">*</span>
+                          </h2>
                         </div>
-                        <p className="text-[11.5px] text-[#756B7D] mb-3.5 leading-relaxed">
-                          Memberikan bimbingan metodologi dan dukungan teknis selama proses improvement.
-                        </p>
+                        <span className="text-[10.5px] font-medium text-[#756B7D] bg-[#F8F5FC] border border-[#E8E1EF] px-2.5 py-0.5 rounded-full">
+                          Advisory · Luar Anggota
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#756B7D] mb-3.5 leading-relaxed">
+                        Memberikan bimbingan metodologi dan dukungan teknis selama proses improvement.
+                      </p>
 
-                        {facilitator ? (
-                          <div className="p-3 rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] flex items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-[#241B2B] truncate">{facilitator.namaLengkap}</p>
-                              <p className="text-[11px] font-mono text-[#756B7D]">NIP: {facilitator.nip}</p>
-                              <p className="text-[11px] text-[#4B1C75] font-medium truncate">{facilitator.jabatan || 'Facilitator'}</p>
+                      {facilitator ? (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-[#DDC9EB] bg-[#F1EAF8]">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-bold text-[#241B2B]">{facilitator.namaLengkap}</span>
+                              <span className="text-[11px] font-mono text-[#241B2B] bg-white border border-[#E8E1EF] px-2 py-0.5 rounded-md">
+                                NIP: {facilitator.nip}
+                              </span>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => setSearchTarget('facilitator')}
-                              className="text-xs font-semibold text-[#4B1C75] hover:text-[#32114E] hover:underline shrink-0"
-                            >
-                              Ganti
-                            </button>
+                            <div className="mt-1 flex items-center gap-2 text-xs text-[#756B7D]">
+                              <span>Dept: {facilitator.departemen}</span>
+                              <span className="text-[#DDC9EB]">·</span>
+                              <span className="text-[#4B1C75] font-medium">{facilitator.jabatan || 'Facilitator'}</span>
+                            </div>
                           </div>
-                        ) : (
                           <button
                             type="button"
                             onClick={() => setSearchTarget('facilitator')}
-                            className={`w-full text-center py-2.5 px-4 rounded-xl border text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors ${attemptedStage2Submit ? 'border-[#DC4C5A] bg-[#FDECEF]/30' : 'border-[#DDC9EB] bg-white'}`}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DDC9EB] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors shrink-0"
                           >
-                            + Pilih Facilitator
+                            <Edit3 className="h-3.5 w-3.5" />
+                            <span>Ganti Facilitator</span>
                           </button>
-                        )}
-                        {attemptedStage2Submit && !facilitator && (
-                          <p className="mt-2 text-xs text-[#DC4C5A] font-medium flex items-center gap-1">
-                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                            <span>Facilitator wajib dipilih.</span>
-                          </p>
-                        )}
-                      </div>
-
-                      {/* Department Head */}
-                      <div className={`rounded-2xl border bg-white p-5 transition-colors ${attemptedStage2Submit && !deptHead ? 'border-[#DC4C5A] bg-[#FDECEF]/15' : 'border-[#E8E1EF]'}`}>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <div className="flex items-center gap-2">
-                            <ShieldCheck className="h-4 w-4 text-[#4B1C75]" />
-                            <h2 className="text-sm font-bold text-[#241B2B]">
-                              Department Head <span className="text-[#DC4C5A]">*</span>
-                            </h2>
-                          </div>
-                          <span className="text-[10.5px] font-semibold text-[#4B1C75] bg-[#F1EAF8] px-2.5 py-0.5 rounded-full">
-                            Wajib (Minimal 1)
-                          </span>
                         </div>
-                        <p className="text-[11.5px] text-[#756B7D] mb-3.5 leading-relaxed">
-                          Sponsor dan pemberi persetujuan resmi di tingkat departemen.
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setSearchTarget('facilitator')}
+                          className={`w-full text-center py-2.5 px-4 rounded-xl border text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors ${attemptedStage2Submit ? 'border-[#DC4C5A] bg-[#FDECEF]/30' : 'border-[#DDC9EB] bg-white'}`}
+                        >
+                          + Pilih Facilitator
+                        </button>
+                      )}
+                      {attemptedStage2Submit && !facilitator && (
+                        <p className="mt-2 text-xs text-[#DC4C5A] font-medium flex items-center gap-1">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                          <span>Facilitator wajib dipilih.</span>
                         </p>
-
-                        {deptHead ? (
-                          <div className="p-3 rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] flex items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-[#241B2B] truncate">{deptHead.namaLengkap}</p>
-                              <p className="text-[11px] font-mono text-[#756B7D]">NIP: {deptHead.nip}</p>
-                              <p className="text-[11px] text-[#4B1C75] font-medium truncate">{deptHead.jabatan || 'Dept Head'}</p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setSearchTarget('deptHead')}
-                              className="text-xs font-semibold text-[#4B1C75] hover:text-[#32114E] hover:underline shrink-0"
-                            >
-                              Ganti
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setSearchTarget('deptHead')}
-                            className={`w-full text-center py-2.5 px-4 rounded-xl border text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors ${attemptedStage2Submit ? 'border-[#DC4C5A] bg-[#FDECEF]/30' : 'border-[#DDC9EB] bg-white'}`}
-                          >
-                            + Pilih Department Head
-                          </button>
-                        )}
-                        {attemptedStage2Submit && !deptHead && (
-                          <p className="mt-2 text-xs text-[#DC4C5A] font-medium flex items-center gap-1">
-                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                            <span>Department Head wajib dipilih.</span>
-                          </p>
-                        )}
-                      </div>
+                      )}
                     </div>
 
                     {/* 5. Kontak Resmi Circle */}
@@ -1885,8 +1752,8 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                         </button>
                       </div>
 
-                      {/* 3. Leadership & Authorities (3-Column Grid matching Mockup) */}
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {/* 3. Circle Leader & Facilitator (2-Column Grid) */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {/* Circle Leader */}
                         <div className="p-3.5 rounded-xl bg-white border border-[#E8E1EF]">
                           <div className="flex items-center justify-between gap-2 mb-2">
@@ -1942,37 +1809,6 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                               <p className="font-mono text-[11px] text-[#756B7D] mt-0.5">NIP: {facilitator.nip}</p>
                               <p className="text-[11px] font-semibold text-[#4B1C75] mt-1 uppercase leading-snug">
                                 {facilitator.jabatan || 'Facilitator'}
-                              </p>
-                            </div>
-                          ) : (
-                            <p className="text-[#DC4C5A] italic mt-1">Belum dipilih</p>
-                          )}
-                        </div>
-
-                        {/* Department Head */}
-                        <div className="p-3.5 rounded-xl bg-white border border-[#E8E1EF]">
-                          <div className="flex items-center justify-between gap-2 mb-2">
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-[#756B7D]">
-                              <ShieldCheck className="h-3.5 w-3.5 text-[#4B1C75]" />
-                              <span>Department Head</span>
-                            </span>
-                            {deptHead ? (
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#E6F8EE] text-[#16A36A] px-2 py-0.5 text-[10px] font-semibold">
-                                <Check className="h-2.5 w-2.5" />
-                                <span>Lengkap</span>
-                              </span>
-                            ) : (
-                              <button type="button" onClick={() => setCurrentStage(2)} className="text-[11px] font-semibold text-[#4B1C75] hover:underline">
-                                Pilih
-                              </button>
-                            )}
-                          </div>
-                          {deptHead ? (
-                            <div>
-                              <p className="font-bold text-[#241B2B] uppercase">{deptHead.namaLengkap}</p>
-                              <p className="font-mono text-[11px] text-[#756B7D] mt-0.5">NIP: {deptHead.nip}</p>
-                              <p className="text-[11px] font-semibold text-[#4B1C75] mt-1 uppercase leading-snug">
-                                {deptHead.jabatan || 'Department Head'}
                               </p>
                             </div>
                           ) : (
@@ -2142,8 +1978,6 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
             ? 'Pilih Circle Leader'
             : searchTarget === 'facilitator'
             ? 'Pilih Facilitator'
-            : searchTarget === 'deptHead'
-            ? 'Pilih Department Head'
             : 'Tambah Anggota Circle'
         }
         subtitle={
@@ -2151,8 +1985,6 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
             ? 'Pilih karyawan yang memimpin Circle (disarankan level Sub Seksi).'
             : searchTarget === 'facilitator'
             ? 'Pilih pembimbing metodologi (disarankan minimal level Seksi).'
-            : searchTarget === 'deptHead'
-            ? 'Pilih kepala departemen yang berwenang memberikan persetujuan circle.'
             : 'Pilih rekan kerja aktif untuk ditambahkan ke dalam tim Circle.'
         }
         departmentFilter={selectedDepartemen}

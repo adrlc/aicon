@@ -9,8 +9,6 @@
 
 import { computeStableFingerprint, deepClone, deepFreeze, generateStableId } from '../lib/stableId';
 import {
-  DeptHeadApprovalRecord,
-  DeptHeadDecision,
   FacilitatorDecision,
   FacilitatorReviewRecord,
   RisalahRawPayload,
@@ -99,7 +97,6 @@ export function createInitialWorkflowState(
       [initialVersion.versionId]: initialVersion
     },
     facilitatorReviews: [],
-    deptHeadApprovals: [],
     dependencies: [],
     auditLog: [
       {
@@ -170,97 +167,6 @@ export function getLatestFacilitatorReview(
   const matching = state.facilitatorReviews.filter(r => r.versionId === versionId);
   if (matching.length === 0) return null;
   return matching.reduce((latest, cur) => (cur.sequence >= latest.sequence ? cur : latest), matching[0]);
-}
-
-/**
- * Returns the latest Dept Head approval record specifically for the given versionId.
- */
-export function getLatestDeptHeadApproval(
-  state: RisalahWorkflowState,
-  versionId: string
-): DeptHeadApprovalRecord | null {
-  const matching = state.deptHeadApprovals.filter(a => a.versionId === versionId);
-  if (matching.length === 0) return null;
-  return matching.reduce((latest, cur) => (cur.sequence >= latest.sequence ? cur : latest), matching[0]);
-}
-
-/**
- * Evaluates whether Department Head is strictly permitted to approve a specific versionId.
- */
-export function canDeptHeadApprove(
-  state: RisalahWorkflowState,
-  versionId: string
-): { allowed: boolean; reason?: string; latestFacilitatorReview: FacilitatorReviewRecord | null } {
-  const version = state.versions[versionId];
-  if (!version) {
-    return {
-      allowed: false,
-      reason: `Versi "${versionId}" tidak ditemukan.`,
-      latestFacilitatorReview: null
-    };
-  }
-
-  if (!version.isFrozen) {
-    return {
-      allowed: false,
-      reason: 'Department Head hanya dapat menyetujui snapshot versi yang sudah diajukan (frozen).',
-      latestFacilitatorReview: null
-    };
-  }
-
-  if (!verifyVersionSnapshotIntegrity(version)) {
-    return {
-      allowed: false,
-      reason: 'Integritas snapshot versi gagal diverifikasi (hash payload tidak sesuai).',
-      latestFacilitatorReview: null
-    };
-  }
-
-  if (state.status === 'PERLU_REAPPROVAL') {
-    return {
-      allowed: false,
-      reason: 'Dokumen berada dalam status PERLU_REAPPROVAL. Ajukan versi baru dan selesaikan review Fasilitator terlebih dahulu.',
-      latestFacilitatorReview: null
-    };
-  }
-
-  if (state.submittedVersionId !== versionId) {
-    return {
-      allowed: false,
-      reason: `Versi "${versionId}" bukan versi pengajuan aktif (${state.submittedVersionId ?? 'tidak ada'}).`,
-      latestFacilitatorReview: null
-    };
-  }
-
-  const latestReview = getLatestFacilitatorReview(state, versionId);
-  if (!latestReview) {
-    return {
-      allowed: false,
-      reason: 'Belum ada review Fasilitator untuk versi pengajuan ini.',
-      latestFacilitatorReview: null
-    };
-  }
-
-  if (latestReview.decision !== 'LULUS_REVIEW') {
-    return {
-      allowed: false,
-      reason: `Keputusan review Fasilitator terbaru untuk versi ini adalah "${latestReview.decision}", bukan LULUS_REVIEW.`,
-      latestFacilitatorReview: latestReview
-    };
-  }
-
-  if (state.status === 'PERLU_REVISI') {
-    return {
-      allowed: false,
-      reason: 'Status workflow saat ini adalah PERLU_REVISI. Approval Department Head diblokir.',
-      latestFacilitatorReview: latestReview
-    };
-  }
-
-  return {
-    allowed: true,
-    latestFacilitatorReview: latestReview
-  };
 }
 
 /**
@@ -495,96 +401,15 @@ export function recordFacilitatorReview(
     timestamp: now
   };
 
-  const nextStatus = params.decision === 'LULUS_REVIEW' ? 'LULUS_REVIEW' : 'PERLU_REVISI';
-  const nextState: RisalahWorkflowState = {
-    ...state,
-    status: nextStatus,
-    // If Facilitator issues PERLU_REVISI, ensure approvedVersionId cannot be active
-    approvedVersionId: params.decision === 'PERLU_REVISI' ? null : state.approvedVersionId,
-    facilitatorReviews: [...state.facilitatorReviews, review],
-    auditLog: [
-      ...state.auditLog,
-      {
-        auditId: generateStableId('aud'),
-        timestamp: now,
-        action: `FACILITATOR_${params.decision}`,
-        versionId: params.versionId,
-        actorId: params.actor.actorId,
-        actorName: params.actor.actorName,
-        actorRole: params.actor.role,
-        detail: `Fasilitator menetapkan ${params.decision} pada versi v${version.versionNumber} (${params.versionId})${review.comment ? `: ${review.comment}` : '.'}`
-      }
-    ]
-  };
-
-  return { ok: true, state: nextState, review };
-}
-
-/**
- * Records a Department Head approval or rejection bound explicitly to versionId.
- * Strictly enforces canDeptHeadApprove() when decision === 'APPROVED'.
- */
-export function recordDeptHeadApproval(
-  state: RisalahWorkflowState,
-  params: {
-    versionId: string;
-    decision: DeptHeadDecision;
-    actor: WorkflowActor;
-    comment: string;
-  }
-): { ok: boolean; error?: string; state: RisalahWorkflowState; approval?: DeptHeadApprovalRecord } {
-  if (params.actor.role !== 'DEPT_HEAD') {
-    return {
-      ok: false,
-      error: `Hanya peran DEPT_HEAD yang dapat memberikan keputusan approval Department Head (peran saat ini: ${params.actor.role}).`,
-      state
-    };
-  }
-
-  const version = state.versions[params.versionId];
-  if (!version) {
-    return { ok: false, error: `Versi "${params.versionId}" tidak ditemukan.`, state };
-  }
-
-  let facilitatorReviewId: string | null = null;
-  if (params.decision === 'APPROVED') {
-    const eligibility = canDeptHeadApprove(state, params.versionId);
-    if (!eligibility.allowed) {
+  if (params.decision === 'LULUS_REVIEW') {
+    if (!verifyVersionSnapshotIntegrity(version)) {
       return {
         ok: false,
-        error: eligibility.reason || 'Approval Department Head tidak diizinkan pada kondisi saat ini.',
+        error: 'Integritas snapshot versi gagal diverifikasi (hash payload tidak sesuai).',
         state
       };
     }
-    facilitatorReviewId = eligibility.latestFacilitatorReview?.reviewId ?? null;
-  } else {
-    if (state.submittedVersionId !== params.versionId) {
-      return {
-        ok: false,
-        error: `Penolakan harus ditujukan pada versi pengajuan aktif (${state.submittedVersionId ?? 'tidak ada'}).`,
-        state
-      };
-    }
-  }
 
-  const now = new Date().toISOString();
-  const nextSeq =
-    state.deptHeadApprovals.reduce((max, a) => Math.max(max, a.sequence), 0) + 1;
-
-  const approval: DeptHeadApprovalRecord = {
-    approvalId: generateStableId('dhap'),
-    sequence: nextSeq,
-    versionId: params.versionId,
-    decision: params.decision,
-    approverId: params.actor.actorId,
-    approverName: params.actor.actorName,
-    approverRole: 'DEPT_HEAD',
-    facilitatorReviewId,
-    comment: (params.comment ?? '').trim(),
-    timestamp: now
-  };
-
-  if (params.decision === 'APPROVED') {
     const approvedVersion: RisalahVersionRecord = deepFreeze({
       ...deepClone(version),
       status: 'APPROVED' as const,
@@ -605,46 +430,46 @@ export function recordDeptHeadApproval(
         ...state.versions,
         [params.versionId]: approvedVersion
       },
-      deptHeadApprovals: [...state.deptHeadApprovals, approval],
+      facilitatorReviews: [...state.facilitatorReviews, review],
       auditLog: [
         ...state.auditLog,
         {
           auditId: generateStableId('aud'),
           timestamp: now,
-          action: 'DEPT_HEAD_APPROVED',
+          action: 'FACILITATOR_LULUS_REVIEW',
           versionId: params.versionId,
           actorId: params.actor.actorId,
           actorName: params.actor.actorName,
           actorRole: params.actor.role,
-          detail: `Department Head menyetujui versi v${version.versionNumber} (${params.versionId}) berdasarkan review Fasilitator ${facilitatorReviewId}.`
+          detail: `Fasilitator menetapkan LULUS_REVIEW dan menyetujui versi v${version.versionNumber} (${params.versionId})${review.comment ? `: ${review.comment}` : '.'}`
         }
       ]
     };
 
-    return { ok: true, state: nextState, approval };
+    return { ok: true, state: nextState, review };
   }
 
   const nextState: RisalahWorkflowState = {
     ...state,
     status: 'PERLU_REVISI',
     approvedVersionId: null,
-    deptHeadApprovals: [...state.deptHeadApprovals, approval],
+    facilitatorReviews: [...state.facilitatorReviews, review],
     auditLog: [
       ...state.auditLog,
       {
         auditId: generateStableId('aud'),
         timestamp: now,
-        action: 'DEPT_HEAD_REJECTED',
+        action: 'FACILITATOR_PERLU_REVISI',
         versionId: params.versionId,
         actorId: params.actor.actorId,
         actorName: params.actor.actorName,
         actorRole: params.actor.role,
-        detail: `Department Head mengembalikan versi v${version.versionNumber} (${params.versionId}) untuk revisi${approval.comment ? `: ${approval.comment}` : '.'}`
+        detail: `Fasilitator menetapkan PERLU_REVISI pada versi v${version.versionNumber} (${params.versionId})${review.comment ? `: ${review.comment}` : '.'}`
       }
     ]
   };
 
-  return { ok: true, state: nextState, approval };
+  return { ok: true, state: nextState, review };
 }
 
 /**
@@ -696,7 +521,6 @@ export function loadWorkflowStateFromStorage(
         ? parsed.historicalApprovedVersionIds
         : [],
       facilitatorReviews: Array.isArray(parsed.facilitatorReviews) ? parsed.facilitatorReviews : [],
-      deptHeadApprovals: Array.isArray(parsed.deptHeadApprovals) ? parsed.deptHeadApprovals : [],
       dependencies: Array.isArray(parsed.dependencies) ? parsed.dependencies : [],
       auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog : []
     };

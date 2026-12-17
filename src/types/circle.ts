@@ -50,7 +50,6 @@ export interface CircleParticipation {
   departemen: string;
   leaderEmployeeId: string;
   facilitatorEmployeeId: string;
-  deptHeadEmployeeId?: string;
   projectId: string | null;
   classification: ClassificationType;
   status: CircleStatus;
@@ -92,7 +91,7 @@ export interface ProjectData {
   updatedAt: string;
 }
 
-export type AppUserRole = 'CIRCLE' | 'FACILITATOR' | 'DEPT_HEAD' | 'COMMITTEE';
+export type AppUserRole = 'CIRCLE' | 'FACILITATOR' | 'COMMITTEE';
 
 export interface CircleUser {
   userId: string;

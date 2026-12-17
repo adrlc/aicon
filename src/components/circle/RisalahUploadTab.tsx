@@ -37,30 +37,39 @@ import { DocumentVersionHistoryModal } from '../common/DocumentVersionHistoryMod
 import {
   PRIMARY_DOCUMENT_TYPE_KEY,
   PRIMARY_DOCUMENT_TYPE_LABEL,
+  type ConsolidatedStepReview,
   type DocumentTypeGroup,
   type RawDocumentRecord,
   type RisalahDocumentVersion,
+  buildConsolidatedStepReviews,
   buildStepDocumentGroups,
   buildUploadLabel,
   formatDateShortId,
   formatDateTimeId,
   formatFileSize,
+  getEffectiveDocumentReviewStatus,
   getReviewStatusMeta,
   isPresentationFile,
   normalizeDocumentType,
   normalizeGasReviews,
   normalizeMockReviews
 } from '../../utils/risalahDocumentVersioning';
+import {
+  emitStatusSyncEvent,
+  mergeEvidenceFilesIdempotent
+} from '../../services/realtimeStatusSync';
 
 interface RisalahUploadTabProps {
   participation: CircleParticipation;
   project: ProjectData | null;
   mockConfig: WorkspaceMockConfig;
   reviews?: GasReviewRecord[];
+  externalFiles?: RawDocumentRecord[];
   initialStep?: number;
   onCompletedStepsChange?: (count: number) => void;
   onCompletedStepsDetailChange?: (steps: number[]) => void;
   onFilesChange?: (files: RawDocumentRecord[]) => void;
+  onRequestWorkspaceRefresh?: () => void;
   onNavigateFeedback: () => void;
   onShowNotice: (msg: string) => void;
 }
@@ -182,10 +191,12 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
   participation,
   mockConfig,
   reviews,
+  externalFiles,
   initialStep,
   onCompletedStepsChange,
   onCompletedStepsDetailChange,
   onFilesChange,
+  onRequestWorkspaceRefresh,
   onNavigateFeedback,
   onShowNotice
 }) => {
@@ -205,8 +216,14 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
   const [uploading, setUploading] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [allFiles, setAllFiles] = useState<StoredStepFile[]>([]);
-  const hasLoadedFilesRef = useRef(false);
+  const [allFiles, setAllFiles] = useState<StoredStepFile[]>(() =>
+    Array.isArray(externalFiles)
+      ? externalFiles.map((f) =>
+          normalizeRemoteFile(f as unknown as GasEvidenceFile & Record<string, unknown>)
+        )
+      : []
+  );
+  const hasLoadedFilesRef = useRef(Array.isArray(externalFiles) && externalFiles.length > 0);
 
   // Version History Drawer & Drive Preview Modal
   const [historyGroupKey, setHistoryGroupKey] = useState<string | null>(null);
@@ -218,15 +235,39 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
     }
   }, [initialStep]);
 
+  // Synchronize live external files from CircleDashboard (real-time background & cross-tab sync)
+  useEffect(() => {
+    if (!Array.isArray(externalFiles)) return;
+    const normalized = externalFiles.map((f) =>
+      normalizeRemoteFile(f as unknown as GasEvidenceFile & Record<string, unknown>)
+    );
+    hasLoadedFilesRef.current = true;
+    setAllFiles((prev) => {
+      const prevSig = prev.map((f) => `${f.id}:${f.step}:${f.uploadedAt}`).join('|');
+      const nextSig = normalized.map((f) => `${f.id}:${f.step}:${f.uploadedAt}`).join('|');
+      return prevSig === nextSig ? prev : normalized;
+    });
+  }, [externalFiles]);
+
   const normalizedReviews = useMemo(() => {
-    const base =
-      reviews && reviews.length > 0
-        ? normalizeGasReviews(reviews)
-        : normalizeMockReviews(mockConfig.reviewFeedbacks);
-    return base.filter((rev) => rev.reviewerRoleKey !== 'DEPT_HEAD');
+    return reviews && reviews.length > 0
+      ? normalizeGasReviews(reviews)
+      : normalizeMockReviews(mockConfig.reviewFeedbacks);
   }, [reviews, mockConfig.reviewFeedbacks]);
 
   const currentStepDef = EIGHT_STEPS.find((s) => s.step === activeStep) || EIGHT_STEPS[0];
+
+  // Authoritative consolidated 8-Step status (includes Facilitator cascading status resets)
+  const consolidatedReview = useMemo(
+    () => buildConsolidatedStepReviews(allFiles, normalizedReviews),
+    [allFiles, normalizedReviews]
+  );
+
+  const consolidatedStepByNum = useMemo(() => {
+    const map = new Map<number, ConsolidatedStepReview>();
+    consolidatedReview.steps.forEach((s) => map.set(s.step, s));
+    return map;
+  }, [consolidatedReview.steps]);
 
   const stepGroupsByStep = useMemo(() => {
     const map = new Map<number, DocumentTypeGroup[]>();
@@ -239,6 +280,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
   const activeStepGroups = stepGroupsByStep.get(activeStep) || [];
   const primaryGroup =
     activeStepGroups.find((g) => g.documentTypeKey === PRIMARY_DOCUMENT_TYPE_KEY) || null;
+  const activeConsolidatedStep = consolidatedStepByNum.get(activeStep);
 
   const activeHistoryGroup = useMemo(() => {
     if (!historyGroupKey) return null;
@@ -263,14 +305,13 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
     onCompletedStepsDetailChange
   ]);
 
-  useEffect(() => {
-    if (!hasLoadedFilesRef.current) return;
-    onFilesChange?.(allFiles);
-  }, [allFiles, onFilesChange]);
-
-  const loadFiles = async () => {
+  const loadFiles = async (alsoRefreshWorkspace = false) => {
     setLoadingList(true);
     setErrorMsg(null);
+
+    if (alsoRefreshWorkspace) {
+      onRequestWorkspaceRefresh?.();
+    }
 
     if (isGasBackendConfigured()) {
       const res = await gasListEvidence(participation.participationId);
@@ -281,6 +322,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
         );
         hasLoadedFilesRef.current = true;
         setAllFiles(normalized);
+        onFilesChange?.(normalized);
         return;
       }
       setErrorMsg(res.error || 'Gagal memuat daftar dokumen Risalah dari Google Sheets.');
@@ -302,6 +344,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
       });
       hasLoadedFilesRef.current = true;
       setAllFiles(normalized);
+      onFilesChange?.(normalized);
     } catch {
       hasLoadedFilesRef.current = true;
       setAllFiles([]);
@@ -310,8 +353,12 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
   };
 
   useEffect(() => {
+    if (Array.isArray(externalFiles)) {
+      hasLoadedFilesRef.current = true;
+      return;
+    }
     hasLoadedFilesRef.current = false;
-    void loadFiles();
+    void loadFiles(false);
   }, [participation.participationId]);
 
   const handleSelectStep = (stepNumber: number) => {
@@ -419,7 +466,29 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
         });
 
         hasLoadedFilesRef.current = true;
-        setAllFiles((prev) => [...prev, newItem]);
+        const mergedRemote = mergeEvidenceFilesIdempotent(allFiles, [newItem]);
+        setAllFiles(mergedRemote);
+        onFilesChange?.(mergedRemote);
+        emitStatusSyncEvent({
+          type: 'DOCUMENT_UPLOADED',
+          participationId: participation.participationId,
+          step: activeStep,
+          evidence: {
+            evidenceId: newItem.id,
+            fileId: newItem.fileId,
+            driveFileId: newItem.fileId,
+            fileName: newItem.fileName,
+            mimeType: newItem.mimeType,
+            sizeBytes: newItem.sizeBytes,
+            viewUrl: newItem.viewUrl,
+            driveViewUrl: newItem.viewUrl,
+            uploadedAt: newItem.uploadedAt,
+            uploadedBy: newItem.uploadedBy,
+            step: newItem.step,
+            label: newItem.label
+          },
+          actorRole: 'CIRCLE'
+        });
         onShowNotice(
           isReplacement
             ? `Dokumen berhasil diganti ke V${nextVersionNumber} ("${newItem.fileName}"). Versi sebelumnya tersimpan di Riwayat Versi.`
@@ -444,7 +513,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
         uploadedAt: nowIso
       };
 
-      const next = [...allFiles, localItem];
+      const next = mergeEvidenceFilesIdempotent(allFiles, [localItem]);
       try {
         localStorage.setItem(getLocalStorageKey(participation.participationId), JSON.stringify(next));
       } catch {
@@ -452,6 +521,14 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
       }
       hasLoadedFilesRef.current = true;
       setAllFiles(next);
+      onFilesChange?.(next);
+      emitStatusSyncEvent({
+        type: 'DOCUMENT_UPLOADED',
+        participationId: participation.participationId,
+        step: activeStep,
+        evidence: localItem,
+        actorRole: 'CIRCLE'
+      });
       setUploading(false);
 
       onShowNotice(
@@ -521,14 +598,20 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
     }
   };
 
-  const activeStepHeaderStatus = primaryGroup
-    ? getReviewStatusMeta(primaryGroup.activeVersion.reviewStatus)
-    : getReviewStatusMeta('BELUM_DIUNGGAH');
+  const activeEffectiveReviewStatus = getEffectiveDocumentReviewStatus(
+    primaryGroup?.activeVersion || null,
+    activeConsolidatedStep
+  );
+  const activeStepHeaderStatus = getReviewStatusMeta(activeEffectiveReviewStatus);
 
   const renderActiveDocumentCard = (group: DocumentTypeGroup) => {
     const active = group.activeVersion;
     const isPpt = isPresentationFile(active.fileName, active.mimeType);
-    const reviewMeta = getReviewStatusMeta(active.reviewStatus);
+    const effectiveCardReviewStatus = getEffectiveDocumentReviewStatus(
+      active,
+      activeConsolidatedStep
+    );
+    const reviewMeta = getReviewStatusMeta(effectiveCardReviewStatus);
     const latestReview =
       active.associatedReviews.length > 0
         ? active.associatedReviews[active.associatedReviews.length - 1]
@@ -586,7 +669,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
         </div>
 
         {/* Contextual Review Note (only when active version has Perlu Revisi feedback) */}
-        {active.reviewStatus === 'PERLU_REVISI' && latestReview && (
+        {effectiveCardReviewStatus === 'PERLU_REVISI' && latestReview && (
           <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-xs text-[#92400E] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-start gap-2 min-w-0">
               <MessageSquare className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#B45309]" />
@@ -783,7 +866,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => void loadFiles()}
+              onClick={() => void loadFiles(true)}
               disabled={loadingList}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] disabled:opacity-60 shrink-0"
             >
@@ -837,8 +920,12 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
               const groups = stepGroupsByStep.get(s.step) || [];
               const hasDoc = groups.length > 0;
               const primary = groups[0]?.activeVersion || null;
+              const stepEffectiveStatus = getEffectiveDocumentReviewStatus(
+                primary,
+                consolidatedStepByNum.get(s.step)
+              );
               const statusLabel = primary
-                ? getReviewStatusMeta(primary.reviewStatus).label
+                ? getReviewStatusMeta(stepEffectiveStatus).label
                 : 'Belum diunggah';
 
               return (
@@ -856,12 +943,18 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                     className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 tabular-nums ${
                       isActive
                         ? 'bg-[#8B3FC7] text-white'
-                        : hasDoc
-                          ? 'bg-[#E6F8EE] text-[#16A36A]'
-                          : 'bg-[#F8F5FD] text-[#756B7D]'
+                        : stepEffectiveStatus === 'DISETUJUI'
+                          ? 'bg-[#D1FAE5] text-[#059669]'
+                          : hasDoc
+                            ? 'bg-[#F1EAF8] text-[#4B1C75]'
+                            : 'bg-[#F8F5FD] text-[#756B7D]'
                     }`}
                   >
-                    {hasDoc && !isActive ? <Check className="h-3.5 w-3.5" /> : s.step}
+                    {stepEffectiveStatus === 'DISETUJUI' && !isActive ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      s.step
+                    )}
                   </span>
 
                   <div className="min-w-0 flex-1">
@@ -877,9 +970,9 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                           <span aria-hidden="true">·</span>
                           <span
                             className={`truncate ${
-                              primary.reviewStatus === 'DISETUJUI'
-                                ? 'text-[#16A36A] font-semibold'
-                                : primary.reviewStatus === 'PERLU_REVISI'
+                              stepEffectiveStatus === 'DISETUJUI'
+                                ? 'text-[#059669] font-semibold'
+                                : stepEffectiveStatus === 'PERLU_REVISI'
                                   ? 'text-[#B45309] font-semibold'
                                   : 'text-[#756B7D]'
                             }`}
@@ -917,7 +1010,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
             <span
               className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border ${activeStepHeaderStatus.badgeClass}`}
             >
-              {primaryGroup?.activeVersion.reviewStatus === 'DISETUJUI' && (
+              {activeEffectiveReviewStatus === 'DISETUJUI' && (
                 <CheckCircle2 className="h-3.5 w-3.5" />
               )}
               <span>{activeStepHeaderStatus.label}</span>
@@ -974,9 +1067,11 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
             const groups = stepGroupsByStep.get(s.step) || [];
             const primary = groups[0]?.activeVersion || null;
             const hasDoc = Boolean(primary);
-            const badgeMeta = primary
-              ? getReviewStatusMeta(primary.reviewStatus)
-              : getReviewStatusMeta('BELUM_DIUNGGAH');
+            const mobileEffectiveStatus = getEffectiveDocumentReviewStatus(
+              primary,
+              consolidatedStepByNum.get(s.step)
+            );
+            const badgeMeta = getReviewStatusMeta(mobileEffectiveStatus);
 
             return (
               <div

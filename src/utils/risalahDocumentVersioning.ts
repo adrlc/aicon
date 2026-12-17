@@ -1,6 +1,6 @@
 // src/utils/risalahDocumentVersioning.ts
 // Shared Single Active File + Version History + Consolidated Review Status engine for AICON 2027 Risalah 8-Step.
-// Used consistently across Circle Workspace, Facilitator, Department Head, and Committee Dashboards.
+// Used consistently across Circle Workspace, Facilitator, and Committee Dashboards.
 
 import type { GasEvidenceFile, GasReviewRecord } from '../services/gasApi';
 import type { WorkspaceMockConfig } from '../data/mockCircleWorkspace';
@@ -24,7 +24,7 @@ export type ConsolidatedStepStatus =
   | 'PERLU_REVISI'
   | 'DISETUJUI';
 
-export type ReviewerRoleKey = 'FACILITATOR' | 'DEPT_HEAD' | 'COMMITTEE' | 'OTHER';
+export type ReviewerRoleKey = 'FACILITATOR' | 'COMMITTEE' | 'OTHER';
 
 export type FacilitatorVersionReviewStatus =
   | 'BELUM_DIUNGGAH'
@@ -247,27 +247,35 @@ export function formatDateShortId(iso?: string): string {
   });
 }
 
+function isLegacyRemovedReviewerRole(rawRole: string, rawRecordType?: string): boolean {
+  const upperRole = String(rawRole || '').toUpperCase();
+  const upperType = String(rawRecordType || '').toUpperCase();
+  return (
+    upperRole.includes('DEPT_HEAD') ||
+    upperRole.includes('DEPT HEAD') ||
+    upperRole.includes('DEPT. HEAD') ||
+    upperRole.includes('DEPARTMENT HEAD') ||
+    upperRole.includes('SPONSOR') ||
+    upperType.includes('DEPT_HEAD')
+  );
+}
+
 function resolveReviewerRoleKey(rawRole: string): ReviewerRoleKey {
   const upper = String(rawRole || '').toUpperCase();
   if (upper.includes('COMMITTEE') || upper.includes('KOMITE')) return 'COMMITTEE';
-  if (upper.includes('DEPT_HEAD') || upper.includes('DEPARTMENT HEAD') || upper.includes('SPONSOR')) {
-    return 'DEPT_HEAD';
-  }
   if (upper.includes('FACILITATOR') || upper.includes('FASILITATOR')) return 'FACILITATOR';
   return 'OTHER';
 }
 
 /**
  * Workflow approval authority hierarchy:
- * Facilitator (1) < Department Head (2) < Committee (3)
+ * Facilitator (1) < Committee (2)
  * Higher-authority explicit approval can resolve lower-authority revision requests;
  * lower-authority approval cannot override an unresolved higher-authority revision request.
  */
 function getReviewerAuthorityTier(roleKey: ReviewerRoleKey): number {
   switch (roleKey) {
     case 'COMMITTEE':
-      return 3;
-    case 'DEPT_HEAD':
       return 2;
     case 'FACILITATOR':
       return 1;
@@ -397,79 +405,81 @@ function parseTimestampMs(raw?: string): number {
 }
 
 export function normalizeGasReviews(reviews: GasReviewRecord[]): NormalizedReviewItem[] {
-  return (reviews || []).map((r, idx) => {
-    const versionText = String(r.versionId || '');
-    const stepMatch = versionText.match(/Step\s*(\d)/i);
-    const versionTagMatch = versionText.match(/\b(V\d+)\b/i);
-    const evdMatch = versionText.match(/\b(EVD-\d+)\b/i);
-    const decRaw = String(r.decision || '').toUpperCase();
-    const decision: NormalizedReviewItem['decision'] =
-      decRaw === 'APPROVED'
-        ? 'APPROVED'
-        : decRaw === 'LULUS_REVIEW'
-          ? 'LULUS_REVIEW'
-          : decRaw === 'PERLU_REVISI'
-            ? 'PERLU_REVISI'
-            : decRaw === 'REJECTED'
-              ? 'REJECTED'
-              : decRaw === 'MENUNGGU_REVIEW' || decRaw === 'RESET_MENUNGGU_REVIEW'
-                ? 'MENUNGGU_REVIEW'
-                : 'NOTE';
+  return (reviews || [])
+    .filter((r) => !isLegacyRemovedReviewerRole(r.actorRole, r.recordType))
+    .map((r, idx) => {
+      const versionText = String(r.versionId || '');
+      const stepMatch = versionText.match(/Step\s*(\d)/i);
+      const versionTagMatch = versionText.match(/\b(V\d+)\b/i);
+      const evdMatch = versionText.match(/\b(EVD-\d+)\b/i);
+      const decRaw = String(r.decision || '').toUpperCase();
+      const decision: NormalizedReviewItem['decision'] =
+        decRaw === 'APPROVED'
+          ? 'APPROVED'
+          : decRaw === 'LULUS_REVIEW'
+            ? 'LULUS_REVIEW'
+            : decRaw === 'PERLU_REVISI'
+              ? 'PERLU_REVISI'
+              : decRaw === 'REJECTED'
+                ? 'REJECTED'
+                : decRaw === 'MENUNGGU_REVIEW' || decRaw === 'RESET_MENUNGGU_REVIEW'
+                  ? 'MENUNGGU_REVIEW'
+                  : 'NOTE';
 
-    const roleRaw = String(r.actorRole || '').toUpperCase();
-    const reviewerRoleKey = resolveReviewerRoleKey(roleRaw);
-    const reviewerRole =
-      reviewerRoleKey === 'DEPT_HEAD'
-        ? 'Department Head QCC'
-        : reviewerRoleKey === 'COMMITTEE'
+      const roleRaw = String(r.actorRole || '').toUpperCase();
+      const reviewerRoleKey = resolveReviewerRoleKey(roleRaw);
+      const reviewerRole =
+        reviewerRoleKey === 'COMMITTEE'
           ? 'Committee QCC'
           : reviewerRoleKey === 'FACILITATOR'
             ? 'Facilitator QCC'
             : String(r.actorRole || 'Reviewer');
 
-    return {
-      id: String(r.recordId || `rev-${idx}`),
-      step: stepMatch ? Number(stepMatch[1]) : 0,
-      reviewerRoleKey,
-      reviewerRole,
-      reviewerName: String(r.actorName || reviewerRole),
-      decision,
-      comment: String(r.comment || ''),
-      timestamp: String(r.timestamp || ''),
-      timestampMs: parseTimestampMs(r.timestamp),
-      versionTagHint: versionTagMatch ? versionTagMatch[1].toUpperCase() : null,
-      evidenceIdHint: evdMatch ? evdMatch[1] : null
-    };
-  });
+      return {
+        id: String(r.recordId || `rev-${idx}`),
+        step: stepMatch ? Number(stepMatch[1]) : 0,
+        reviewerRoleKey,
+        reviewerRole,
+        reviewerName: String(r.actorName || reviewerRole),
+        decision,
+        comment: String(r.comment || ''),
+        timestamp: String(r.timestamp || ''),
+        timestampMs: parseTimestampMs(r.timestamp),
+        versionTagHint: versionTagMatch ? versionTagMatch[1].toUpperCase() : null,
+        evidenceIdHint: evdMatch ? evdMatch[1] : null
+      };
+    });
 }
 
 export function normalizeMockReviews(
   feedbacks: WorkspaceMockConfig['reviewFeedbacks'] | undefined
 ): NormalizedReviewItem[] {
-  return (feedbacks || []).map((f, idx) => {
-    const stepText = String(f.relatedStep || '');
-    const versionTagMatch = stepText.match(/\b(V\d+)\b/i);
-    const decision: NormalizedReviewItem['decision'] =
-      f.status === 'APPROVED'
-        ? 'APPROVED'
-        : f.status === 'REVISION_REQUIRED'
-          ? 'PERLU_REVISI'
-          : 'NOTE';
+  return (feedbacks || [])
+    .filter((f) => !isLegacyRemovedReviewerRole(f.reviewerRole))
+    .map((f, idx) => {
+      const stepText = String(f.relatedStep || '');
+      const versionTagMatch = stepText.match(/\b(V\d+)\b/i);
+      const decision: NormalizedReviewItem['decision'] =
+        f.status === 'APPROVED'
+          ? 'APPROVED'
+          : f.status === 'REVISION_REQUIRED'
+            ? 'PERLU_REVISI'
+            : 'NOTE';
 
-    return {
-      id: String(f.id || `mock-rev-${idx}`),
-      step: Number(f.stepNumber || 0),
-      reviewerRoleKey: resolveReviewerRoleKey(f.reviewerRole),
-      reviewerRole: f.reviewerRole,
-      reviewerName: f.reviewerName,
-      decision,
-      comment: f.message,
-      timestamp: f.date,
-      timestampMs: parseTimestampMs(f.date),
-      versionTagHint: versionTagMatch ? versionTagMatch[1].toUpperCase() : null,
-      evidenceIdHint: null
-    };
-  });
+      return {
+        id: String(f.id || `mock-rev-${idx}`),
+        step: Number(f.stepNumber || 0),
+        reviewerRoleKey: resolveReviewerRoleKey(f.reviewerRole),
+        reviewerRole: f.reviewerRole,
+        reviewerName: f.reviewerName,
+        decision,
+        comment: f.message,
+        timestamp: f.date,
+        timestampMs: parseTimestampMs(f.date),
+        versionTagHint: versionTagMatch ? versionTagMatch[1].toUpperCase() : null,
+        evidenceIdHint: null
+      };
+    });
 }
 
 /**
@@ -1296,3 +1306,240 @@ export function getVersionStatusMeta(status: DocumentVersionStatus): {
     badgeClass: 'bg-[#F8F5FD] border-[#E8E1EF] text-[#756B7D]'
   };
 }
+
+// ============================================================================
+// Single Source of Truth — Circle-Level Completion Status (All Workspaces)
+// ============================================================================
+
+export type CircleCompletionStatus =
+  | 'TERLAMBAT'
+  | 'PERLU_REVIEW'
+  | 'PERLU_REVISI'
+  | 'ON_TRACK'
+  | 'SELESAI';
+
+export const CIRCLE_STATUS_PRIORITY_RANK: Record<CircleCompletionStatus, number> = {
+  TERLAMBAT: 1,
+  PERLU_REVIEW: 2,
+  PERLU_REVISI: 3,
+  ON_TRACK: 4,
+  SELESAI: 5
+};
+
+export interface CircleStatusVisualStyle {
+  label: string;
+  accentHex: string;
+  bgHex: string;
+  textHex: string;
+  badgeClass: string;
+}
+
+export const CIRCLE_STATUS_STYLE_MAP: Record<CircleCompletionStatus, CircleStatusVisualStyle> = {
+  TERLAMBAT: {
+    label: 'Terlambat',
+    accentHex: '#DC2626',
+    bgHex: '#FEE2E2',
+    textHex: '#991B1B',
+    badgeClass: 'bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]'
+  },
+  PERLU_REVIEW: {
+    label: 'Perlu Review',
+    accentHex: '#D97706',
+    bgHex: '#FEF3C7',
+    textHex: '#92400E',
+    badgeClass: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]'
+  },
+  PERLU_REVISI: {
+    label: 'Perlu Revisi',
+    accentHex: '#D97706',
+    bgHex: '#FEF3C7',
+    textHex: '#92400E',
+    badgeClass: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]'
+  },
+  ON_TRACK: {
+    label: 'On-Track',
+    accentHex: '#9333EA',
+    bgHex: '#F3E8FF',
+    textHex: '#6B21A8',
+    badgeClass: 'bg-[#F3E8FF] text-[#6B21A8] border-[#E9D5FF]'
+  },
+  SELESAI: {
+    label: 'Selesai',
+    accentHex: '#059669',
+    bgHex: '#D1FAE5',
+    textHex: '#065F46',
+    badgeClass: 'bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]'
+  }
+};
+
+export interface CircleCompletionEvalOptions {
+  /** Optional program deadline ISO string; when passed and approvedCount < 8, marks Circle as TERLAMBAT without hiding review/revision context. */
+  deadlineIso?: string | null;
+  /** Optional explicit schedule-overdue flag (e.g. from program timeline configuration). */
+  hasOverdueSchedule?: boolean;
+  /** Reference timestamp in ms for deterministic deadline checks (defaults to Date.now()). */
+  nowMs?: number;
+}
+
+export interface CircleCompletionStatusResult {
+  status: CircleCompletionStatus;
+  priorityRank: number;
+  label: string;
+  accentHex: string;
+  badgeClass: string;
+  statusTitle: string;
+  /** Count of Steps currently approved (LULUS_REVIEW) by Facilitator (0..8). */
+  approvedCount: number;
+  /** Authoritative progress percentage (0..100) derived strictly from approvedCount / 8. */
+  progressPct: number;
+  /** Count of Steps with at least one uploaded document (0..8). */
+  uploadedCount: number;
+  /** All Steps currently in MENUNGGU_REVIEW (including cascade-reset steps). */
+  awaitingReviewSteps: number[];
+  /** Steps currently actionable for Facilitator review (excludes steps temporarily cascade-blocked behind an unresolved PERLU_REVISI step). */
+  actionableAwaitingReviewSteps: number[];
+  /** All Steps currently in PERLU_REVISI awaiting participant re-upload. */
+  revisionSteps: number[];
+  /** Steps with no uploaded document yet. */
+  notUploadedSteps: number[];
+  /** Preserved secondary flag: true when documents are awaiting Facilitator review (even if Circle is TERLAMBAT). */
+  hasPendingReview: boolean;
+  /** Preserved secondary flag: true when at least one Step requires participant revision (even if Circle is TERLAMBAT or PERLU_REVIEW). */
+  hasPendingRevision: boolean;
+  /** True when the program deadline has passed while Circle is not yet SELESAI. */
+  isPastDeadline: boolean;
+  workflow: FacilitatorEightStepWorkflowResult;
+}
+
+/**
+ * Single authoritative evaluator for Circle-level 8-Step completion status across the entire AICON 2027 website
+ * (Circle Workspace, Facilitator Overview, Facilitator Data Circle, and Committee Dashboard).
+ *
+ * Distinct status definitions:
+ * 1. SELESAI (Hijau): All 8 steps are approved (LULUS_REVIEW) by Facilitator.
+ * 2. TERLAMBAT (Merah): Circle has passed the program deadline (when configured) OR has zero 8-Step progress (uploadedCount === 0).
+ *    Secondary review/revision flags are ALWAYS preserved so pending actions are never hidden.
+ * 3. PERLU_REVIEW (Kuning): At least one uploaded or re-uploaded document is awaiting Facilitator decision.
+ * 4. PERLU_REVISI (Kuning): At least one Step has been marked Perlu Revisi by Facilitator and has not yet been re-uploaded/resolved.
+ * 5. ON_TRACK (Ungu): Circle is progressing within schedule with all uploaded steps approved and < 8 steps completed.
+ */
+export function evaluateCircleCompletionStatus(
+  allFiles: (GasEvidenceFile | RawDocumentRecord)[],
+  reviews: NormalizedReviewItem[] = [],
+  options?: CircleCompletionEvalOptions
+): CircleCompletionStatusResult {
+  const workflow = evaluateFacilitatorEightStepWorkflow(allFiles, reviews);
+  const approvedCount = workflow.approvedCount;
+  const progressPct = workflow.approvedProgressPct;
+  const uploadedCount = workflow.uploadedCount;
+  const revisionSteps = workflow.revisionSteps;
+  const awaitingReviewSteps = workflow.awaitingReviewSteps;
+  const notUploadedSteps = workflow.notUploadedSteps;
+
+  // Distinguish newly uploaded / directly reviewable steps from steps that were automatically
+  // cascade-reset and remain sequentially blocked until an earlier PERLU_REVISI step is revised.
+  const directAwaitingSteps = workflow.steps
+    .filter((s) => s.facState.status === 'MENUNGGU_REVIEW' && !s.facState.wasResetByCascade)
+    .map((s) => s.step);
+
+  const actionableAwaitingReviewSteps =
+    revisionSteps.length > 0 ? directAwaitingSteps : awaitingReviewSteps;
+
+  const hasPendingReview = actionableAwaitingReviewSteps.length > 0;
+  const hasPendingRevision = revisionSteps.length > 0;
+
+  const nowMs = options?.nowMs ?? Date.now();
+  const deadlineMs = options?.deadlineIso ? parseTimestampMs(options.deadlineIso) : 0;
+  const isPastDeadline =
+    approvedCount < 8 &&
+    (Boolean(options?.hasOverdueSchedule) || (deadlineMs > 0 && nowMs > deadlineMs));
+
+  let status: CircleCompletionStatus;
+  let statusTitle: string;
+
+  if (approvedCount >= 8) {
+    status = 'SELESAI';
+    statusTitle =
+      'Seluruh 8 Step Risalah telah selesai dan dinyatakan Lulus Review oleh Fasilitator.';
+  } else if (isPastDeadline) {
+    status = 'TERLAMBAT';
+    const secondaryNotes: string[] = [];
+    if (hasPendingReview) {
+      secondaryNotes.push(`${actionableAwaitingReviewSteps.length} Step perlu direview`);
+    }
+    if (hasPendingRevision) {
+      secondaryNotes.push(`${revisionSteps.length} Step perlu revisi`);
+    }
+    statusTitle =
+      secondaryNotes.length > 0
+        ? `Melewati tenggat waktu penyelesaian (${secondaryNotes.join(', ')}).`
+        : 'Melewati tenggat waktu penyelesaian berdasarkan jadwal program.';
+  } else if (uploadedCount === 0) {
+    status = 'TERLAMBAT';
+    statusTitle = 'Belum ada progres unggahan dokumen dalam Risalah 8-Step.';
+  } else if (hasPendingReview) {
+    status = 'PERLU_REVIEW';
+    statusTitle = hasPendingRevision
+      ? `Terdapat ${actionableAwaitingReviewSteps.length} Step yang menunggu review Fasilitator dan ${revisionSteps.length} Step perlu revisi.`
+      : `Terdapat ${actionableAwaitingReviewSteps.length} Step yang telah diunggah dan menunggu keputusan Fasilitator.`;
+  } else if (hasPendingRevision) {
+    status = 'PERLU_REVISI';
+    statusTitle = `Terdapat ${revisionSteps.length} Step yang dinyatakan Perlu Revisi oleh Fasilitator dan menunggu unggahan ulang dari peserta.`;
+  } else {
+    status = 'ON_TRACK';
+    statusTitle = `${approvedCount} dari 8 Step telah dinyatakan Lulus Review oleh Fasilitator dan masih dalam jadwal penyelesaian.`;
+  }
+
+  const style = CIRCLE_STATUS_STYLE_MAP[status];
+
+  return {
+    status,
+    priorityRank: CIRCLE_STATUS_PRIORITY_RANK[status],
+    label: style.label,
+    accentHex: style.accentHex,
+    badgeClass: style.badgeClass,
+    statusTitle,
+    approvedCount,
+    progressPct,
+    uploadedCount,
+    awaitingReviewSteps,
+    actionableAwaitingReviewSteps,
+    revisionSteps,
+    notUploadedSteps,
+    hasPendingReview,
+    hasPendingRevision,
+    isPastDeadline,
+    workflow
+  };
+}
+
+/**
+ * Resolves the authoritative DocumentReviewStatus for a Step's active version in Circle Workspace
+ * (e.g., Risalah 8-Step tab), strictly synchronized with consolidated cascade & approval rules.
+ */
+export function getEffectiveDocumentReviewStatus(
+  activeVersion: RisalahDocumentVersion | null,
+  consolidatedStep: ConsolidatedStepReview | undefined
+): DocumentReviewStatus {
+  if (!activeVersion) {
+    return consolidatedStep?.aggregateStatus === 'PERLU_REVISI'
+      ? 'PERLU_REVISI'
+      : 'BELUM_DIUNGGAH';
+  }
+  if (!consolidatedStep) {
+    return activeVersion.reviewStatus;
+  }
+  if (consolidatedStep.aggregateStatus === 'PERLU_REVISI') {
+    return 'PERLU_REVISI';
+  }
+  if (consolidatedStep.aggregateStatus === 'DISETUJUI') {
+    return 'DISETUJUI';
+  }
+  if (consolidatedStep.aggregateStatus === 'MENUNGGU_REVIEW') {
+    return activeVersion.reviewStatus === 'REVISI_DIUNGGAH'
+      ? 'REVISI_DIUNGGAH'
+      : 'MENUNGGU_REVIEW';
+  }
+  return 'BELUM_DIUNGGAH';
+}
+

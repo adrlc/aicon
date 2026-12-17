@@ -58,13 +58,11 @@ export const ReviewFeedbackTab: React.FC<ReviewFeedbackTabProps> = ({
   const [notUploadedExpanded, setNotUploadedExpanded] = useState(false);
   const [historyStepNumber, setHistoryStepNumber] = useState<number | null>(null);
 
-  // Normalize authoritative reviews for Circle Workspace (excludes Department Head reviews)
+  // Normalize authoritative reviews for Circle Workspace
   const normalizedReviews = useMemo(() => {
-    const base =
-      reviews && reviews.length > 0
-        ? normalizeGasReviews(reviews)
-        : normalizeMockReviews(mockConfig.reviewFeedbacks);
-    return base.filter((rev) => rev.reviewerRoleKey !== 'DEPT_HEAD');
+    return reviews && reviews.length > 0
+      ? normalizeGasReviews(reviews)
+      : normalizeMockReviews(mockConfig.reviewFeedbacks);
   }, [reviews, mockConfig.reviewFeedbacks]);
 
   // Build authoritative "One Step, One Current Status" model across all 8 Steps

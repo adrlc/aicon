@@ -91,7 +91,7 @@ export const EMPLOYEE_MASTER: Employee[] = [
     divisi: 'OPERATION & MANUFACTURING',
     subDivisi: 'Plant 1 Operations',
     departemen: 'Welding & Assembly',
-    jabatan: 'Dept Head Welding & Assembly',
+    jabatan: 'Manager Welding & Assembly',
     levelJabatan: 'Departemen'
   },
   {
@@ -247,7 +247,7 @@ export const EMPLOYEE_MASTER: Employee[] = [
     divisi: 'OPERATION & MANUFACTURING',
     subDivisi: 'Plant 1 Operations',
     departemen: 'Press & Stamping',
-    jabatan: 'Dept Head Press & Stamping',
+    jabatan: 'Manager Press & Stamping',
     levelJabatan: 'Departemen'
   },
   {
@@ -315,7 +315,7 @@ export const EMPLOYEE_MASTER: Employee[] = [
     divisi: 'OPERATION & MANUFACTURING',
     subDivisi: 'Plant 1 Operations',
     departemen: 'Paint Shop',
-    jabatan: 'Dept Head Surface Treatment',
+    jabatan: 'Manager Surface Treatment',
     levelJabatan: 'Departemen'
   },
   {
@@ -348,7 +348,7 @@ export const EMPLOYEE_MASTER: Employee[] = [
     divisi: 'OPERATION & MANUFACTURING',
     subDivisi: 'Plant 1 Operations',
     departemen: 'Final Inspection',
-    jabatan: 'Dept Head Quality Control',
+    jabatan: 'Manager Quality Control',
     levelJabatan: 'Departemen'
   },
   {
@@ -383,7 +383,7 @@ export const EMPLOYEE_MASTER: Employee[] = [
     divisi: 'OPERATION & MANUFACTURING',
     subDivisi: 'Plant 2 Operations',
     departemen: 'Machining Center',
-    jabatan: 'Dept Head Machining',
+    jabatan: 'Manager Machining',
     levelJabatan: 'Departemen'
   },
   {
@@ -451,7 +451,7 @@ export const EMPLOYEE_MASTER: Employee[] = [
     divisi: 'QUALITY ASSURANCE & ENG',
     subDivisi: 'Quality Management',
     departemen: 'Quality Engineering',
-    jabatan: 'Dept Head Quality Assurance',
+    jabatan: 'Manager Quality Assurance',
     levelJabatan: 'Departemen'
   },
   {
@@ -508,7 +508,7 @@ export const EMPLOYEE_MASTER: Employee[] = [
     divisi: 'SUPPLY CHAIN & LOGISTICS',
     subDivisi: 'Materials & Planning',
     departemen: 'Warehouse Raw Materials',
-    jabatan: 'Dept Head Logistics & Warehouse',
+    jabatan: 'Manager Logistics & Warehouse',
     levelJabatan: 'Departemen'
   },
   {
@@ -565,7 +565,7 @@ export const EMPLOYEE_MASTER: Employee[] = [
     divisi: 'SUPPORT & SERVICES',
     subDivisi: 'Finance & Controlling',
     departemen: 'Cost Accounting',
-    jabatan: 'Dept Head Finance & Cost',
+    jabatan: 'Manager Finance & Cost',
     levelJabatan: 'Departemen'
   },
   {
@@ -639,7 +639,7 @@ export function checkCircleNameAvailability(
 // Prototype Note: Official HR job-level codes and comprehensive grade tables are not yet integrated into
 // the master database schema. Therefore, role eligibility checks are provided as advisory guidance
 // rather than blocking hard errors, preventing false rejections while maintaining alignment with PRD intent.
-export type CircleRoleTarget = 'leader' | 'facilitator' | 'deptHead' | 'member';
+export type CircleRoleTarget = 'leader' | 'facilitator' | 'member';
 
 export interface RoleEligibilityAssessment {
   role: CircleRoleTarget;
@@ -684,20 +684,6 @@ export function evaluateRoleEligibility(
         message: isSeksiOrAbove
           ? 'Sesuai dengan panduan peran: Minimal level Seksi.'
           : `Panduan peran menyarankan minimal level Seksi (Level karyawan saat ini: ${currentLevel}). Evaluasi bersifat advisory pada prototipe ini.`,
-        isAdvisory: true
-      };
-    }
-    case 'deptHead': {
-      const isDept = currentLevel.toLowerCase() === 'departemen';
-      return {
-        role: 'deptHead',
-        roleLabel: 'Department Head',
-        recommendedLevel: 'Departemen',
-        currentLevel,
-        isCompliant: isDept,
-        message: isDept
-          ? 'Sesuai: Tingkat pimpinan departemen.'
-          : `Panduan peran menyarankan level Departemen (Level karyawan saat ini: ${currentLevel}). Evaluasi bersifat advisory pada prototipe ini.`,
         isAdvisory: true
       };
     }

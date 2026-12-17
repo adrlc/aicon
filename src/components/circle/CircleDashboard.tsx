@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { CircleUser, CircleParticipation, Employee, CircleMember, ProjectData } from '../../types/circle';
 import { CircleHeader } from './CircleHeader';
 import { CircleSidebar, CircleTabKey } from './CircleSidebar';
@@ -27,10 +27,18 @@ import { CloudConnectionModal } from '../common/CloudConnectionModal';
 import { UbeLoadingState } from '../common/UbeLoadingState';
 import {
   type RawDocumentRecord,
-  buildConsolidatedStepReviews,
+  evaluateCircleCompletionStatus,
   normalizeGasReviews,
   normalizeMockReviews
 } from '../../utils/risalahDocumentVersioning';
+import {
+  computeCircleStatusFingerprint,
+  loadLocalSyncReviews,
+  mergeEvidenceFilesIdempotent,
+  mergeReviewRecordsIdempotent,
+  startResilientBackgroundSync,
+  subscribeStatusSync
+} from '../../services/realtimeStatusSync';
 import { Info, X, ArrowRight, FolderX, Cloud, Home, Layers, Users, FileText, CheckCircle2 } from 'lucide-react';
 
 interface CircleDashboardProps {
@@ -38,6 +46,45 @@ interface CircleDashboardProps {
   onSignOut: () => void;
   onGoToPublic: () => void;
 }
+
+const isLegacyRemovedRoleRecord = (r: Record<string, unknown>): boolean => {
+  const roleRaw = String(r.actorRole || '').trim().toUpperCase();
+  const typeRaw = String(r.recordType || '').trim().toUpperCase();
+  return (
+    roleRaw.includes('DEPT_HEAD') ||
+    roleRaw.includes('DEPARTMENT HEAD') ||
+    roleRaw.includes('SPONSOR') ||
+    typeRaw === 'DEPT_HEAD_APPROVAL'
+  );
+};
+
+const mapGasReviewsToMockFeedbacks = (
+  records: Record<string, unknown>[]
+): WorkspaceMockConfig['reviewFeedbacks'] =>
+  records.map((r, idx) => {
+    const roleRaw = String(r.actorRole || '').toUpperCase();
+    const reviewerRole: 'Facilitator QCC' | 'Committee QCC' =
+      roleRaw === 'COMMITTEE' ? 'Committee QCC' : 'Facilitator QCC';
+    const dec = String(r.decision || '').toUpperCase();
+    const status: 'REVISION_REQUIRED' | 'APPROVED' | 'NOTE' =
+      dec === 'APPROVED' || dec === 'LULUS_REVIEW'
+        ? 'APPROVED'
+        : dec === 'PERLU_REVISI' || dec === 'REJECTED'
+          ? 'REVISION_REQUIRED'
+          : 'NOTE';
+    const stepText = String(r.versionId || 'Risalah 8-Step');
+    const stepMatch = stepText.match(/Step\s*(\d)/i);
+    return {
+      id: String(r.recordId || `rev-${idx}`),
+      reviewerRole,
+      reviewerName: String(r.actorName || reviewerRole),
+      date: r.timestamp ? new Date(String(r.timestamp)).toLocaleString('id-ID') : '-',
+      status,
+      relatedStep: stepText,
+      stepNumber: stepMatch ? Number(stepMatch[1]) : 1,
+      message: String(r.comment || dec)
+    };
+  });
 
 export const CircleDashboard: React.FC<CircleDashboardProps> = ({
   user,
@@ -57,11 +104,8 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
   const [members, setMembers] = useState<{ member: CircleMember; employee: Employee }[]>([]);
   const [leaderEmployee, setLeaderEmployee] = useState<Employee | undefined>(undefined);
   const [facilitatorEmployee, setFacilitatorEmployee] = useState<Employee | undefined>(undefined);
-  const [deptHeadEmployee, setDeptHeadEmployee] = useState<Employee | undefined>(undefined);
   const [project, setProject] = useState<ProjectData | null>(null);
   const [mockConfig, setMockConfig] = useState<WorkspaceMockConfig | null>(null);
-  const [completedStepsCount, setCompletedStepsCount] = useState<number>(0);
-  const [completedSteps, setCompletedSteps] = useState<number[]>([]);
   const [evidenceFiles, setEvidenceFiles] = useState<RawDocumentRecord[]>([]);
   const [rawReviews, setRawReviews] = useState<GasReviewRecord[]>([]);
   const [targetRisalahStep, setTargetRisalahStep] = useState<number | undefined>(undefined);
@@ -80,6 +124,12 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
   const [isCloudMode, setIsCloudMode] = useState<boolean>(() => isGasBackendConfigured());
 
+  // Monotonic sequence & fingerprint refs to prevent race conditions and unnecessary re-renders
+  const syncRequestSeqRef = useRef(0);
+  const lastStatusFingerprintRef = useRef<string>('');
+  const bgSyncHandleRef = useRef<{ triggerNow: () => void; stop: () => void } | null>(null);
+  const facilitatorCacheRef = useRef<Employee | null>(null);
+
   const handleToggleSidebarCollapse = () => {
     setIsSidebarCollapsed(prev => {
       const next = !prev;
@@ -93,288 +143,360 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
   };
 
   // Load workspace data: live Google Sheets when configured, otherwise local mock data
-  const loadCircleData = useCallback(async (targetId: string | null) => {
-    setIsLoading(true);
-    setNotFoundId(null);
+  const loadCircleData = useCallback(
+    async (targetId: string | null, options?: { silent?: boolean }): Promise<boolean> => {
+      const silent = Boolean(options?.silent);
+      const reqSeq = ++syncRequestSeqRef.current;
 
-    if (!targetId?.trim()) {
-      setParticipation(null);
-      setMembers([]);
-      setLeaderEmployee(undefined);
-      setFacilitatorEmployee(undefined);
-      setProject(null);
-      setMockConfig(null);
-      setNotFoundId(null);
-      setIsLoading(false);
-      return;
-    }
+      if (!silent) {
+        setIsLoading(true);
+        setNotFoundId(null);
+      }
 
-    const cloudEnabled = isGasBackendConfigured();
-    setIsCloudMode(cloudEnabled);
+      if (!targetId?.trim()) {
+        if (!silent) {
+          setParticipation(null);
+          setMembers([]);
+          setLeaderEmployee(undefined);
+          setFacilitatorEmployee(undefined);
+          setProject(null);
+          setMockConfig(null);
+          setEvidenceFiles([]);
+          setRawReviews([]);
+          setNotFoundId(null);
+          setIsLoading(false);
+        }
+        return false;
+      }
 
-    if (cloudEnabled) {
-      const res = await gasGetWorkspace(targetId);
-      if (res.ok && res.data?.participation) {
-        const live = res.data;
-        const fallbackMock = getWorkspaceCircleData(targetId);
-        const isDeptHeadReviewRecord = (r: Record<string, unknown>): boolean => {
-          const roleRaw = String(r.actorRole || '').trim().toUpperCase();
-          const typeRaw = String(r.recordType || '').trim().toUpperCase();
-          return (
-            roleRaw.includes('DEPT_HEAD') ||
-            roleRaw.includes('DEPARTMENT HEAD') ||
-            roleRaw.includes('SPONSOR') ||
-            typeRaw === 'DEPT_HEAD_APPROVAL'
+      const cloudEnabled = isGasBackendConfigured();
+      setIsCloudMode(cloudEnabled);
+
+      if (cloudEnabled) {
+        const res = await gasGetWorkspace(targetId);
+        // Drop stale out-of-order response
+        if (reqSeq !== syncRequestSeqRef.current) return true;
+
+        if (res.ok && res.data?.participation) {
+          const live = res.data;
+          const fallbackMock = getWorkspaceCircleData(targetId);
+
+          const circleAllowedReviews = (live.reviews || []).filter(
+            (r: Record<string, unknown>) => !isLegacyRemovedRoleRecord(r)
           );
-        };
+          const liveReviewsList = circleAllowedReviews as unknown as GasReviewRecord[];
 
-        const circleAllowedReviews = (live.reviews || []).filter(
-          (r: Record<string, unknown>) => !isDeptHeadReviewRecord(r)
-        );
-
-        const mappedReviews: WorkspaceMockConfig['reviewFeedbacks'] = circleAllowedReviews.map(
-          (r: Record<string, unknown>, idx: number) => {
-            const roleRaw = String(r.actorRole || '').toUpperCase();
-            const reviewerRole: 'Facilitator QCC' | 'Committee QCC' =
-              roleRaw === 'COMMITTEE' ? 'Committee QCC' : 'Facilitator QCC';
-            const dec = String(r.decision || '').toUpperCase();
-            const status: 'REVISION_REQUIRED' | 'APPROVED' | 'NOTE' =
-              dec === 'APPROVED' || dec === 'LULUS_REVIEW'
-                ? 'APPROVED'
-                : dec === 'PERLU_REVISI' || dec === 'REJECTED'
-                  ? 'REVISION_REQUIRED'
-                  : 'NOTE';
-            const stepText = String(r.versionId || 'Risalah 8-Step');
-            const stepMatch = stepText.match(/Step\s*(\d)/i);
-            return {
-              id: String(r.recordId || `rev-${idx}`),
-              reviewerRole,
-              reviewerName: String(r.actorName || reviewerRole),
-              date: r.timestamp
-                ? new Date(String(r.timestamp)).toLocaleString('id-ID')
-                : '-',
-              status,
-              relatedStep: stepText,
-              stepNumber: stepMatch ? Number(stepMatch[1]) : 1,
-              message: String(r.comment || dec)
-            };
+          // Use atomic `files` from gasGetWorkspace when available (new GAS), otherwise fetch gasListEvidence
+          let loadedEvidenceFiles: RawDocumentRecord[] = [];
+          if (Array.isArray(live.files)) {
+            loadedEvidenceFiles = live.files as unknown as RawDocumentRecord[];
+          } else {
+            const evRes = await gasListEvidence(live.participation.participationId);
+            if (reqSeq !== syncRequestSeqRef.current) return true;
+            if (evRes.ok && evRes.data?.files) {
+              loadedEvidenceFiles = evRes.data.files as unknown as RawDocumentRecord[];
+            } else if (silent) {
+              // Transient network error on silent background sync -> preserve current state cleanly
+              return false;
+            }
           }
-        );
 
-        const latestRev = mappedReviews.length > 0 ? mappedReviews[mappedReviews.length - 1] : null;
-        const resolvedState: WorkspaceMockConfig['state'] =
-          latestRev?.status === 'APPROVED'
-            ? 'READY_FOR_NEXT_STAGE'
-            : latestRev?.status === 'REVISION_REQUIRED'
-              ? 'REVISION_REQUIRED'
-              : 'PREPARING_RISALAH';
-        const resolvedStateLabel =
-          latestRev?.status === 'APPROVED'
-            ? 'Disetujui / Lulus Review'
-            : latestRev?.status === 'REVISION_REQUIRED'
-              ? 'Perlu Revisi'
-              : 'Aktif (Google Sheets)';
+          const nextFingerprint = computeCircleStatusFingerprint(
+            loadedEvidenceFiles,
+            liveReviewsList
+          );
 
-        // Resolve Facilitator dari response GAS atau lookup langsung ke sheet Personal Profile via facilitatorEmployeeId
-        let resolvedFacilitator: Employee | null = live.facilitatorEmployee || null;
-        const facId = String(live.participation.facilitatorEmployeeId || '').trim();
-        if (!resolvedFacilitator && facId) {
-          const cleanFacNip = facId.replace(/^EMP-/i, '');
-          const facSearchRes = await gasSearchEmployees({
-            query: cleanFacNip,
-            limit: 20
-          });
-          if (facSearchRes.ok && facSearchRes.data?.employees) {
-            resolvedFacilitator =
-              facSearchRes.data.employees.find(
-                (e) =>
-                  String(e.employeeId) === facId ||
-                  String(e.nip) === facId ||
-                  String(e.nip) === cleanFacNip
-              ) || null;
+          // Fast path for silent background sync: only update files/reviews when status-affecting data changed
+          if (silent) {
+            if (nextFingerprint !== lastStatusFingerprintRef.current) {
+              lastStatusFingerprintRef.current = nextFingerprint;
+              setEvidenceFiles(loadedEvidenceFiles);
+              setRawReviews(liveReviewsList);
+              setMockConfig(prev =>
+                prev
+                  ? {
+                      ...prev,
+                      reviewFeedbacks: mapGasReviewsToMockFeedbacks(circleAllowedReviews)
+                    }
+                  : prev
+              );
+            }
+            setParticipation(live.participation);
+            setMembers(live.members || []);
+            return true;
           }
-        }
 
-        // Resolve Department Head dari response GAS atau lookup langsung ke sheet Personal Profile via deptHeadEmployeeId
-        let resolvedDeptHead: Employee | null = live.deptHeadEmployee || null;
-        const dhId = String(live.participation.deptHeadEmployeeId || '').trim();
-        if (!resolvedDeptHead && dhId) {
-          const cleanNip = dhId.replace(/^EMP-/i, '');
-          const searchRes = await gasSearchEmployees({
-            query: cleanNip,
-            limit: 20
-          });
-          if (searchRes.ok && searchRes.data?.employees) {
-            resolvedDeptHead =
-              searchRes.data.employees.find(
-                (e) =>
-                  String(e.employeeId) === dhId ||
-                  String(e.nip) === dhId ||
-                  String(e.nip) === cleanNip
-              ) || null;
+          // Resolve Facilitator from GAS response or Personal Profile lookup (cached across refreshes)
+          let resolvedFacilitator: Employee | null =
+            live.facilitatorEmployee || facilitatorCacheRef.current || null;
+          const facId = String(live.participation.facilitatorEmployeeId || '').trim();
+          if (!resolvedFacilitator && facId) {
+            const cleanFacNip = facId.replace(/^EMP-/i, '');
+            const facSearchRes = await gasSearchEmployees({
+              query: cleanFacNip,
+              limit: 20
+            });
+            if (reqSeq !== syncRequestSeqRef.current) return true;
+            if (facSearchRes.ok && facSearchRes.data?.employees) {
+              resolvedFacilitator =
+                facSearchRes.data.employees.find(
+                  (e) =>
+                    String(e.employeeId) === facId ||
+                    String(e.nip) === facId ||
+                    String(e.nip) === cleanFacNip
+                ) || null;
+            }
           }
+          if (resolvedFacilitator) {
+            facilitatorCacheRef.current = resolvedFacilitator;
+          }
+
+          const mappedReviews = mapGasReviewsToMockFeedbacks(circleAllowedReviews);
+          const defaultConfig: WorkspaceMockConfig = {
+            ...(fallbackMock?.config ?? {
+              circleDataEditableUntilFinalSubmission: true,
+              registrationStatus: 'ACTIVE',
+              risalahStatus: 'IN_PROGRESS',
+              activeCycle: 'AICON 2027 · QCC Release 1',
+              nextAction: {
+                title: 'Lanjutkan Upload Risalah 8-Step',
+                description: 'Unggah file PDF / PPT Risalah 8-Step Anda ke Google Drive.',
+                actionLabel: 'Buka Risalah 8-Step',
+                targetTab: 'risalah',
+                isImplemented: true
+              },
+              timelines: [
+                { id: 'tl-1', title: 'Registrasi Circle', date: '2027', status: 'COMPLETED' },
+                { id: 'tl-2', title: 'Upload Risalah 8-Step (PDF / PPT)', date: '2027', status: 'UPCOMING' }
+              ]
+            }),
+            state: 'PREPARING_RISALAH',
+            stateLabel: 'Aktif (Google Sheets)',
+            reviewFeedbacks: mappedReviews
+          };
+
+          lastStatusFingerprintRef.current = nextFingerprint;
+          setParticipation(live.participation);
+          setLeaderEmployee(live.leaderEmployee || fallbackMock?.leaderEmployee);
+          setFacilitatorEmployee(resolvedFacilitator || undefined);
+          setMembers(live.members || []);
+          setProject(live.project || fallbackMock?.project || null);
+          setEvidenceFiles(loadedEvidenceFiles);
+          setRawReviews(liveReviewsList);
+          setMockConfig(defaultConfig);
+          setIsLoading(false);
+          return true;
         }
 
-        const defaultConfig: WorkspaceMockConfig = {
-          ...(fallbackMock?.config ?? {
-            circleDataEditableUntilFinalSubmission: true,
-            registrationStatus: 'ACTIVE',
-            risalahStatus: 'IN_PROGRESS',
-            departmentHead: {
-              namaLengkap: resolvedDeptHead?.namaLengkap || 'Belum ditetapkan',
-              nip: resolvedDeptHead?.nip || (dhId || '-'),
-              jabatan: resolvedDeptHead?.jabatan || 'Department Head',
-              departemen: resolvedDeptHead?.departemen || live.participation.departemen
-            },
-            activeCycle: 'AICON 2027 · QCC Release 1',
-            nextAction: {
-              title: 'Lanjutkan Upload Risalah 8-Step',
-              description: 'Unggah file PDF / PPT Risalah 8-Step Anda ke Google Drive.',
-              actionLabel: 'Buka Risalah 8-Step',
-              targetTab: 'risalah',
-              isImplemented: true
-            },
-            timelines: [
-              { id: 'tl-1', title: 'Registrasi Circle', date: '2027', status: 'COMPLETED' },
-              { id: 'tl-2', title: 'Upload Risalah 8-Step (PDF / PPT)', date: '2027', status: 'UPCOMING' }
-            ]
-          }),
-          ...(resolvedDeptHead
-            ? {
-                departmentHead: {
-                  namaLengkap: resolvedDeptHead.namaLengkap,
-                  nip: resolvedDeptHead.nip,
-                  jabatan: resolvedDeptHead.jabatan || 'Department Head',
-                  departemen: resolvedDeptHead.departemen || live.participation.departemen
-                }
-              }
-            : {}),
-          state: resolvedState,
-          stateLabel: resolvedStateLabel,
-          reviewFeedbacks: mappedReviews
-        };
-
-        // Hitung jumlah step Risalah (1-8) yang benar-benar sudah memiliki file terunggah di Google Drive
-        let realCompletedStepsList: number[] = [];
-        let loadedEvidenceFiles: RawDocumentRecord[] = [];
-        const evRes = await gasListEvidence(live.participation.participationId);
-        if (evRes.ok && evRes.data?.files) {
-          loadedEvidenceFiles = evRes.data.files as unknown as RawDocumentRecord[];
-          const uniqueSteps = new Set<number>();
-          evRes.data.files.forEach((f) => {
-            const st = Number((f as unknown as Record<string, unknown>).step || 0);
-            if (st >= 1 && st <= 8) uniqueSteps.add(st);
-          });
-          realCompletedStepsList = Array.from(uniqueSteps).sort((a, b) => a - b);
+        if (silent) {
+          return false;
         }
 
-        const liveReviewsList = circleAllowedReviews as unknown as GasReviewRecord[];
-        const consolidatedCheck = buildConsolidatedStepReviews(
-          loadedEvidenceFiles,
-          liveReviewsList.length > 0
-            ? normalizeGasReviews(liveReviewsList)
-            : normalizeMockReviews(defaultConfig.reviewFeedbacks).filter(
-                (rev) => rev.reviewerRoleKey !== 'DEPT_HEAD'
-              )
-        );
-        if (consolidatedCheck.summary.revisionRequiredCount > 0) {
-          defaultConfig.state = 'REVISION_REQUIRED';
-          defaultConfig.stateLabel = 'Perlu Revisi';
-        } else if (consolidatedCheck.summary.approvedCount === 8) {
-          defaultConfig.state = 'READY_FOR_NEXT_STAGE';
-          defaultConfig.stateLabel = 'Disetujui / Lulus Review';
-        }
-
-        setParticipation(live.participation);
-        setLeaderEmployee(live.leaderEmployee || fallbackMock?.leaderEmployee);
-        setFacilitatorEmployee(resolvedFacilitator || undefined);
-        setDeptHeadEmployee(resolvedDeptHead || undefined);
-        setMembers(live.members || []);
-        setProject(live.project || fallbackMock?.project || null);
-        setCompletedSteps(realCompletedStepsList);
-        setCompletedStepsCount(realCompletedStepsList.length);
-        setEvidenceFiles(loadedEvidenceFiles);
-        setRawReviews(liveReviewsList);
-        setMockConfig(defaultConfig);
+        // Jika tidak ditemukan di Sheets, tampilkan notice namun jangan silent fallback
+        setNotFoundId(targetId);
+        setParticipation(null);
+        setMembers([]);
+        setLeaderEmployee(undefined);
+        setFacilitatorEmployee(undefined);
+        setProject(null);
+        setMockConfig(null);
+        setEvidenceFiles([]);
+        setRawReviews([]);
+        setPrototypeNotice(res.error || `Data Circle ${targetId} tidak ditemukan di Google Sheets.`);
         setIsLoading(false);
-        return;
+        return false;
       }
-      // Jika tidak ditemukan di Sheets, tampilkan notice namun jangan silent fallback
-      setNotFoundId(targetId);
-      setParticipation(null);
-      setMembers([]);
-      setLeaderEmployee(undefined);
-      setFacilitatorEmployee(undefined);
-      setProject(null);
-      setMockConfig(null);
-      setPrototypeNotice(res.error || `Data Circle ${targetId} tidak ditemukan di Google Sheets.`);
-      setIsLoading(false);
-      return;
-    }
 
-    // Look up from authoritative mockCircleWorkspace module. No fallback is permitted.
-    const record: WorkspaceCircleRecord | null = getWorkspaceCircleData(targetId);
+      // Look up from authoritative mockCircleWorkspace module. No fallback is permitted.
+      const record: WorkspaceCircleRecord | null = getWorkspaceCircleData(targetId);
 
-    if (!record) {
-      setNotFoundId(targetId);
-      setParticipation(null);
-      setMembers([]);
-      setLeaderEmployee(undefined);
-      setFacilitatorEmployee(undefined);
-      setProject(null);
-      setMockConfig(null);
-      setIsLoading(false);
-      return;
-    }
-
-    // Populate shared in-memory state
-    let localCompletedSteps: number[] = [];
-    let localEvidenceFiles: RawDocumentRecord[] = [];
-    try {
-      const saved = localStorage.getItem(`aicon:risalah-step-uploads:v1:${record.participation.participationId}`);
-      if (saved) {
-        const parsed = JSON.parse(saved) as RawDocumentRecord[];
-        localEvidenceFiles = parsed;
-        const uniqueSteps = new Set<number>();
-        parsed.forEach((item) => {
-          const st = Number(item.step || 0);
-          if (st >= 1 && st <= 8) uniqueSteps.add(st);
-        });
-        localCompletedSteps = Array.from(uniqueSteps).sort((a, b) => a - b);
+      if (!record) {
+        if (!silent) {
+          setNotFoundId(targetId);
+          setParticipation(null);
+          setMembers([]);
+          setLeaderEmployee(undefined);
+          setFacilitatorEmployee(undefined);
+          setProject(null);
+          setMockConfig(null);
+          setIsLoading(false);
+        }
+        return false;
       }
-    } catch {
-      localCompletedSteps = [];
-      localEvidenceFiles = [];
-    }
 
-    const sanitizedLocalConfig: WorkspaceMockConfig = {
-      ...record.config,
-      reviewFeedbacks: (record.config.reviewFeedbacks || []).filter((fb) => {
-        const upperRole = String(fb.reviewerRole || '').toUpperCase();
-        return (
-          !upperRole.includes('DEPT_HEAD') &&
-          !upperRole.includes('DEPARTMENT HEAD') &&
-          !upperRole.includes('SPONSOR')
+      // Populate shared in-memory state from localStorage (uploads + synced local reviews)
+      let localEvidenceFiles: RawDocumentRecord[] = [];
+      try {
+        const saved = localStorage.getItem(
+          `aicon:risalah-step-uploads:v1:${record.participation.participationId}`
         );
-      })
-    };
+        if (saved) {
+          localEvidenceFiles = JSON.parse(saved) as RawDocumentRecord[];
+        }
+      } catch {
+        localEvidenceFiles = [];
+      }
 
-    setParticipation(record.participation);
-    setLeaderEmployee(record.leaderEmployee);
-    setFacilitatorEmployee(record.facilitatorEmployee);
-    setMembers(record.members);
-    setProject(record.project);
-    setCompletedSteps(localCompletedSteps);
-    setCompletedStepsCount(localCompletedSteps.length);
-    setEvidenceFiles(localEvidenceFiles);
-    setRawReviews([]);
-    setMockConfig(sanitizedLocalConfig);
-    setIsLoading(false);
-  }, []);
+      const localSyncedReviews = loadLocalSyncReviews(record.participation.participationId).filter(
+        (r) => !isLegacyRemovedRoleRecord(r as unknown as Record<string, unknown>)
+      );
+
+      const nextFingerprint = computeCircleStatusFingerprint(
+        localEvidenceFiles,
+        localSyncedReviews
+      );
+
+      if (silent) {
+        if (nextFingerprint !== lastStatusFingerprintRef.current) {
+          lastStatusFingerprintRef.current = nextFingerprint;
+          setEvidenceFiles(localEvidenceFiles);
+          setRawReviews(localSyncedReviews);
+        }
+        return true;
+      }
+
+      const sanitizedLocalConfig: WorkspaceMockConfig = {
+        ...record.config,
+        reviewFeedbacks: (record.config.reviewFeedbacks || []).filter((fb) => {
+          const upperRole = String(fb.reviewerRole || '').toUpperCase();
+          return (
+            !upperRole.includes('DEPT_HEAD') &&
+            !upperRole.includes('DEPARTMENT HEAD') &&
+            !upperRole.includes('SPONSOR')
+          );
+        })
+      };
+
+      lastStatusFingerprintRef.current = nextFingerprint;
+      setParticipation(record.participation);
+      setLeaderEmployee(record.leaderEmployee);
+      setFacilitatorEmployee(record.facilitatorEmployee);
+      setMembers(record.members);
+      setProject(record.project);
+      setEvidenceFiles(localEvidenceFiles);
+      setRawReviews(localSyncedReviews);
+      setMockConfig(sanitizedLocalConfig);
+      setIsLoading(false);
+      return true;
+    },
+    []
+  );
 
   useEffect(() => {
-    loadCircleData(activeIdentifier);
+    facilitatorCacheRef.current = null;
+    lastStatusFingerprintRef.current = '';
+    void loadCircleData(activeIdentifier, { silent: false });
   }, [loadCircleData, activeIdentifier]);
+
+  // Real-time synchronization: cross-workspace BroadcastChannel/storage events + resilient background sync
+  const activeParticipationId = participation?.participationId || null;
+
+  const evidenceFilesRef = useRef<RawDocumentRecord[]>(evidenceFiles);
+  const rawReviewsRef = useRef<GasReviewRecord[]>(rawReviews);
+  useEffect(() => {
+    evidenceFilesRef.current = evidenceFiles;
+  }, [evidenceFiles]);
+  useEffect(() => {
+    rawReviewsRef.current = rawReviews;
+  }, [rawReviews]);
+
+  useEffect(() => {
+    if (!activeParticipationId || !activeIdentifier) return;
+
+    const controller = startResilientBackgroundSync({
+      baseIntervalMs: 8000,
+      maxBackoffMs: 60000,
+      minGapMs: 1500,
+      enabled: isGasBackendConfigured(),
+      onSync: () => loadCircleData(activeIdentifier, { silent: true })
+    });
+    bgSyncHandleRef.current = controller;
+
+    const unsubscribe = subscribeStatusSync((event) => {
+      if (event.participationId !== activeParticipationId) return;
+
+      if (event.type === 'REVIEW_SUBMITTED' && Array.isArray(event.records) && event.records.length > 0) {
+        const cleanRecords = event.records.filter(
+          (r) => !isLegacyRemovedRoleRecord(r as unknown as Record<string, unknown>)
+        );
+        if (cleanRecords.length > 0) {
+          const mergedReviews = mergeReviewRecordsIdempotent(rawReviewsRef.current, cleanRecords);
+          rawReviewsRef.current = mergedReviews;
+          lastStatusFingerprintRef.current = computeCircleStatusFingerprint(
+            evidenceFilesRef.current,
+            mergedReviews
+          );
+          setRawReviews(mergedReviews);
+          setMockConfig((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  reviewFeedbacks: mapGasReviewsToMockFeedbacks(
+                    mergedReviews as unknown as Record<string, unknown>[]
+                  )
+                }
+              : prev
+          );
+        }
+      } else if (event.type === 'DOCUMENT_UPLOADED' && event.evidence) {
+        const mergedFiles = mergeEvidenceFilesIdempotent(evidenceFilesRef.current, [
+          event.evidence as RawDocumentRecord
+        ]);
+        evidenceFilesRef.current = mergedFiles;
+        lastStatusFingerprintRef.current = computeCircleStatusFingerprint(
+          mergedFiles,
+          rawReviewsRef.current
+        );
+        setEvidenceFiles(mergedFiles);
+      }
+
+      if (isGasBackendConfigured()) {
+        controller.triggerNow();
+      } else {
+        void loadCircleData(activeIdentifier, { silent: true });
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      controller.stop();
+      if (bgSyncHandleRef.current === controller) {
+        bgSyncHandleRef.current = null;
+      }
+    };
+  }, [activeParticipationId, activeIdentifier, loadCircleData]);
+
+  // Authoritative reactive Circle status derived from Single Source of Truth
+  const reactiveCircleStatus = useMemo(() => {
+    const normalizedReviews =
+      rawReviews.length > 0
+        ? normalizeGasReviews(rawReviews)
+        : normalizeMockReviews(mockConfig?.reviewFeedbacks);
+    return evaluateCircleCompletionStatus(evidenceFiles, normalizedReviews);
+  }, [evidenceFiles, rawReviews, mockConfig?.reviewFeedbacks]);
+
+  const liveMockConfig = useMemo<WorkspaceMockConfig | null>(() => {
+    if (!mockConfig) return null;
+    const state: WorkspaceMockConfig['state'] =
+      reactiveCircleStatus.status === 'SELESAI'
+        ? 'READY_FOR_NEXT_STAGE'
+        : reactiveCircleStatus.hasPendingRevision
+          ? 'REVISION_REQUIRED'
+          : 'PREPARING_RISALAH';
+    return {
+      ...mockConfig,
+      state,
+      stateLabel: reactiveCircleStatus.label
+    };
+  }, [mockConfig, reactiveCircleStatus]);
+
+  const completedSteps = reactiveCircleStatus.workflow.uploadedSteps;
+  const completedStepsCount = reactiveCircleStatus.uploadedCount;
+
+  const handleEvidenceFilesChange = useCallback((nextFiles: RawDocumentRecord[]) => {
+    setEvidenceFiles(nextFiles);
+    lastStatusFingerprintRef.current = computeCircleStatusFingerprint(nextFiles, rawReviews);
+  }, [rawReviews]);
 
   // In-memory roster management
   const handleAddMember = (employee: Employee): { success: boolean; message: string } => {
@@ -451,58 +573,25 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
     };
   };
 
-  // Shared profile & governance updater (persists to Google Sheets when configured)
+  // Shared profile updater (persists to Google Sheets when configured)
   const handleUpdateProfile = (updated: {
     circleNameSnapshot: string;
     divisi: string;
     subDivisi: string;
     departemen: string;
-    leaderEmployee?: Employee;
-    facilitatorEmployee?: Employee;
-    deptHeadEmployee?: Employee;
   }) => {
-    const nextLeaderId = updated.leaderEmployee?.employeeId || participation?.leaderEmployeeId || '';
-    const nextFacId =
-      updated.facilitatorEmployee?.employeeId || participation?.facilitatorEmployeeId || '';
-    const nextDhId =
-      updated.deptHeadEmployee?.employeeId || participation?.deptHeadEmployeeId || '';
-
-    setParticipation(prev =>
-      prev
-        ? {
-            ...prev,
-            circleNameSnapshot: updated.circleNameSnapshot,
-            divisi: updated.divisi,
-            subDivisi: updated.subDivisi,
-            departemen: updated.departemen,
-            leaderEmployeeId: nextLeaderId,
-            facilitatorEmployeeId: nextFacId,
-            deptHeadEmployeeId: nextDhId
-          }
-        : prev
-    );
-
-    if (updated.leaderEmployee) setLeaderEmployee(updated.leaderEmployee);
-    if (updated.facilitatorEmployee) setFacilitatorEmployee(updated.facilitatorEmployee);
-    if (updated.deptHeadEmployee) setDeptHeadEmployee(updated.deptHeadEmployee);
-
+    setParticipation(prev => (prev ? { ...prev, ...updated } : prev));
     if (participation && isGasBackendConfigured()) {
       void gasUpdateProfile({
         participationId: participation.participationId,
-        circleNameSnapshot: updated.circleNameSnapshot,
-        divisi: updated.divisi,
-        subDivisi: updated.subDivisi,
-        departemen: updated.departemen,
-        leaderEmployeeId: nextLeaderId,
-        facilitatorEmployeeId: nextFacId,
-        deptHeadEmployeeId: nextDhId,
+        ...updated,
         actorId: user.userId,
         actorName: user.circleName
       }).then(res => {
         if (!res.ok) {
           setPrototypeNotice(`Gagal memperbarui profil di Google Sheets: ${res.error || 'Unknown error'}`);
         } else {
-          setPrototypeNotice('Profil & Tata Kelola Circle berhasil diperbarui di Google Sheets.');
+          setPrototypeNotice('Profil Circle berhasil diperbarui di Google Sheets.');
         }
       });
     }
@@ -532,7 +621,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
   }
 
   // Not Found State (Honest, explicit, no silent fallback to CP00001)
-  if (notFoundId || !participation || !mockConfig) {
+  if (notFoundId || !participation || !liveMockConfig) {
     const availableCircles = getAllWorkspaceDemoCircles();
     return (
       <div className="min-h-screen bg-[#F8F5FD] flex flex-col items-center justify-center p-4 sm:p-6">
@@ -618,7 +707,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
         onGoToPublic={onGoToPublic}
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
-        hasRevisionRequired={mockConfig.state === 'REVISION_REQUIRED'}
+        hasRevisionRequired={reactiveCircleStatus.hasPendingRevision}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={handleToggleSidebarCollapse}
       />
@@ -629,7 +718,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
         <CircleHeader
           currentTab={currentTab}
           circleName={participation.circleNameSnapshot}
-          stateLabel={mockConfig.stateLabel}
+          stateLabel={liveMockConfig.stateLabel}
           isCloudMode={isCloudMode}
           onGoToPublic={onGoToPublic}
           onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
@@ -673,7 +762,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               completedSteps={completedSteps}
               evidenceFiles={evidenceFiles}
               reviews={rawReviews}
-              mockConfig={mockConfig}
+              mockConfig={liveMockConfig}
               onNavigateTab={setCurrentTab}
               onNavigateToRisalahStep={(stepNum) => {
                 setTargetRisalahStep(stepNum);
@@ -689,8 +778,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               participation={participation}
               leaderEmployee={leaderEmployee}
               facilitatorEmployee={facilitatorEmployee}
-              deptHeadEmployee={deptHeadEmployee}
-              mockConfig={mockConfig}
+              mockConfig={liveMockConfig}
               onUpdateProfile={handleUpdateProfile}
               onShowNotice={handleShowNotice}
             />
@@ -703,7 +791,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               members={members}
               leaderEmployee={leaderEmployee}
               facilitatorEmployee={facilitatorEmployee}
-              mockConfig={mockConfig}
+              mockConfig={liveMockConfig}
               onAddMember={handleAddMember}
               onRemoveMember={handleRemoveMember}
               onNavigateProfile={() => setCurrentTab('profile')}
@@ -716,12 +804,14 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
             <RisalahUploadTab
               participation={participation}
               project={project}
-              mockConfig={mockConfig}
+              mockConfig={liveMockConfig}
               reviews={rawReviews}
+              externalFiles={evidenceFiles}
               initialStep={targetRisalahStep}
-              onCompletedStepsChange={setCompletedStepsCount}
-              onCompletedStepsDetailChange={setCompletedSteps}
-              onFilesChange={setEvidenceFiles}
+              onFilesChange={handleEvidenceFilesChange}
+              onRequestWorkspaceRefresh={() => {
+                void loadCircleData(activeIdentifier, { silent: true });
+              }}
               onNavigateFeedback={() => setCurrentTab('feedback')}
               onShowNotice={handleShowNotice}
             />
@@ -731,7 +821,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
           {currentTab === 'feedback' && (
             <ReviewFeedbackTab
               participation={participation}
-              mockConfig={mockConfig}
+              mockConfig={liveMockConfig}
               evidenceFiles={evidenceFiles}
               reviews={rawReviews}
               onNavigateRisalah={(stepNum) => {

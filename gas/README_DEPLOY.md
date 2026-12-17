@@ -24,7 +24,6 @@ Backend ini menggunakan **Google Spreadsheet** sebagai database tabular dan **Go
 |---|---|---|
 | `qcc_hpk` | `CIRCLE` | Circle QCC HPK (`CP00001`) |
 | `facilitator_qcc` | `FACILITATOR` | Hendra Gunawan |
-| `depthead_qcc` | `DEPT_HEAD` | Ir. Bambang Triyono |
 | `committee_qcc` | `COMMITTEE` | Secretariat AICON |
 
 ## Langkah 4 — Deploy sebagai Web App

@@ -16,7 +16,6 @@ import {
 const AUTHORIZED_RESOLUTION_ROLES: ReadonlySet<WorkflowActorRole> = new Set([
   'CIRCLE_LEADER',
   'FACILITATOR',
-  'DEPT_HEAD',
   'COMMITTEE'
 ]);
 
@@ -531,7 +530,7 @@ export function resolveDependencyImpact(
   // 1. Authorization Guard
   if (!AUTHORIZED_RESOLUTION_ROLES.has(actor.role)) {
     return recordRejection(
-      `Peran "${actor.role}" tidak memiliki wewenang untuk menyelesaikan dampak dependensi. Hanya Circle Leader, Facilitator, Dept Head, atau Committee yang diizinkan.`
+      `Peran "${actor.role}" tidak memiliki wewenang untuk menyelesaikan dampak dependensi. Hanya Circle Leader, Facilitator, atau Committee yang diizinkan.`
     );
   }
 

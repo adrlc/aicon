@@ -33,7 +33,7 @@ interface LoginPageProps {
 }
 
 type ProgramId = 'qcc' | 'qcp';
-type QccActiveRoleId = 'circle' | 'facilitator_qcc' | 'dept_head_qcc' | 'committee_qcc';
+type QccActiveRoleId = 'circle' | 'facilitator_qcc' | 'committee_qcc';
 
 interface WorkspaceRoleOption {
   id: QccActiveRoleId;
@@ -43,14 +43,12 @@ interface WorkspaceRoleOption {
 const WORKSPACE_ROLE_OPTIONS: WorkspaceRoleOption[] = [
   { id: 'circle', name: 'Circle Workspace' },
   { id: 'facilitator_qcc', name: 'Facilitator QCC' },
-  { id: 'dept_head_qcc', name: 'Department Head QCC' },
   { id: 'committee_qcc', name: 'Committee QCC' }
 ];
 
 const ROLE_API_MAP: Record<QccActiveRoleId, string> = {
   circle: 'CIRCLE',
   facilitator_qcc: 'FACILITATOR',
-  dept_head_qcc: 'DEPT_HEAD',
   committee_qcc: 'COMMITTEE'
 };
 
@@ -157,7 +155,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       if (
         (res.data.user.role === 'CIRCLE' ||
           res.data.user.role === 'FACILITATOR' ||
-          res.data.user.role === 'DEPT_HEAD' ||
           res.data.user.role === 'COMMITTEE') &&
         onLoginSuccess
       ) {

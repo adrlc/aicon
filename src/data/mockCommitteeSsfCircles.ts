@@ -232,7 +232,6 @@ function createCircle(config: {
       departemen: config.departemen,
       leaderEmployeeId: config.leader.employeeId,
       facilitatorEmployeeId: config.facilitator.employeeId,
-      deptHeadEmployeeId: '',
       projectId: `PRJ-${config.circleId}`,
       classification: config.classification,
       status: config.maxStep >= 8 ? 'COMPLETED' : 'ACTIVE',
@@ -244,7 +243,6 @@ function createCircle(config: {
     },
     leaderEmployee: config.leader,
     facilitatorEmployee: config.facilitator,
-    deptHeadEmployee: null,
     members: makeMembers(config.pid, config.leader, config.extraMembers),
     files: buildFiles(config.slug, config.pid, config.leader.namaLengkap, config.maxStep, {
       multiVersionSteps: config.multiVersionSteps,

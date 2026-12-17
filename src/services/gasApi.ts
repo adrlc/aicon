@@ -31,11 +31,12 @@ export interface GasWorkspaceResult {
   participation: CircleParticipation;
   leaderEmployee: Employee | null;
   facilitatorEmployee: Employee | null;
-  deptHeadEmployee?: Employee | null;
   members: { member: CircleMember; employee: Employee }[];
   project: ProjectData | null;
   versionsCount: number;
+  files?: GasEvidenceFile[];
   reviews: Record<string, unknown>[];
+  serverTimestamp?: string;
 }
 
 export interface GasEvidenceFile {
@@ -55,7 +56,7 @@ export interface GasEvidenceFile {
 
 export interface GasReviewRecord {
   recordId: string;
-  recordType: 'FACILITATOR_REVIEW' | 'DEPT_HEAD_APPROVAL' | string;
+  recordType: 'FACILITATOR_REVIEW' | 'COMMITTEE_REVIEW' | string;
   sequence: number;
   participationId: string;
   versionId: string;
@@ -71,7 +72,6 @@ export interface GasReviewerCircleItem {
   participation: CircleParticipation;
   leaderEmployee: Employee | null;
   facilitatorEmployee: Employee | null;
-  deptHeadEmployee: Employee | null;
   members: { member: CircleMember; employee: Employee }[];
   files: GasEvidenceFile[];
   reviews: GasReviewRecord[];
@@ -312,7 +312,6 @@ export function gasRegisterCircle(params: {
   departemen: string;
   leaderEmployeeId: string;
   facilitatorEmployeeId: string;
-  deptHeadEmployeeId?: string;
   email?: string;
   classification?: string;
   memberEmployeeIds: string[];
@@ -339,9 +338,6 @@ export function gasUpdateProfile(params: {
   divisi: string;
   subDivisi: string;
   departemen: string;
-  leaderEmployeeId?: string;
-  facilitatorEmployeeId?: string;
-  deptHeadEmployeeId?: string;
   actorId?: string;
   actorName?: string;
 }): Promise<GasResponse<{ updatedAt: string }>> {
@@ -443,7 +439,7 @@ export function gasListEvidence(
 
 export function gasGetReviewerCircles(params: {
   employeeId: string;
-  role: 'FACILITATOR' | 'DEPT_HEAD' | 'COMMITTEE';
+  role: 'FACILITATOR' | 'COMMITTEE';
 }): Promise<
   GasResponse<{
     role: string;
@@ -457,7 +453,7 @@ export function gasGetReviewerCircles(params: {
 
 export function gasSubmitReviewerDecision(params: {
   participationId: string;
-  role: 'FACILITATOR' | 'DEPT_HEAD' | 'COMMITTEE';
+  role: 'FACILITATOR' | 'COMMITTEE';
   decision: 'LULUS_REVIEW' | 'PERLU_REVISI' | 'APPROVED';
   comment: string;
   actorId: string;

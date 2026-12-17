@@ -55,7 +55,18 @@ export default function App() {
   const [currentCircleUser, setCurrentCircleUser] = useState<CircleUser | null>(() => {
     try {
       const stored = sessionStorage.getItem(SESSION_KEY);
-      return stored ? JSON.parse(stored) : null;
+      if (!stored) return null;
+      const parsed = JSON.parse(stored) as { role?: string } | null;
+      if (
+        !parsed ||
+        (parsed.role !== 'CIRCLE' &&
+          parsed.role !== 'FACILITATOR' &&
+          parsed.role !== 'COMMITTEE')
+      ) {
+        sessionStorage.removeItem(SESSION_KEY);
+        return null;
+      }
+      return parsed as CircleUser;
     } catch (e) {
       return null;
     }
@@ -64,12 +75,7 @@ export default function App() {
   const [showDashboardView, setShowDashboardView] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname;
-      if (
-        path === '/circle' ||
-        path === '/facilitator' ||
-        path === '/dept-head' ||
-        path === '/committee'
-      ) {
+      if (path === '/circle' || path === '/facilitator' || path === '/committee') {
         return true;
       }
     }
@@ -90,12 +96,7 @@ export default function App() {
         setShowDashboardView(false);
         setIsRegistrationGatewayOpen(false);
         setIsQcpRegistrationOpen(false);
-      } else if (
-        path === '/circle' ||
-        path === '/facilitator' ||
-        path === '/dept-head' ||
-        path === '/committee'
-      ) {
+      } else if (path === '/circle' || path === '/facilitator' || path === '/committee') {
         if (currentCircleUser) {
           setShowDashboardView(true);
         } else {
@@ -163,7 +164,6 @@ export default function App() {
     if (
       window.location.pathname === '/circle' ||
       window.location.pathname === '/facilitator' ||
-      window.location.pathname === '/dept-head' ||
       window.location.pathname === '/committee'
     ) {
       window.history.pushState(null, '', '/');
@@ -187,19 +187,24 @@ export default function App() {
     const targetPath =
       currentCircleUser.role === 'FACILITATOR'
         ? '/facilitator'
-        : currentCircleUser.role === 'DEPT_HEAD'
-          ? '/dept-head'
-          : currentCircleUser.role === 'COMMITTEE'
-            ? '/committee'
-            : '/circle';
+        : currentCircleUser.role === 'COMMITTEE'
+          ? '/committee'
+          : '/circle';
     setShowDashboardView(true);
     if (window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath);
     }
   };
 
-  // Authenticated sign-in (Circle, Facilitator, or Department Head)
+  // Authenticated sign-in (Circle, Facilitator, or Committee)
   const handleAuthenticatedLogin = (authenticatedUser: CircleUser) => {
+    if (
+      authenticatedUser.role !== 'CIRCLE' &&
+      authenticatedUser.role !== 'FACILITATOR' &&
+      authenticatedUser.role !== 'COMMITTEE'
+    ) {
+      return;
+    }
     setCurrentCircleUser(authenticatedUser);
     try {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(authenticatedUser));
@@ -211,11 +216,9 @@ export default function App() {
     const targetPath =
       authenticatedUser.role === 'FACILITATOR'
         ? '/facilitator'
-        : authenticatedUser.role === 'DEPT_HEAD'
-          ? '/dept-head'
-          : authenticatedUser.role === 'COMMITTEE'
-            ? '/committee'
-            : '/circle';
+        : authenticatedUser.role === 'COMMITTEE'
+          ? '/committee'
+          : '/circle';
     if (window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath);
     }
@@ -299,7 +302,7 @@ export default function App() {
         />
       );
     }
-    if (currentCircleUser.role === 'FACILITATOR' || currentCircleUser.role === 'DEPT_HEAD') {
+    if (currentCircleUser.role === 'FACILITATOR') {
       return (
         <ReviewerDashboard
           user={currentCircleUser}

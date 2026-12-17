@@ -70,6 +70,12 @@ import {
 } from '../../data/mockCommitteeSsfCircles';
 import { CircleUser } from '../../types/circle';
 import {
+  mergeEvidenceFilesIdempotent,
+  mergeReviewRecordsIdempotent,
+  startResilientBackgroundSync,
+  subscribeStatusSync
+} from '../../services/realtimeStatusSync';
+import {
   gasGetReviewerCircles,
   isGasBackendConfigured,
   type GasEvidenceFile,
@@ -113,6 +119,48 @@ const STEP_TITLES: Record<number, string> = {
   7: 'Evaluasi Hasil',
   8: 'Standarisasi dan Rencana Berikutnya'
 };
+
+interface ProgramTimelineStage {
+  index: number;
+  num: string;
+  title: string;
+  subtitle: string;
+}
+
+const PROGRAM_TIMELINE_STAGES: ProgramTimelineStage[] = [
+  {
+    index: 1,
+    num: '1',
+    title: 'Registrasi Circle',
+    subtitle: 'Pendaftaran & Verifikasi'
+  },
+  {
+    index: 2,
+    num: '2',
+    title: 'Risalah 8-Step',
+    subtitle: 'Penyusunan Risalah'
+  },
+  {
+    index: 3,
+    num: '3',
+    title: 'Pendampingan',
+    subtitle: 'Review & Bimbingan'
+  },
+  {
+    index: 4,
+    num: '4',
+    title: 'Penyisihan',
+    subtitle: 'Seleksi Babak Awal'
+  },
+  {
+    index: 5,
+    num: '5',
+    title: 'Final',
+    subtitle: 'Evaluasi & Pengumuman'
+  }
+];
+
+const PENDAMPINGAN_STORAGE_KEY = 'aicon_committee_pendampingan_date';
 
 function isPptFile(fileName: string, mimeType: string): boolean {
   const lower = String(fileName || '').toLowerCase();
@@ -380,8 +428,17 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   } | null>(null);
   const [historyGroup, setHistoryGroup] = useState<DocumentTypeGroup | null>(null);
   const [reviewHistoryStep, setReviewHistoryStep] = useState<ConsolidatedStepReview | null>(null);
+  const [selectedTimelineModal, setSelectedTimelineModal] = useState<ProgramTimelineStage | null>(null);
+  const [pendampinganDate, setPendampinganDate] = useState<string>(() => {
+    try {
+      return localStorage.getItem(PENDAMPINGAN_STORAGE_KEY) || '2027-10-10';
+    } catch {
+      return '2027-10-10';
+    }
+  });
+  const [pendampinganNotice, setPendampinganNotice] = useState<string | null>(null);
 
-  const loadCircles = async (modeOverride?: 'demo' | 'live') => {
+  const loadCircles = async (modeOverride?: 'demo' | 'live', silent = false): Promise<boolean> => {
     const activeMode = modeOverride ?? dataSourceMode;
 
     if (activeMode === 'demo') {
@@ -394,23 +451,29 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
           ? prev
           : MOCK_SSF_SPIN_ON_CIRCLES[0]?.participation.participationId || null
       );
-      return;
+      return true;
     }
 
-    setLoading(true);
-    setErrorMsg(null);
+    if (!silent) {
+      setLoading(true);
+      setErrorMsg(null);
+    }
     const res = await gasGetReviewerCircles({
       employeeId: user.leaderEmployeeId || user.username || 'COMMITTEE',
       role: 'COMMITTEE'
     });
-    setLoading(false);
+    if (!silent) {
+      setLoading(false);
+    }
 
     if (!res.ok || !res.data) {
-      setErrorMsg(
-        res.error ||
-          'Gagal memuat data Circle Komite dari Google Sheets. Pastikan Google Apps Script sudah di-redeploy versi terbaru.'
-      );
-      return;
+      if (!silent) {
+        setErrorMsg(
+          res.error ||
+            'Gagal memuat data Circle Komite dari Google Sheets. Pastikan Google Apps Script sudah di-redeploy versi terbaru.'
+        );
+      }
+      return false;
     }
 
     const resolvedAssigned = resolvePicUnit(
@@ -428,11 +491,59 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     } else {
       setSelectedPid(null);
     }
+    return true;
   };
 
   useEffect(() => {
     void loadCircles(dataSourceMode);
   }, [user.username, dataSourceMode]);
+
+  // Real-time cross-workspace & cross-device Spreadsheet sync in Live mode
+  useEffect(() => {
+    if (dataSourceMode !== 'live' || !isGasBackendConfigured()) return;
+
+    const controller = startResilientBackgroundSync({
+      baseIntervalMs: 12000,
+      minGapMs: 3000,
+      maxBackoffMs: 60000,
+      enabled: true,
+      onSync: () => loadCircles('live', true)
+    });
+
+    const unsubscribe = subscribeStatusSync(event => {
+      if (event.type === 'DOCUMENT_UPLOADED' && event.evidence) {
+        const incomingFile = event.evidence as GasEvidenceFile;
+        setCircles(prev =>
+          prev.map(c =>
+            c.participation.participationId === event.participationId
+              ? { ...c, files: mergeEvidenceFilesIdempotent(c.files, [incomingFile]) }
+              : c
+          )
+        );
+        controller.triggerNow();
+        return;
+      }
+      if (event.type === 'REVIEW_SUBMITTED' && event.records && event.records.length > 0) {
+        setCircles(prev =>
+          prev.map(c =>
+            c.participation.participationId === event.participationId
+              ? { ...c, reviews: mergeReviewRecordsIdempotent(c.reviews, event.records!) }
+              : c
+          )
+        );
+        controller.triggerNow();
+        return;
+      }
+      if (event.type === 'WORKSPACE_REFRESH_REQUESTED') {
+        controller.triggerNow();
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      controller.stop();
+    };
+  }, [dataSourceMode, user.username]);
 
   const selectedCircle = useMemo(
     () => circles.find(c => c.participation.participationId === selectedPid) || null,
@@ -1094,21 +1205,34 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
             /* ======================== TAB 1: DASHBOARD KOMITE QCC ======================== */
             <div className="space-y-5">
               {/* Hero Banner */}
-              <section className="relative rounded-2xl overflow-hidden shadow-md shadow-[#4B1C75]/15 min-h-[168px] sm:min-h-[192px] flex items-center bg-[#4B1C75]">
-                <img
-                  src="/assets/hero-aicon-2027-desktop.jpg"
-                  alt="Komite QCC AICON 2027"
-                  className="absolute inset-0 w-full h-full object-cover object-right-top"
-                />
-                <div
+              <section className="relative rounded-2xl overflow-hidden shadow-md shadow-[#4B1C75]/15 min-h-[168px] sm:min-h-[192px] flex items-center bg-gradient-to-r from-[#32114E] via-[#4B1C75] to-[#3D155F] p-6 sm:p-8">
+                {/* Restrained Primary Geometric Parallelograms */}
+                <svg
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                  viewBox="0 0 1120 260"
+                  fill="none"
+                  preserveAspectRatio="xMaxYMid slice"
                   aria-hidden="true"
-                  className="absolute inset-0"
-                  style={{
-                    background:
-                      'linear-gradient(108deg, #3D155F 0%, #4B1C75 44%, rgba(75, 28, 117, 0.90) 56%, rgba(75, 28, 117, 0.32) 70%, rgba(75, 28, 117, 0.0) 84%)'
-                  }}
-                />
-                <div className="relative z-10 px-6 sm:px-8 py-6 sm:py-7 max-w-xl space-y-2.5">
+                >
+                  <path
+                    d="M880 268L982 14H1082L980 268Z"
+                    fill="#A77BCB"
+                    fillOpacity="0.10"
+                    stroke="#DDC9EB"
+                    strokeOpacity="0.32"
+                    strokeWidth="1.5"
+                  />
+                  <path
+                    d="M982 268L1054 88H1134L1062 268Z"
+                    fill="#C5A4DD"
+                    fillOpacity="0.12"
+                    stroke="#F1EAF8"
+                    strokeOpacity="0.38"
+                    strokeWidth="1.5"
+                  />
+                </svg>
+
+                <div className="relative z-10 max-w-xl space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.16em] text-white/85 uppercase">
                       <span className="h-[2px] w-6 bg-white/80 rounded-full" />
@@ -1590,6 +1714,74 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                       </div>
                     </div>
                   ))}
+                </div>
+              </section>
+
+              {/* Timeline Program */}
+              <section className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <Calendar className="h-5 w-5 text-[#4B1C75] shrink-0" aria-hidden="true" />
+                  <h3 className="text-[15px] font-extrabold text-[#241B2B]">
+                    Timeline Program
+                  </h3>
+                </div>
+
+                <div className="pt-2 grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3 items-stretch">
+                  {PROGRAM_TIMELINE_STAGES.map((stage, idx) => {
+                    const activeTimelineStageIndex =
+                      stats.total > 0 && stats.selesai === stats.total ? 4 : 2;
+                    const isCompleted = stage.index < activeTimelineStageIndex;
+                    const isActive = stage.index === activeTimelineStageIndex;
+
+                    return (
+                      <button
+                        key={stage.num}
+                        type="button"
+                        onClick={() => setSelectedTimelineModal(stage)}
+                        className={`relative rounded-2xl border p-3.5 shadow-2xs flex flex-col justify-between gap-1.5 text-left transition-all hover:border-[#8B3FC7] hover:shadow-md cursor-pointer group ${
+                          idx === PROGRAM_TIMELINE_STAGES.length - 1 ? 'col-span-2 sm:col-span-1' : ''
+                        } ${
+                          isActive
+                            ? 'border-[#8B3FC7] bg-[#F8F5FD]'
+                            : isCompleted
+                              ? 'border-[#DDC9EB] bg-white'
+                              : 'border-[#E8E1EF] bg-white'
+                        }`}
+                      >
+                        {isActive && (
+                          <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-[#8B3FC7] px-2.5 py-0.5 text-[10px] font-bold text-white whitespace-nowrap shadow-xs">
+                            Tahap Saat Ini
+                          </span>
+                        )}
+
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`h-8 w-8 rounded-lg shrink-0 flex items-center justify-center text-xs font-extrabold tabular-nums transition-colors ${
+                              isActive
+                                ? 'bg-[#8B3FC7] text-white'
+                                : isCompleted
+                                  ? 'bg-[#4B1C75] text-white'
+                                  : 'bg-[#F1EAF8] text-[#4B1C75]'
+                            }`}
+                          >
+                            {isCompleted ? <Check className="h-4 w-4 stroke-[2.5]" /> : stage.num}
+                          </span>
+
+                          <span className="text-[11px] sm:text-[12px] font-bold text-[#241B2B] group-hover:text-[#32114E] leading-tight min-w-0">
+                            {stage.title}
+                          </span>
+                        </div>
+
+                        <div
+                          className={`text-[10.5px] leading-snug ${
+                            isActive ? 'text-[#4B1C75] font-medium' : 'text-[#756B7D]'
+                          }`}
+                        >
+                          {stage.subtitle}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </section>
             </div>
@@ -2114,7 +2306,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        <div className="grid grid-cols-1 gap-4">
                           {[1, 2, 3, 4, 5, 6, 7, 8].map(stepNum => {
                             const normalizedRevs = normalizeGasReviews(selectedCircle.reviews);
                             const docGroups = buildStepDocumentGroups(
@@ -2345,6 +2537,138 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
           );
         })}
       </nav>
+
+      {/* Timeline Stage Detail Modal */}
+      {selectedTimelineModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#241B2B]/75 backdrop-blur-xs p-4"
+          onClick={() => setSelectedTimelineModal(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-white shadow-2xl overflow-hidden flex flex-col border border-[#E8E1EF]"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[#E8E1EF] bg-[#F8F5FD]">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-10 w-10 rounded-xl bg-[#4B1C75] text-white flex items-center justify-center text-sm font-extrabold shrink-0">
+                  {selectedTimelineModal.num}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[15px] font-extrabold text-[#241B2B] truncate">
+                    {selectedTimelineModal.title}
+                  </div>
+                  <div className="text-xs font-semibold text-[#756B7D]">
+                    {selectedTimelineModal.subtitle}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedTimelineModal(null)}
+                className="p-1.5 rounded-lg text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              <div className="space-y-2">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-[#756B7D]">
+                  Deskripsi Tahap Program
+                </div>
+                <p className="text-xs sm:text-sm text-[#241B2B] leading-relaxed">
+                  {selectedTimelineModal.index === 1 &&
+                    'Tahap awal pendaftaran dan verifikasi identitas Circle, Leader, Facilitator, serta anggota tim konvensi AICON 2027.'}
+                  {selectedTimelineModal.index === 2 &&
+                    'Penyusunan dokumen Risalah 8-Step PDCA secara bertahap (Step 1 s.d. Step 8) oleh Circle dengan pendampingan Fasilitator.'}
+                  {selectedTimelineModal.index === 3 &&
+                    'Sesi review, bimbingan, dan penjadwalan pendampingan khusus yang diatur oleh Komite QCC HC untuk memastikan kesiapan dokumen Circle.'}
+                  {selectedTimelineModal.index === 4 &&
+                    'Penilaian kelayakan risalah dan presentasi seleksi babak awal oleh panel juri ahli AICON 2027.'}
+                  {selectedTimelineModal.index === 5 &&
+                    'Konvensi puncak presentasi final dan pengumuman peraih penghargaan inovasi terbaik AICON 2027.'}
+                </p>
+              </div>
+
+              {selectedTimelineModal.index === 3 ? (
+                <div className="rounded-xl border border-[#DDC9EB] bg-[#F8F5FD] p-4 space-y-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#4B1C75]">
+                      <Calendar className="h-4 w-4" />
+                      <span>Jadwal Pendampingan (Komite QCC HC)</span>
+                    </div>
+                    <span className="inline-flex items-center rounded-full bg-[#E8F8F0] text-[#15803D] px-2.5 py-0.5 text-[10.5px] font-bold">
+                      Resmi Ditetapkan
+                    </span>
+                  </div>
+
+                  <p className="text-[11.5px] text-[#756B7D] leading-relaxed">
+                    Jadwal dan sesi pendampingan khusus ini diatur langsung oleh Komite QCC HC untuk Unit <strong>{picUnitLabel}</strong>.
+                  </p>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] font-bold text-[#241B2B]">
+                      Pilih Tanggal Pendampingan HC:
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="date"
+                        value={pendampinganDate}
+                        onChange={e => setPendampinganDate(e.target.value)}
+                        className="h-10 rounded-xl border border-[#E8E1EF] bg-white px-3 text-xs font-bold text-[#241B2B] focus:border-[#8B3FC7] focus:outline-hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
+                            localStorage.setItem(PENDAMPINGAN_STORAGE_KEY, pendampinganDate);
+                          } catch {
+                            // ignore storage errors
+                          }
+                          setPendampinganNotice(`Jadwal pendampingan berhasil disimpan pada tanggal ${pendampinganDate}.`);
+                          setTimeout(() => setPendampinganNotice(null), 4000);
+                        }}
+                        className="rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-4 py-2 text-xs font-bold transition-colors shadow-xs"
+                      >
+                        Simpan Jadwal
+                      </button>
+                    </div>
+                  </div>
+
+                  {pendampinganNotice && (
+                    <div className="rounded-lg bg-[#E8F8F0] border border-[#BBF7D0] p-2.5 text-xs font-semibold text-[#15803D]">
+                      {pendampinganNotice}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FC] p-4 space-y-2">
+                  <div className="text-xs font-bold text-[#241B2B]">Status Pelaksanaan</div>
+                  <div className="text-xs text-[#756B7D] leading-relaxed">
+                    {selectedTimelineModal.index < (stats.total > 0 && stats.selesai === stats.total ? 4 : 2)
+                      ? 'Tahap ini telah selesai dijalankan oleh seluruh Circle pada unit ini.'
+                      : selectedTimelineModal.index === (stats.total > 0 && stats.selesai === stats.total ? 4 : 2)
+                      ? 'Tahap aktif saat ini yang sedang berjalan.'
+                      : 'Tahap berikutnya dalam rangkaian konvensi AICON 2027.'}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-3.5 border-t border-[#E8E1EF] bg-[#F8F5FD] flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectedTimelineModal(null)}
+                className="rounded-xl bg-[#4B1C75] hover:bg-[#3D155F] text-white px-5 py-2 text-xs font-bold transition-colors"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Read-Only Version History Drawer */}
       <DocumentVersionHistoryModal

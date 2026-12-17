@@ -24,7 +24,6 @@ import {
   WorkflowActorRole
 } from '../../types/risalahDomain';
 import {
-  canDeptHeadApprove,
   getActiveOrApprovedVersion,
   getLatestFacilitatorReview,
   verifyVersionSnapshotIntegrity
@@ -35,7 +34,6 @@ interface RisalahGovernancePanelProps {
   finalReviewReport: FinalReviewReport;
   onSubmitSnapshot: () => void;
   onFacilitatorDecision: (decision: 'LULUS_REVIEW' | 'PERLU_REVISI', comment: string) => void;
-  onDeptHeadDecision: (decision: 'APPROVED' | 'REJECTED', comment: string) => void;
   onResolveDependency: (
     dependencyId: string,
     actorRole: WorkflowActorRole,
@@ -66,7 +64,6 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
   finalReviewReport,
   onSubmitSnapshot,
   onFacilitatorDecision,
-  onDeptHeadDecision,
   onResolveDependency,
   onNavigateToStep
 }) => {
@@ -90,9 +87,6 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
   const latestFacReview = submittedVersion
     ? getLatestFacilitatorReview(workflowState, submittedVersion.versionId)
     : null;
-  const deptHeadEligibility = submittedVersion
-    ? canDeptHeadApprove(workflowState, submittedVersion.versionId)
-    : { allowed: false, reason: 'Belum ada versi pengajuan aktif.', latestFacilitatorReview: null };
 
   const openDependencies = workflowState.dependencies.filter(d => d.status === 'OPEN');
   const resolvedDependencies = workflowState.dependencies.filter(d => d.status === 'RESOLVED');
@@ -336,16 +330,16 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                     type="text"
                     value={reviewComment}
                     onChange={e => setReviewComment(e.target.value)}
-                    placeholder="Tambahkan catatan review Fasilitator atau keputusan Department Head..."
+                    placeholder="Tambahkan catatan review Fasilitator..."
                     className="w-full rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs text-[#241B2B] outline-none focus:border-[#8B3FC7]"
                   />
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                <div className="pt-1">
                   {/* Facilitator Review */}
                   <div className="rounded-lg border border-[#E8E1EF] bg-white p-3 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#241B2B]">1. Review Fasilitator</span>
+                      <span className="text-xs font-bold text-[#241B2B]">Review &amp; Approval Fasilitator</span>
                       {latestFacReview && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
                           Terbaru: {latestFacReview.decision}
@@ -374,49 +368,6 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                         className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-40"
                       >
                         Perlu Revisi
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Department Head Approval */}
-                  <div className="rounded-lg border border-[#E8E1EF] bg-white p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#241B2B]">2. Approval Department Head</span>
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                          deptHeadEligibility.allowed
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {deptHeadEligibility.allowed ? 'Siap Disetujui' : 'Terkunci'}
-                      </span>
-                    </div>
-                    {!deptHeadEligibility.allowed && deptHeadEligibility.reason && (
-                      <p className="text-[10px] text-[#756B7D] leading-relaxed">{deptHeadEligibility.reason}</p>
-                    )}
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={!deptHeadEligibility.allowed}
-                        onClick={() => {
-                          onDeptHeadDecision('APPROVED', reviewComment);
-                          setReviewComment('');
-                        }}
-                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
-                      >
-                        Approve Versi
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!submittedVersion}
-                        onClick={() => {
-                          onDeptHeadDecision('REJECTED', reviewComment);
-                          setReviewComment('');
-                        }}
-                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-40"
-                      >
-                        Kembalikan Revisi
                       </button>
                     </div>
                   </div>
@@ -506,7 +457,6 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                               >
                                 <option value="CIRCLE_LEADER">Peran: Circle Leader</option>
                                 <option value="FACILITATOR">Peran: Facilitator</option>
-                                <option value="DEPT_HEAD">Peran: Dept Head</option>
                                 <option value="COMMITTEE">Peran: Committee</option>
                                 <option value="CIRCLE_MEMBER">Peran: Member (Terbatas)</option>
                               </select>

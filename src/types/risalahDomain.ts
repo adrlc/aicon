@@ -319,7 +319,6 @@ export type WorkflowActorRole =
   | 'CIRCLE_LEADER'
   | 'CIRCLE_MEMBER'
   | 'FACILITATOR'
-  | 'DEPT_HEAD'
   | 'COMMITTEE';
 
 export interface WorkflowActor {
@@ -363,21 +362,6 @@ export interface FacilitatorReviewRecord {
   reviewerId: string;
   reviewerName: string;
   reviewerRole: 'FACILITATOR';
-  comment: string;
-  timestamp: string;
-}
-
-export type DeptHeadDecision = 'APPROVED' | 'REJECTED';
-
-export interface DeptHeadApprovalRecord {
-  approvalId: string;
-  sequence: number;
-  versionId: string;
-  decision: DeptHeadDecision;
-  approverId: string;
-  approverName: string;
-  approverRole: 'DEPT_HEAD';
-  facilitatorReviewId: string | null;
   comment: string;
   timestamp: string;
 }
@@ -478,7 +462,6 @@ export interface RisalahWorkflowState {
   historicalApprovedVersionIds: string[];
   versions: Record<string, RisalahVersionRecord>;
   facilitatorReviews: FacilitatorReviewRecord[];
-  deptHeadApprovals: DeptHeadApprovalRecord[];
   dependencies: DependencyImpactRecord[];
   auditLog: WorkflowAuditEntry[];
 }

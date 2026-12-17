@@ -108,8 +108,8 @@ export function runFinalReview(input: RunFinalReviewInput): FinalReviewReport {
           entityType: 'RisalahWorkflow',
           entityId: activeVersion.versionId,
           title: 'Perubahan pasca-approval memerlukan pengajuan ulang',
-          message: `Versi v${activeVersion.versionNumber} mengubah dokumen yang sebelumnya telah disetujui. Approval lama tidak lagi aktif hingga proses submit, review Fasilitator, dan approval Department Head diselesaikan kembali.`,
-          actionHint: 'Ajukan versi terbaru untuk review Fasilitator dan re-approval Department Head.',
+          message: `Versi v${activeVersion.versionNumber} mengubah dokumen yang sebelumnya telah disetujui. Persetujuan lama tidak lagi aktif hingga proses submit dan review Fasilitator diselesaikan kembali.`,
+          actionHint: 'Ajukan versi terbaru untuk review ulang Fasilitator.',
           blocksApproval: false
         })
       );

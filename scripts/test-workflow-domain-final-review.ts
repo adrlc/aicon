@@ -13,11 +13,9 @@ import {
   normalizeRisalahToDomain
 } from '../src/services/risalahDomainAdapter';
 import {
-  canDeptHeadApprove,
   createInitialWorkflowState,
   getActiveOrApprovedVersion,
   getLatestFacilitatorReview,
-  recordDeptHeadApproval,
   recordFacilitatorReview,
   saveWorkingDraft,
   submitVersionForReview,
@@ -53,12 +51,6 @@ const FACILITATOR: WorkflowActor = {
   actorId: 'EMP-101004',
   actorName: 'Bambang Wibowo',
   role: 'FACILITATOR'
-};
-
-const DEPT_HEAD: WorkflowActor = {
-  actorId: 'EMP-100012',
-  actorName: 'Ir. H. Gunawan Soedirgo',
-  role: 'DEPT_HEAD'
 };
 
 function buildCompleteRisalahPayload(): RisalahRawPayload {
@@ -362,25 +354,16 @@ function runAllTests() {
       actor: FACILITATOR,
       comment: 'Metodologi lengkap dan konsisten.'
     });
-    assert(facOk.ok && facOk.state.status === 'LULUS_REVIEW', 'S1.2: Facilitator LULUS_REVIEW succeeds on v1');
+    assert(facOk.ok && facOk.state.status === 'APPROVED', 'S1.2: Facilitator LULUS_REVIEW approves v1 directly');
     wf = facOk.state;
-
-    const dhOk = recordDeptHeadApproval(wf, {
-      versionId: v1Id,
-      decision: 'APPROVED',
-      actor: DEPT_HEAD,
-      comment: 'Disetujui untuk konvensi.'
-    });
-    assert(dhOk.ok && dhOk.state.status === 'APPROVED', 'S1.3: Dept Head APPROVED succeeds after Facilitator LULUS_REVIEW');
-    wf = dhOk.state;
-    assert(wf.approvedVersionId === v1Id, 'S1.4: approvedVersionId equals v1 while APPROVED');
-    assert(wf.historicalApprovedVersionIds.includes(v1Id), 'S1.5: v1 recorded in historicalApprovedVersionIds');
+    assert(wf.approvedVersionId === v1Id, 'S1.3: approvedVersionId equals v1 while APPROVED');
+    assert(wf.historicalApprovedVersionIds.includes(v1Id), 'S1.4: v1 recorded in historicalApprovedVersionIds');
 
     // Final Review on complete approved v1 should have 0 Critical and 0 Required
     const frApproved = runFinalReview({ workflowState: wf });
     assert(
       frApproved.evaluatedVersionId === v1Id && frApproved.summary.canApprove,
-      'S1.6: Final Review on complete approved v1 evaluates v1 and passes approval checks',
+      'S1.5: Final Review on complete approved v1 evaluates v1 and passes approval checks',
       `critical=${frApproved.summary.criticalCount}, required=${frApproved.summary.requiredCount}`
     );
 
@@ -389,30 +372,30 @@ function runAllTests() {
     payloadV2.draftValues[1].theme = 'Tema revisi pasca approval (v2)';
     wf = saveWorkingDraft(wf, payloadV2, LEADER);
 
-    assert(wf.status === 'PERLU_REAPPROVAL', 'S1.7: Edit after approval transitions status to PERLU_REAPPROVAL');
-    assert(wf.approvedVersionId === null, 'S1.8: Active approvedVersionId is cleared (null) on PERLU_REAPPROVAL');
-    assert(wf.historicalApprovedVersionIds.includes(v1Id), 'S1.9: Historical approved v1 is preserved in history');
-    assert(wf.currentEditableVersionId !== v1Id, 'S1.10: New editable version v2 created distinct from v1');
+    assert(wf.status === 'PERLU_REAPPROVAL', 'S1.6: Edit after approval transitions status to PERLU_REAPPROVAL');
+    assert(wf.approvedVersionId === null, 'S1.7: Active approvedVersionId is cleared (null) on PERLU_REAPPROVAL');
+    assert(wf.historicalApprovedVersionIds.includes(v1Id), 'S1.8: Historical approved v1 is preserved in history');
+    assert(wf.currentEditableVersionId !== v1Id, 'S1.9: New editable version v2 created distinct from v1');
 
     const resolvedActive = getActiveOrApprovedVersion(wf);
     assert(
       resolvedActive.versionId === wf.currentEditableVersionId && resolvedActive.versionId !== v1Id,
-      'S1.11: getActiveOrApprovedVersion returns v2, NEVER stale approved v1'
+      'S1.10: getActiveOrApprovedVersion returns v2, NEVER stale approved v1'
     );
 
     const frPostEdit = runFinalReview({ workflowState: wf });
     assert(
       frPostEdit.evaluatedVersionId === wf.currentEditableVersionId && !frPostEdit.usedStaleApprovedVersion,
-      'S1.12: Final Review evaluates latest v2 and flags PERLU_REAPPROVAL warning (not stale v1)'
+      'S1.11: Final Review evaluates latest v2 and flags PERLU_REAPPROVAL warning (not stale v1)'
     );
     assert(
       frPostEdit.findings.some(f => f.code === 'WORKFLOW_REAPPROVAL_REQUIRED'),
-      'S1.13: Final Review includes WORKFLOW_REAPPROVAL_REQUIRED warning'
+      'S1.12: Final Review includes WORKFLOW_REAPPROVAL_REQUIRED warning'
     );
   }
 
   // -------------------------------------------------------------------------
-  // Scenario 2: Facilitator LULUS_REVIEW followed by PERLU_REVISI MUST block Dept Head Approval
+  // Scenario 2: Facilitator LULUS_REVIEW followed by PERLU_REVISI MUST revoke active approval
   // -------------------------------------------------------------------------
   {
     let wf = createInitialWorkflowState('CP00002', 'PRJ-2026-002', buildCompleteRisalahPayload(), LEADER);
@@ -425,7 +408,7 @@ function runAllTests() {
       actor: FACILITATOR,
       comment: 'Review awal lulus.'
     }).state;
-    assert(canDeptHeadApprove(wf, vid).allowed === true, 'S2.1: Dept Head allowed right after LULUS_REVIEW');
+    assert(wf.status === 'APPROVED' && wf.approvedVersionId === vid, 'S2.1: Facilitator LULUS_REVIEW activates approval');
 
     // Facilitator then issues PERLU_REVISI on the same version
     wf = recordFacilitatorReview(wf, {
@@ -437,18 +420,8 @@ function runAllTests() {
 
     const latestFac = getLatestFacilitatorReview(wf, vid);
     assert(latestFac?.decision === 'PERLU_REVISI', 'S2.2: Latest Facilitator review is PERLU_REVISI (not .some())');
-
-    const eligibility = canDeptHeadApprove(wf, vid);
-    assert(eligibility.allowed === false, 'S2.3: canDeptHeadApprove is strictly FALSE after PERLU_REVISI');
-
-    const attempt = recordDeptHeadApproval(wf, {
-      versionId: vid,
-      decision: 'APPROVED',
-      actor: DEPT_HEAD,
-      comment: 'Mencoba approve paksa'
-    });
-    assert(attempt.ok === false, 'S2.4: recordDeptHeadApproval REJECTS approval when latest Facilitator review is PERLU_REVISI');
-    assert(attempt.state.approvedVersionId === null, 'S2.5: approvedVersionId remains null after blocked approval');
+    assert(wf.status === 'PERLU_REVISI', 'S2.3: Workflow transitions to PERLU_REVISI');
+    assert(wf.approvedVersionId === null, 'S2.4: approvedVersionId is cleared after PERLU_REVISI');
   }
 
   // -------------------------------------------------------------------------

@@ -3,7 +3,7 @@ import { EMPLOYEE_MASTER } from '../services/circleService';
 
 export type WorkspaceSimulatedState =
   | 'DRAFT'                  // Pre-submission, editable profile & members
-  | 'AWAITING_REVIEW'        // Post-submission, locked, waiting for Facilitator/Dept Head
+  | 'AWAITING_REVIEW'        // Post-submission, locked, waiting for Facilitator
   | 'REVISION_REQUIRED'      // Feedback returned, needs changes in Risalah Step 3
   | 'PREPARING_RISALAH'      // Standard active state, Step 3 in progress
   | 'READY_FOR_NEXT_STAGE'   // Risalah approved, ready for convention presentation
@@ -16,12 +16,6 @@ export interface WorkspaceMockConfig {
   circleDataEditableUntilFinalSubmission: boolean;
   registrationStatus: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'ACTIVE';
   risalahStatus: 'NOT_STARTED' | 'IN_PROGRESS' | 'REVISION_REQUIRED' | 'UNDER_REVIEW' | 'APPROVED';
-  departmentHead: {
-    namaLengkap: string;
-    nip: string;
-    jabatan: string;
-    departemen: string;
-  };
   activeCycle: string;
   nextAction: {
     title: string;
@@ -39,7 +33,7 @@ export interface WorkspaceMockConfig {
   }[];
   reviewFeedbacks: {
     id: string;
-    reviewerRole: 'Facilitator QCC' | 'Department Head QCC' | 'Committee QCC';
+    reviewerRole: 'Facilitator QCC' | 'Committee QCC';
     reviewerName: string;
     date: string;
     status: 'REVISION_REQUIRED' | 'APPROVED' | 'NOTE';
@@ -66,12 +60,6 @@ export const WORKSPACE_PRESETS: Record<WorkspaceSimulatedState, WorkspaceMockCon
     registrationStatus: 'APPROVED',
     risalahStatus: 'IN_PROGRESS',
     activeCycle: 'AICON 2026 · Cycle 1',
-    departmentHead: {
-      namaLengkap: 'Ir. H. Gunawan Soedirgo',
-      nip: '100012',
-      jabatan: 'Division Head & Sponsor',
-      departemen: 'Operation & Manufacturing'
-    },
     nextAction: {
       title: 'Lanjutkan penyusunan Risalah PDCA',
       description: 'Tim Anda sedang menyusun Langkah 3: Analisis Faktor Penyebab. Lengkapi verifikasi 4M+1E sebelum beralih ke Langkah 4.',
@@ -106,12 +94,6 @@ export const WORKSPACE_PRESETS: Record<WorkspaceSimulatedState, WorkspaceMockCon
     registrationStatus: 'APPROVED',
     risalahStatus: 'REVISION_REQUIRED',
     activeCycle: 'AICON 2026 · Cycle 1',
-    departmentHead: {
-      namaLengkap: 'Ir. H. Gunawan Soedirgo',
-      nip: '100012',
-      jabatan: 'Division Head & Sponsor',
-      departemen: 'Operation & Manufacturing'
-    },
     nextAction: {
       title: 'Tinjau catatan revisi dan perbarui risalah',
       description: 'Facilitator meminta klarifikasi pada Langkah 3 (Analisis Faktor). Perbarui diagram sebab-akibat dengan data pendukung.',
@@ -135,16 +117,6 @@ export const WORKSPACE_PRESETS: Record<WorkspaceSimulatedState, WorkspaceMockCon
         relatedStep: 'Step 3: Analisis Faktor & Akar Masalah',
         stepNumber: 3,
         message: 'Mohon perbaiki diagram fishbone pada kategori Metode. Hubungan sebab-akibat kecepatan rute dan antrian barang perlu didukung data time-motion study.'
-      },
-      {
-        id: 'rf3',
-        reviewerRole: 'Department Head QCC',
-        reviewerName: 'Ir. H. Gunawan Soedirgo (Sponsor - Simulasi Demo)',
-        date: '19 Mar 2026, 09:15 WIB',
-        status: 'NOTE',
-        relatedStep: 'Step 1: Menentukan Tema & Target',
-        stepNumber: 1,
-        message: 'Pastikan penyesuaian tata letak rak diselaraskan dengan standar keselamatan gudang.'
       }
     ]
   },
@@ -156,12 +128,6 @@ export const WORKSPACE_PRESETS: Record<WorkspaceSimulatedState, WorkspaceMockCon
     registrationStatus: 'DRAFT',
     risalahStatus: 'NOT_STARTED',
     activeCycle: 'AICON 2026 · Cycle 1',
-    departmentHead: {
-      namaLengkap: 'Ir. H. Gunawan Soedirgo',
-      nip: '100012',
-      jabatan: 'Division Head & Sponsor',
-      departemen: 'Operation & Manufacturing'
-    },
     nextAction: {
       title: 'Lengkapi dan verifikasi susunan Circle',
       description: 'Pendaftaran circle Anda dalam status draf. Anda dapat menyunting nama circle dan komposisi anggota sebelum diajukan ke komite.',
@@ -184,12 +150,6 @@ export const WORKSPACE_PRESETS: Record<WorkspaceSimulatedState, WorkspaceMockCon
     registrationStatus: 'SUBMITTED',
     risalahStatus: 'UNDER_REVIEW',
     activeCycle: 'AICON 2026 · Cycle 1',
-    departmentHead: {
-      namaLengkap: 'Ir. H. Gunawan Soedirgo',
-      nip: '100012',
-      jabatan: 'Division Head & Sponsor',
-      departemen: 'Operation & Manufacturing'
-    },
     nextAction: {
       title: 'Menunggu Verifikasi Komite QCC',
       description: 'Berkas registrasi telah diajukan. Komposisi anggota terkunci selama proses audit kepatuhan oleh Komite AICON.',
@@ -223,15 +183,9 @@ export const WORKSPACE_PRESETS: Record<WorkspaceSimulatedState, WorkspaceMockCon
     registrationStatus: 'APPROVED',
     risalahStatus: 'APPROVED',
     activeCycle: 'AICON 2026 · Cycle 1',
-    departmentHead: {
-      namaLengkap: 'Ir. H. Gunawan Soedirgo',
-      nip: '100012',
-      jabatan: 'Division Head & Sponsor',
-      departemen: 'Operation & Manufacturing'
-    },
     nextAction: {
       title: 'Tidak ada tindakan yang diperlukan saat ini',
-      description: 'Dokumentasi risalah telah diverifikasi oleh Facilitator dan Department Head. Menunggu pengumuman jadwal konvensi.',
+      description: 'Dokumentasi risalah telah diverifikasi oleh Facilitator. Menunggu pengumuman jadwal konvensi.',
       actionLabel: 'Lihat Risalah Lengkap',
       targetTab: 'risalah',
       isImplemented: true
@@ -262,12 +216,6 @@ export const WORKSPACE_PRESETS: Record<WorkspaceSimulatedState, WorkspaceMockCon
     registrationStatus: 'APPROVED',
     risalahStatus: 'NOT_STARTED',
     activeCycle: 'AICON 2026 · Cycle 1',
-    departmentHead: {
-      namaLengkap: 'Ir. H. Gunawan Soedirgo',
-      nip: '100012',
-      jabatan: 'Division Head & Sponsor',
-      departemen: 'Operation & Manufacturing'
-    },
     nextAction: {
       title: 'Inisialisasi Dokumentasi Risalah',
       description: 'Circle Anda telah disetujui. Silakan mulai menyusun Langkah 1 (Menentukan Tema dan Sasaran).',

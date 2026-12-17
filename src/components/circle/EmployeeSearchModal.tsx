@@ -128,8 +128,6 @@ export const EmployeeSearchModal: React.FC<EmployeeSearchModalProps> = ({
       ? 'Circle Leader'
       : roleTarget === 'facilitator'
       ? 'Facilitator'
-      : roleTarget === 'deptHead'
-      ? 'Department Head'
       : roleTarget === 'member'
       ? 'Anggota Circle'
       : 'Karyawan';
