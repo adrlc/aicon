@@ -1,7 +1,8 @@
 // src/data/mockCommitteeSsfCircles.ts
-// Dataset simulasi 10 Circle untuk Unit Usaha SSF SPIN ON (Lokasi: SS-TGR, PIC: Joko Supriyanto).
-// Digunakan untuk preview & validasi Dashboard Monitoring-Only Komite QCC AICON 2027
-// tanpa menimpa data live Google Sheets.
+// Dataset simulasi lengkap untuk 12 Unit Usaha Komite QCC AICON 2027 (15 Circle per Unit = 180 Circle)
+// + 1 akun Super Komite (Semua Unit).
+// Alur review sesuai ketentuan terbaru: hanya sampai Fasilitator (tanpa Dept Head).
+// Catatan: Nama PIC selain Joko Supriyanto (SSF SPIN ON) dapat diganti kapan saja pada daftar COMMITTEE_UNIT_SPECS di bawah.
 
 import type { CircleMember, CircleUser, Employee } from '../types/circle';
 import type {
@@ -10,18 +11,195 @@ import type {
   GasReviewerCircleItem
 } from '../services/gasApi';
 
-export const MOCK_COMMITTEE_JOKO_USER: CircleUser = {
-  userId: 'USR-COM-SSF-SPINON',
-  username: 'com_ssf_spin_on',
+export interface CommitteeUnitSpec {
+  unitCode: string;
+  picUnit: string;
+  lokasi: string;
+  subDivisi: string;
+  divisi: string;
+  username: string;
+  picName: string;
+  picEmail: string;
+  departments: string[];
+  /** Jumlah Circle per status dari total 15 Circle: [selesai, onTrack, perluPerhatian, terlambat] */
+  statusSplit: [number, number, number, number];
+}
+
+export const COMMITTEE_UNIT_SPECS: CommitteeUnitSpec[] = [
+  {
+    unitCode: 'SSE',
+    picUnit: 'SSF ELEMENT',
+    lokasi: 'SS-E/T',
+    subDivisi: 'SSF ELEMENT',
+    divisi: 'Manufacturing',
+    username: 'com_ssf_element',
+    picName: 'Budi Santoso',
+    picEmail: 'budi.santoso@adr-group.com',
+    departments: ['Pleating Line', 'Curing & Oven', 'Quality Control', 'Engineering', 'Maintenance'],
+    statusSplit: [2, 8, 3, 2]
+  },
+  {
+    unitCode: 'SSP',
+    picUnit: 'SSF P5',
+    lokasi: 'SS-P5',
+    subDivisi: 'SSF P5',
+    divisi: 'Manufacturing',
+    username: 'com_ssf_p5',
+    picName: 'Andi Wijaya',
+    picEmail: 'andi.wijaya@adr-group.com',
+    departments: ['Plant 5 Assembly', 'Injection Molding', 'Quality Control', 'PPIC & Logistik', 'Maintenance'],
+    statusSplit: [1, 9, 3, 2]
+  },
+  {
+    unitCode: 'SSF',
+    picUnit: 'SSF SPIN ON',
+    lokasi: 'SS-TGR',
+    subDivisi: 'SSF SPIN ON',
+    divisi: 'Manufacturing',
+    username: 'com_ssf_spin_on',
+    picName: 'Joko Supriyanto',
+    picEmail: 'joko.supriyanto@adr-group.com',
+    departments: ['Quality Control', 'Engineering', 'Spin-On Assembly', 'Maintenance', 'Stamping & Press', 'Welding Line', 'PPIC & Logistik', 'HRGA & Safety'],
+    statusSplit: [2, 8, 3, 2]
+  },
+  {
+    unitCode: 'SSO',
+    picUnit: 'SSO',
+    lokasi: 'SS-TGR-NF',
+    subDivisi: 'SSO',
+    divisi: 'Manufacturing',
+    username: 'com_sso',
+    picName: 'Dedi Kurniawan',
+    picEmail: 'dedi.kurniawan@adr-group.com',
+    departments: ['Non-Filter Production', 'Metal Forming', 'Quality Assurance', 'Engineering', 'Warehouse'],
+    statusSplit: [1, 7, 4, 3]
+  },
+  {
+    unitCode: 'DB',
+    picUnit: 'DB',
+    lokasi: 'DJB-TGR',
+    subDivisi: 'DB',
+    divisi: 'Manufacturing',
+    username: 'com_db',
+    picName: 'Hendra Gunawan',
+    picEmail: 'hendra.gunawan@adr-group.com',
+    departments: ['Radiator Assembly', 'Brazing & Furnace', 'Quality Control', 'Maintenance', 'PPIC'],
+    statusSplit: [2, 7, 3, 3]
+  },
+  {
+    unitCode: 'HPK',
+    picUnit: 'HPK / HPSC',
+    lokasi: 'HYP-KAROSERI',
+    subDivisi: 'HPK / HPSC',
+    divisi: 'Manufacturing',
+    username: 'com_hpk_hpsc',
+    picName: 'Slamet Riyadi',
+    picEmail: 'slamet.riyadi@adr-group.com',
+    departments: ['Karoseri Fabrication', 'Painting & Finishing', 'Hydraulic Assembly', 'Quality Control', 'Engineering'],
+    statusSplit: [3, 8, 2, 2]
+  },
+  {
+    unitCode: 'HPM',
+    picUnit: 'HPME',
+    lokasi: 'HYP-ME',
+    subDivisi: 'HPME',
+    divisi: 'Manufacturing',
+    username: 'com_hpme',
+    picName: 'Rudi Hartono',
+    picEmail: 'rudi.hartono@adr-group.com',
+    departments: ['Machining CNC', 'Tooling & Dies', 'Heat Treatment', 'Quality Control', 'Maintenance'],
+    statusSplit: [1, 8, 4, 2]
+  },
+  {
+    unitCode: 'RUP',
+    picUnit: 'RUP',
+    lokasi: 'RUP-TGR',
+    subDivisi: 'RUP',
+    divisi: 'Manufacturing',
+    username: 'com_rup',
+    picName: 'Eko Prasetyo',
+    picEmail: 'eko.prasetyo@adr-group.com',
+    departments: ['Rubber Mixing', 'Compression Molding', 'Lab & QC Rubber', 'Engineering', 'PPIC'],
+    statusSplit: [2, 6, 4, 3]
+  },
+  {
+    unitCode: 'HEP',
+    picUnit: 'SS HEP',
+    lokasi: 'KAPUK',
+    subDivisi: 'SS HEP',
+    divisi: 'Manufacturing',
+    username: 'com_ss_hep',
+    picName: 'Tri Wahyudi',
+    picEmail: 'tri.wahyudi@adr-group.com',
+    departments: ['Heavy Equipment Filter', 'Seaming & Crimping', 'Quality Control', 'Warehouse Kapuk', 'Maintenance'],
+    statusSplit: [1, 9, 2, 3]
+  },
+  {
+    unitCode: 'PHI',
+    picUnit: 'PHI',
+    lokasi: 'PHI-TGR',
+    subDivisi: 'PHI',
+    divisi: 'Manufacturing',
+    username: 'com_phi',
+    picName: 'Agus Setiawan',
+    picEmail: 'agus.setiawan@adr-group.com',
+    departments: ['Plastics Injection', 'Blow Molding', 'Quality Assurance', 'Mold Maintenance', 'PPIC'],
+    statusSplit: [2, 8, 3, 2]
+  },
+  {
+    unitCode: 'PTC',
+    picUnit: 'PTC',
+    lokasi: 'PTC-TANGERANG',
+    subDivisi: 'PTC',
+    divisi: 'Manufacturing',
+    username: 'com_ptc',
+    picName: 'Wahyudi Rahman',
+    picEmail: 'wahyudi.rahman@adr-group.com',
+    departments: ['Tube Mill', 'Cutting & Bending', 'Quality Control', 'Engineering', 'Logistik'],
+    statusSplit: [1, 8, 3, 3]
+  },
+  {
+    unitCode: 'MD',
+    picUnit: 'MD',
+    lokasi: 'MD-TGR',
+    subDivisi: 'MD',
+    divisi: 'Manufacturing',
+    username: 'com_md',
+    picName: 'Fajar Nugroho',
+    picEmail: 'fajar.nugroho@adr-group.com',
+    departments: ['Mold Design', 'EDM & Wirecut', 'Fitting & Trial', 'Quality Control', 'Admin & PPIC'],
+    statusSplit: [2, 7, 4, 2]
+  }
+];
+
+export const MOCK_COMMITTEE_SUPER_USER: CircleUser = {
+  userId: 'USR-COM-ALL',
+  username: 'committee_qcc',
   role: 'COMMITTEE',
-  circleId: 'SSF SPIN ON',
-  participationId: 'PIC-SSF-SPINON',
-  leaderEmployeeId: 'EMP-COM-JOKO',
-  email: 'joko.supriyanto@adr-group.com',
-  circleName: 'Joko Supriyanto',
-  picUnit: 'SSF SPIN ON',
-  lokasi: 'SS-TGR'
+  circleId: 'ALL',
+  participationId: 'PIC-ALL-UNITS',
+  leaderEmployeeId: 'EMP-COM-ALL',
+  email: 'committee.aicon@adr-group.com',
+  circleName: 'Komite QCC (Semua Unit)',
+  picUnit: 'ALL',
+  lokasi: ''
 };
+
+export const MOCK_COMMITTEE_PIC_ACCOUNTS: CircleUser[] = COMMITTEE_UNIT_SPECS.map((spec, idx) => ({
+  userId: spec.picUnit === 'SSF SPIN ON' ? 'USR-COM-SSF-SPINON' : `USR-COM-${spec.unitCode}`,
+  username: spec.username,
+  role: 'COMMITTEE',
+  circleId: spec.picUnit,
+  participationId: `PIC-${spec.unitCode}`,
+  leaderEmployeeId: `EMP-COM-${String(idx + 1).padStart(3, '0')}`,
+  email: spec.picEmail,
+  circleName: spec.picName,
+  picUnit: spec.picUnit,
+  lokasi: spec.lokasi
+}));
+
+export const MOCK_COMMITTEE_JOKO_USER: CircleUser =
+  MOCK_COMMITTEE_PIC_ACCOUNTS.find(u => u.picUnit === 'SSF SPIN ON') || MOCK_COMMITTEE_PIC_ACCOUNTS[0];
 
 const STEP_FILE_SLUGS: Record<number, string> = {
   1: 'Step1_Menentukan_Tema',
@@ -56,9 +234,90 @@ const STEP_DATES: Record<number, string> = {
   8: '2026-12-14T16:05:00+07:00'
 };
 
+const CIRCLE_NAME_POOL = [
+  'Prima',
+  'Sigma',
+  'Cendekia',
+  'Kaizen',
+  'Vortex',
+  'Catalyst',
+  'Andromeda',
+  'Horizon',
+  'Solid',
+  'Momentum',
+  'Sinergi',
+  'Optima',
+  'Dinamis',
+  'Karya',
+  'Inovatif'
+];
+
+const LEADER_NAME_POOL = [
+  'Dewi Lestari',
+  'Adit Pratama',
+  'Nadia Putri',
+  'Ilham Satria',
+  'Bagas Nugroho',
+  'Siti Rahma',
+  'Bima Ananta',
+  'Rizky Maulana',
+  'Fajar Hidayat',
+  'Ayu Wulandari',
+  'Galih Ramadhan',
+  'Larasati Ningrum',
+  'Yusuf Pratama',
+  'Putra Mahendra',
+  'Salsa Bila'
+];
+
+const FACILITATOR_NAME_POOL = [
+  'Muhamad Rizki Saputra',
+  'Hendri Kurniawan',
+  'Wahyu Setiawan',
+  'Agung Prasetyo',
+  'Rina Oktaviani'
+];
+
+const MEMBER_NAME_POOL = [
+  'Arif Budiman',
+  'Deni Kurnia',
+  'Fitri Handayani',
+  'Novi Kartika',
+  'Reza Pahlevi',
+  'Hendra Wijaya',
+  'Tika Amelia',
+  'Bayu Saputra',
+  'Roni Hermawan',
+  'Samsul Arifin',
+  'Eko Purnomo',
+  'Dimas Prayoga',
+  'Andi Firmansyah',
+  'Rian Hidayat',
+  'Teguh Santoso',
+  'Yoga Pratama',
+  'Indra Lesmana',
+  'Nurfadilah',
+  'Candra Wijaya',
+  'Taufik Rahman'
+];
+
+const REVISION_COMMENTS = [
+  'Mohon lengkapi estimasi biaya poka-yoke dan target tanggal selesai pada tabel rencana penanggulangan.',
+  'Penyebab dominan belum didukung bukti data lead-time 3 bulan terakhir. Mohon diperbaiki dan unggah V2.',
+  'Tambahkan grafik perbandingan defect sebelum & sesudah perbaikan beserta validasi pengukuran lapangan.',
+  'Diagram fishbone perlu diperdalam sampai akar penyebab teknis (5-Why) yang terverifikasi.'
+];
+
+const APPROVED_COMMENTS = [
+  'Dokumen lengkap, analisa data kuat dan sesuai metodologi QCC 8-Step. Lulus review Fasilitator.',
+  'Implementasi before-after terdokumentasi rapi dan target perbaikan tercapai sesuai rencana.',
+  'Standar kerja (IK) sudah terbit dan disosialisasikan ke seluruh shift. Lulus seluruh 8-Step.'
+];
+
 function makeEmp(
   nip: string,
   namaLengkap: string,
+  spec: CommitteeUnitSpec,
   departemen: string,
   jabatan: string,
   levelJabatan: Employee['levelJabatan']
@@ -68,81 +327,44 @@ function makeEmp(
     nip,
     namaLengkap,
     namaPanggilan: namaLengkap.split(' ')[0],
-    divisi: 'Manufacturing',
-    subDivisi: 'SSF SPIN ON',
+    divisi: spec.divisi,
+    subDivisi: spec.subDivisi,
     departemen,
     jabatan,
     levelJabatan,
-    lokasi: 'SS-TGR',
-    picUnit: 'SSF SPIN ON'
+    lokasi: spec.lokasi,
+    picUnit: spec.picUnit
   };
 }
 
-function makeMembers(
-  pid: string,
-  leader: Employee,
-  extraNames: { nip: string; nama: string; jabatan: string }[]
-): { member: CircleMember; employee: Employee }[] {
-  const list: { member: CircleMember; employee: Employee }[] = [
-    {
-      member: {
-        participationId: pid,
-        employeeId: leader.employeeId,
-        memberRole: 'LEADER',
-        addedAt: '2026-07-02T08:00:00+07:00',
-        addedBy: leader.namaLengkap
-      },
-      employee: leader
-    }
-  ];
-
-  extraNames.forEach((m, idx) => {
-    const emp = makeEmp(m.nip, m.nama, leader.departemen, m.jabatan, 'Operator');
-    list.push({
-      member: {
-        participationId: pid,
-        employeeId: emp.employeeId,
-        memberRole: 'MEMBER',
-        addedAt: `2026-07-0${Math.min(9, idx + 3)}T08:30:00+07:00`,
-        addedBy: leader.namaLengkap
-      },
-      employee: emp
-    });
-  });
-
-  return list;
-}
-
-function buildFiles(
+function buildFilesForCircle(
   circleSlug: string,
   pid: string,
   leaderName: string,
   maxStep: number,
-  options?: {
-    multiVersionSteps?: number[];
-    pptSteps?: number[];
-  }
+  multiVersionSteps: number[],
+  pptSteps: number[]
 ): GasEvidenceFile[] {
   const files: GasEvidenceFile[] = [];
-  const multiSteps = new Set(options?.multiVersionSteps || []);
-  const pptSteps = new Set(options?.pptSteps || []);
+  const multiSet = new Set(multiVersionSteps);
+  const pptSet = new Set(pptSteps);
 
   for (let s = 1; s <= maxStep; s += 1) {
-    const isPpt = pptSteps.has(s);
+    const isPpt = pptSet.has(s);
     const ext = isPpt ? 'pptx' : 'pdf';
     const mimeType = isPpt
       ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
       : 'application/pdf';
     const baseDate = STEP_DATES[s] || '2026-12-01T10:00:00+07:00';
 
-    if (multiSteps.has(s)) {
+    if (multiSet.has(s)) {
       const v1Time = new Date(new Date(baseDate).getTime() - 4 * 24 * 60 * 60 * 1000).toISOString();
       files.push({
         evidenceId: `EV-${pid}-S${s}-V1`,
         fileId: '',
         fileName: `${circleSlug}_${STEP_FILE_SLUGS[s]}_V1.${ext}`,
         mimeType,
-        sizeBytes: 1240000 + s * 115000,
+        sizeBytes: 1210000 + s * 112000,
         viewUrl: '',
         uploadedAt: v1Time,
         uploadedBy: leaderName,
@@ -152,11 +374,11 @@ function buildFiles(
     }
 
     files.push({
-      evidenceId: `EV-${pid}-S${s}-V${multiSteps.has(s) ? '2' : '1'}`,
+      evidenceId: `EV-${pid}-S${s}-V${multiSet.has(s) ? '2' : '1'}`,
       fileId: '',
-      fileName: `${circleSlug}_${STEP_FILE_SLUGS[s]}${multiSteps.has(s) ? '_V2' : ''}.${ext}`,
+      fileName: `${circleSlug}_${STEP_FILE_SLUGS[s]}${multiSet.has(s) ? '_V2' : ''}.${ext}`,
       mimeType,
-      sizeBytes: 1480000 + s * 132000,
+      sizeBytes: 1450000 + s * 128000,
       viewUrl: '',
       uploadedAt: baseDate,
       uploadedBy: leaderName,
@@ -168,25 +390,23 @@ function buildFiles(
   return files;
 }
 
-function makeReview(params: {
+function makeFacReview(params: {
   id: string;
   pid: string;
   seq: number;
   step: number;
-  versionTag?: string;
-  recordType: 'FACILITATOR_REVIEW';
+  versionTag: string;
   decision: 'LULUS_REVIEW' | 'PERLU_REVISI';
   actor: Employee;
   comment: string;
   timestamp: string;
 }): GasReviewRecord {
-  const verSuffix = params.versionTag ? ` (${params.versionTag})` : ' (V1)';
   return {
     recordId: params.id,
-    recordType: params.recordType,
+    recordType: 'FACILITATOR_REVIEW',
     sequence: params.seq,
     participationId: params.pid,
-    versionId: `Step ${params.step}${verSuffix} - ${STEP_TITLES_SHORT[params.step]}`,
+    versionId: `Step ${params.step} (${params.versionTag}) - ${STEP_TITLES_SHORT[params.step]}`,
     decision: params.decision,
     actorId: params.actor.employeeId,
     actorName: params.actor.namaLengkap,
@@ -196,494 +416,223 @@ function makeReview(params: {
   };
 }
 
-// Shared Facilitators for SSF SPIN ON (Lokasi: SS-TGR)
-const facRizki = makeEmp('012410', 'Muhamad Rizki Saputra', 'Quality Control', 'Section Head QC', 'Seksi');
-const facHendri = makeEmp('011904', 'Hendri Kurniawan', 'Engineering', 'Section Head Process Eng.', 'Seksi');
-const facWahyu = makeEmp('010822', 'Wahyu Setiawan', 'Spin-On Assembly', 'Section Head Produksi', 'Seksi');
-const facAgung = makeEmp('011345', 'Agung Prasetyo', 'Maintenance', 'Section Head Maintenance', 'Seksi');
-const facRina = makeEmp('013108', 'Rina Oktaviani', 'PPIC & Logistik', 'Section Head PPIC', 'Seksi');
+function generateCirclesForUnit(spec: CommitteeUnitSpec, unitIdx: number): GasReviewerCircleItem[] {
+  const [nSelesai, nOnTrack, nRevisi, nTerlambat] = spec.statusSplit;
+  const totalInUnit = nSelesai + nOnTrack + nRevisi + nTerlambat; // 15
+  const result: GasReviewerCircleItem[] = [];
 
-function createCircle(config: {
-  seq: number;
-  circleId: string;
-  pid: string;
-  name: string;
-  slug: string;
-  departemen: string;
-  classification: 'Technical' | 'Non-Technical';
-  leader: Employee;
-  facilitator: Employee;
-  extraMembers: { nip: string; nama: string; jabatan: string }[];
-  maxStep: number;
-  multiVersionSteps?: number[];
-  pptSteps?: number[];
-  reviews: GasReviewRecord[];
-  createdAt: string;
-  updatedAt: string;
-}): GasReviewerCircleItem {
-  return {
-    participation: {
-      participationId: config.pid,
-      conventionId: 'AICON-2027',
-      circleId: config.circleId,
-      circleNameSnapshot: config.name,
-      divisi: 'Manufacturing',
-      subDivisi: 'SSF SPIN ON',
-      departemen: config.departemen,
-      leaderEmployeeId: config.leader.employeeId,
-      facilitatorEmployeeId: config.facilitator.employeeId,
-      projectId: `PRJ-${config.circleId}`,
-      classification: config.classification,
-      status: config.maxStep >= 8 ? 'COMPLETED' : 'ACTIVE',
-      registrationSequence: config.seq,
-      createdAt: config.createdAt,
-      createdBy: config.leader.namaLengkap,
-      updatedAt: config.updatedAt,
-      updatedBy: config.leader.namaLengkap
-    },
-    leaderEmployee: config.leader,
-    facilitatorEmployee: config.facilitator,
-    members: makeMembers(config.pid, config.leader, config.extraMembers),
-    files: buildFiles(config.slug, config.pid, config.leader.namaLengkap, config.maxStep, {
-      multiVersionSteps: config.multiVersionSteps,
-      pptSteps: config.pptSteps
-    }),
-    reviews: config.reviews,
-    lokasi: 'SS-TGR',
-    picUnit: 'SSF SPIN ON'
-  };
+  for (let i = 0; i < totalInUnit; i += 1) {
+    const globalNum = unitIdx * 15 + i + 1;
+    const circleId = `C${String(globalNum).padStart(3, '0')}`;
+    const pid = `CP-${spec.unitCode}-${String(i + 1).padStart(3, '0')}`;
+    const baseName = CIRCLE_NAME_POOL[i % CIRCLE_NAME_POOL.length];
+    const circleName =
+      spec.picUnit === 'SSF SPIN ON' ? `QCC ${baseName}` : `QCC ${baseName} ${spec.unitCode}`;
+    const slug = circleName.replace(/[^a-zA-Z0-9]+/g, '_');
+    const dept = spec.departments[i % spec.departments.length];
+    const classification: 'Technical' | 'Non-Technical' = i % 4 === 3 ? 'Non-Technical' : 'Technical';
+
+    const leaderNip = String(20000 + globalNum * 10).padStart(6, '0');
+    const facNip = String(11000 + unitIdx * 20 + (i % 5)).padStart(6, '0');
+    const leaderName = LEADER_NAME_POOL[(i + unitIdx * 3) % LEADER_NAME_POOL.length];
+    const facName = FACILITATOR_NAME_POOL[(i + unitIdx) % FACILITATOR_NAME_POOL.length];
+
+    const leader = makeEmp(leaderNip, leaderName, spec, dept, `Leader ${dept}`, 'Sub Seksi');
+    const facilitator = makeEmp(facNip, facName, spec, dept, `Section Head ${dept}`, 'Seksi');
+
+    // 4-5 total members (Leader + 3-4 Operators)
+    const extraCount = 3 + (i % 2);
+    const members: { member: CircleMember; employee: Employee }[] = [
+      {
+        member: {
+          participationId: pid,
+          employeeId: leader.employeeId,
+          memberRole: 'LEADER',
+          addedAt: '2026-07-02T08:00:00+07:00',
+          addedBy: leader.namaLengkap
+        },
+        employee: leader
+      }
+    ];
+    for (let m = 0; m < extraCount; m += 1) {
+      const mNip = String(30000 + globalNum * 10 + m).padStart(6, '0');
+      const mName = MEMBER_NAME_POOL[(globalNum * 3 + m) % MEMBER_NAME_POOL.length];
+      const mEmp = makeEmp(mNip, mName, spec, dept, `Operator ${dept}`, 'Operator');
+      members.push({
+        member: {
+          participationId: pid,
+          employeeId: mEmp.employeeId,
+          memberRole: 'MEMBER',
+          addedAt: `2026-07-0${m + 3}T08:30:00+07:00`,
+          addedBy: leader.namaLengkap
+        },
+        employee: mEmp
+      });
+    }
+
+    let maxStep = 0;
+    let multiVersionSteps: number[] = [];
+    let pptSteps: number[] = [];
+    const reviews: GasReviewRecord[] = [];
+    let updatedAt = '2026-12-15T14:20:00+07:00';
+
+    if (i < nSelesai) {
+      // SELESAI (8/8)
+      maxStep = 8;
+      multiVersionSteps = [4, 7];
+      pptSteps = [7, 8];
+      reviews.push(
+        makeFacReview({
+          id: `REV-${pid}-1`,
+          pid,
+          seq: 1,
+          step: 7,
+          versionTag: 'V1',
+          decision: 'PERLU_REVISI',
+          actor: facilitator,
+          comment: REVISION_COMMENTS[2],
+          timestamp: '2026-12-05T11:20:00+07:00'
+        }),
+        makeFacReview({
+          id: `REV-${pid}-2`,
+          pid,
+          seq: 2,
+          step: 7,
+          versionTag: 'V2',
+          decision: 'LULUS_REVIEW',
+          actor: facilitator,
+          comment: APPROVED_COMMENTS[1],
+          timestamp: '2026-12-09T09:40:00+07:00'
+        }),
+        makeFacReview({
+          id: `REV-${pid}-3`,
+          pid,
+          seq: 3,
+          step: 8,
+          versionTag: 'V1',
+          decision: 'LULUS_REVIEW',
+          actor: facilitator,
+          comment: APPROVED_COMMENTS[2],
+          timestamp: '2026-12-15T14:20:00+07:00'
+        })
+      );
+    } else if (i < nSelesai + nOnTrack) {
+      // ON TRACK (Step 3..7, no active revision)
+      const onTrackSteps = [7, 6, 6, 5, 5, 4, 4, 3, 6];
+      maxStep = onTrackSteps[(i - nSelesai) % onTrackSteps.length];
+      multiVersionSteps = maxStep >= 5 ? [maxStep - 1] : [];
+      pptSteps = maxStep >= 6 ? [maxStep] : [];
+      if (maxStep > 1) {
+        reviews.push(
+          makeFacReview({
+            id: `REV-${pid}-1`,
+            pid,
+            seq: 1,
+            step: maxStep - 1,
+            versionTag: multiVersionSteps.includes(maxStep - 1) ? 'V2' : 'V1',
+            decision: 'LULUS_REVIEW',
+            actor: facilitator,
+            comment: APPROVED_COMMENTS[i % 2],
+            timestamp: '2026-12-10T10:15:00+07:00'
+          })
+        );
+      }
+      updatedAt = '2026-12-14T11:30:00+07:00';
+    } else if (i < nSelesai + nOnTrack + nRevisi) {
+      // PERLU PERHATIAN (Revisi Aktif dari Fasilitator pada Step 3..5)
+      const revIdx = i - (nSelesai + nOnTrack);
+      maxStep = 5 - (revIdx % 3); // 5, 4, 3
+      multiVersionSteps = maxStep > 2 ? [maxStep - 1] : [];
+      reviews.push(
+        makeFacReview({
+          id: `REV-${pid}-1`,
+          pid,
+          seq: 1,
+          step: maxStep,
+          versionTag: 'V1',
+          decision: 'PERLU_REVISI',
+          actor: facilitator,
+          comment: REVISION_COMMENTS[(revIdx + unitIdx) % REVISION_COMMENTS.length],
+          timestamp: '2026-12-14T16:40:00+07:00'
+        })
+      );
+      updatedAt = '2026-12-14T16:40:00+07:00';
+    } else {
+      // TERLAMBAT (0/8 — Terhambat di Peserta)
+      maxStep = 0;
+      updatedAt = '2026-07-12T08:00:00+07:00';
+    }
+
+    result.push({
+      participation: {
+        participationId: pid,
+        conventionId: 'AICON-2027',
+        circleId,
+        circleNameSnapshot: circleName,
+        divisi: spec.divisi,
+        subDivisi: spec.subDivisi,
+        departemen: dept,
+        leaderEmployeeId: leader.employeeId,
+        facilitatorEmployeeId: facilitator.employeeId,
+        projectId: `PRJ-${circleId}`,
+        classification,
+        status: maxStep >= 8 ? 'COMPLETED' : 'ACTIVE',
+        registrationSequence: globalNum,
+        createdAt: '2026-07-02T08:00:00+07:00',
+        createdBy: leader.namaLengkap,
+        updatedAt,
+        updatedBy: leader.namaLengkap
+      },
+      leaderEmployee: leader,
+      facilitatorEmployee: facilitator,
+      members,
+      files: buildFilesForCircle(slug, pid, leader.namaLengkap, maxStep, multiVersionSteps, pptSteps),
+      reviews,
+      lokasi: spec.lokasi,
+      picUnit: spec.picUnit
+    });
+  }
+
+  return result;
 }
 
-// 10 Circle Dummy SSF SPIN ON (PIC: Joko Supriyanto) — Alur sampai Fasilitator
-// Distribusi Realistis:
-// - 1 Selesai (100%, Lulus Review Fasilitator Step 8)
-// - 5 On Track (50%–88%, kombinasi Siap Step Berikutnya & Menunggu Fasilitator)
-// - 2 Perlu Perhatian (50%–63%, Revisi Aktif dari Fasilitator)
-// - 2 Terlambat (0%, Terhambat di Peserta — belum unggah Step 1)
+/** Seluruh 180 Circle Dummy (12 Unit Usaha × 15 Circle) */
+export const MOCK_ALL_COMMITTEE_CIRCLES: GasReviewerCircleItem[] = COMMITTEE_UNIT_SPECS.flatMap(
+  (spec, idx) => generateCirclesForUnit(spec, idx)
+);
 
-const leader1 = makeEmp('016201', 'Dewi Lestari', 'Quality Control', 'Leader Inspection Line', 'Sub Seksi');
-const leader2 = makeEmp('016315', 'Adit Pratama', 'Engineering', 'Process Engineer', 'Sub Seksi');
-const leader3 = makeEmp('016440', 'Nadia Putri', 'Spin-On Assembly', 'Leader Assembly Line 2', 'Sub Seksi');
-const leader4 = makeEmp('016512', 'Ilham Satria', 'Maintenance', 'Leader Preventive Maint.', 'Sub Seksi');
-const leader5 = makeEmp('016688', 'Bagas Nugroho', 'Stamping & Press', 'Leader Press Line B', 'Sub Seksi');
-const leader6 = makeEmp('016734', 'Siti Rahma', 'Welding Line', 'Leader Seam Welding', 'Sub Seksi');
-const leader7 = makeEmp('016820', 'Bima Ananta', 'Quality Control', 'QC Incoming Analyst', 'Sub Seksi');
-const leader8 = makeEmp('016905', 'Rizky Maulana', 'Engineering', 'Tooling & Die Engineer', 'Sub Seksi');
-const leader9 = makeEmp('017018', 'Fajar Hidayat', 'PPIC & Logistik', 'Staff Warehouse Control', 'Sub Seksi');
-const leader10 = makeEmp('017142', 'Ayu Wulandari', 'HRGA & Safety', 'Safety Patrol Coordinator', 'Sub Seksi');
+/** Helper: ambil 15 Circle milik unit usaha tertentu, atau semua 180 Circle jika 'ALL' */
+export function getMockCommitteeCirclesByUnit(picUnit?: string | null): GasReviewerCircleItem[] {
+  const target = String(picUnit || '').trim().toUpperCase();
+  if (!target || target === 'ALL' || target === 'SEMUA UNIT' || target === 'SEMUA UNIT QCC') {
+    return MOCK_ALL_COMMITTEE_CIRCLES;
+  }
+  return MOCK_ALL_COMMITTEE_CIRCLES.filter(
+    c => String(c.picUnit || '').trim().toUpperCase() === target
+  );
+}
 
-export const MOCK_SSF_SPIN_ON_CIRCLES: GasReviewerCircleItem[] = [
-  // 1. SELESAI (8/8 = 100%) — Lulus Review Fasilitator Step 8
-  createCircle({
-    seq: 1,
-    circleId: 'C001',
-    pid: 'CP-SSF-001',
-    name: 'QCC Prima',
-    slug: 'QCC_Prima',
-    departemen: 'Quality Control',
-    classification: 'Technical',
-    leader: leader1,
-    facilitator: facRizki,
-    extraMembers: [
-      { nip: '018101', nama: 'Arif Budiman', jabatan: 'Operator QC Final' },
-      { nip: '018102', nama: 'Larasati Ningrum', jabatan: 'Operator Lab Test' },
-      { nip: '018103', nama: 'Deni Kurnia', jabatan: 'Operator Leak Test' },
-      { nip: '018104', nama: 'Fitri Handayani', jabatan: 'Admin Data QC' }
-    ],
-    maxStep: 8,
-    multiVersionSteps: [4, 7],
-    pptSteps: [7, 8],
-    createdAt: '2026-07-02T08:00:00+07:00',
-    updatedAt: '2026-12-15T14:20:00+07:00',
-    reviews: [
-      makeReview({
-        id: 'REV-001-1',
-        pid: 'CP-SSF-001',
-        seq: 1,
-        step: 7,
-        versionTag: 'V1',
-        recordType: 'FACILITATOR_REVIEW',
-        decision: 'PERLU_REVISI',
-        actor: facRizki,
-        comment: 'Tambahkan grafik perbandingan reject leak test sebelum & sesudah perbaikan beserta estimasi cost saving.',
-        timestamp: '2026-12-05T11:20:00+07:00'
-      }),
-      makeReview({
-        id: 'REV-001-2',
-        pid: 'CP-SSF-001',
-        seq: 2,
-        step: 7,
-        versionTag: 'V2',
-        recordType: 'FACILITATOR_REVIEW',
-        decision: 'LULUS_REVIEW',
-        actor: facRizki,
-        comment: 'Data evaluasi hasil sudah lengkap dan validasi penurunan defect 48% sangat meyakinkan.',
-        timestamp: '2026-12-09T09:40:00+07:00'
-      }),
-      makeReview({
-        id: 'REV-001-3',
-        pid: 'CP-SSF-001',
-        seq: 3,
-        step: 8,
-        versionTag: 'V1',
-        recordType: 'FACILITATOR_REVIEW',
-        decision: 'LULUS_REVIEW',
-        actor: facRizki,
-        comment: 'Standar kerja (IK-QC-042) sudah terbit dan disosialisasikan ke seluruh shift. Lulus seluruh 8-Step.',
-        timestamp: '2026-12-14T17:15:00+07:00'
-      })
-    ]
-  }),
+/** Helper: cari akun PIC Komite dummy berdasarkan username / nama / unit */
+export function findMockCommitteeAccount(identifier: string): CircleUser | null {
+  const q = String(identifier || '').trim().toLowerCase();
+  if (!q) return null;
+  if (q === 'committee_qcc' || q === 'all' || q === 'super') {
+    return MOCK_COMMITTEE_SUPER_USER;
+  }
+  if (q === 'joko' || q === 'ssf') {
+    return MOCK_COMMITTEE_JOKO_USER;
+  }
+  return (
+    MOCK_COMMITTEE_PIC_ACCOUNTS.find(
+      acc =>
+        acc.username.toLowerCase() === q ||
+        String(acc.picUnit || '').toLowerCase() === q ||
+        acc.circleName.toLowerCase() === q ||
+        acc.circleName.toLowerCase().startsWith(`${q} `)
+    ) || null
+  );
+}
 
-  // 2. ON TRACK (7/8 = 88%) — Siap Step 8 (Lulus Review Fasilitator pada Step 7)
-  createCircle({
-    seq: 2,
-    circleId: 'C002',
-    pid: 'CP-SSF-002',
-    name: 'QCC Sigma',
-    slug: 'QCC_Sigma',
-    departemen: 'Engineering',
-    classification: 'Technical',
-    leader: leader2,
-    facilitator: facHendri,
-    extraMembers: [
-      { nip: '018201', nama: 'Yusuf Pratama', jabatan: 'Teknisi Jig & Fixture' },
-      { nip: '018202', nama: 'Galih Ramadhan', jabatan: 'Teknisi Automasi' },
-      { nip: '018203', nama: 'Novi Kartika', jabatan: 'Drafting Engineer' },
-      { nip: '018204', nama: 'Reza Pahlevi', jabatan: 'Operator Trial Line' }
-    ],
-    maxStep: 7,
-    multiVersionSteps: [5, 7],
-    pptSteps: [7],
-    createdAt: '2026-07-03T08:30:00+07:00',
-    updatedAt: '2026-12-15T10:24:00+07:00',
-    reviews: [
-      makeReview({
-        id: 'REV-002-1',
-        pid: 'CP-SSF-002',
-        seq: 1,
-        step: 6,
-        versionTag: 'V1',
-        recordType: 'FACILITATOR_REVIEW',
-        decision: 'LULUS_REVIEW',
-        actor: facHendri,
-        comment: 'Implementasi modifikasi sensor seaming berjalan sesuai jadwal dan aman.',
-        timestamp: '2026-11-26T15:10:00+07:00'
-      }),
-      makeReview({
-        id: 'REV-002-2',
-        pid: 'CP-SSF-002',
-        seq: 2,
-        step: 7,
-        versionTag: 'V1',
-        recordType: 'FACILITATOR_REVIEW',
-        decision: 'PERLU_REVISI',
-        actor: facHendri,
-        comment: 'Lengkapi perhitungan OEE sebelum dan sesudah modifikasi pada slide 5.',
-        timestamp: '2026-12-06T13:15:00+07:00'
-      }),
-      makeReview({
-        id: 'REV-002-3',
-        pid: 'CP-SSF-002',
-        seq: 3,
-        step: 7,
-        versionTag: 'V2',
-        recordType: 'FACILITATOR_REVIEW',
-        decision: 'LULUS_REVIEW',
-        actor: facHendri,
-        comment: 'Revisi V2 sudah sangat baik, OEE naik 11,4%. Silakan lanjut ke Step 8 (Standarisasi).',
-        timestamp: '2026-12-15T10:24:00+07:00'
-      })
-    ]
-  }),
-
-  // 3. ON TRACK (6/8 = 75%) — Siap Step 7 (Lulus Review Fasilitator pada Step 6)
-  createCircle({
-    seq: 3,
-    circleId: 'C003',
-    pid: 'CP-SSF-003',
-    name: 'QCC Cendekia',
-    slug: 'QCC_Cendekia',
-    departemen: 'Spin-On Assembly',
-    classification: 'Technical',
-    leader: leader3,
-    facilitator: facWahyu,
-    extraMembers: [
-      { nip: '018301', nama: 'Hendra Wijaya', jabatan: 'Operator Crimping' },
-      { nip: '018302', nama: 'Tika Amelia', jabatan: 'Operator Gasket' },
-      { nip: '018303', nama: 'Bayu Saputra', jabatan: 'Operator Printing' },
-      { nip: '018304', nama: 'Roni Hermawan', jabatan: 'Operator Packing' }
-    ],
-    maxStep: 6,
-    multiVersionSteps: [4],
-    pptSteps: [6],
-    createdAt: '2026-07-04T09:00:00+07:00',
-    updatedAt: '2026-12-12T16:15:00+07:00',
-    reviews: [
-      makeReview({
-        id: 'REV-003-1',
-        pid: 'CP-SSF-003',
-        seq: 1,
-        step: 5,
-        versionTag: 'V1',
-        recordType: 'FACILITATOR_REVIEW',
-        decision: 'LULUS_REVIEW',
-        actor: facWahyu,
-        comment: 'Rencana penanggulangan 5W2H sudah realistis dan PIC tiap aktivitas jelas.',
-        timestamp: '2026-11-10T10:45:00+07:00'
-      }),
-      makeReview({
-        id: 'REV-003-2',
-        pid: 'CP-SSF-003',
-        seq: 2,
-        step: 6,
-        versionTag: 'V1',
-        recordType: 'FACILITATOR_REVIEW',
-        decision: 'LULUS_REVIEW',
-        actor: facWahyu,
-        comment: 'Dokumentasi before-after di Line Assembly 2 rapi. Silakan lanjut penyusunan Step 7.',
-        timestamp: '2026-12-12T16:15:00+07:00'
-      })
-    ]
-  }),
-
-  // 4. ON TRACK (6/8 = 75%) — Menunggu Review Fasilitator pada Step 6
-  createCircle({
-    seq: 4,
-    circleId: 'C004',
-    pid: 'CP-SSF-004',
-    name: 'QCC Kaizen',
-    slug: 'QCC_Kaizen',
-    departemen: 'Maintenance',
-    classification: 'Technical',
-    leader: leader4,
-    facilitator: facAgung,
-    extraMembers: [
-      { nip: '018401', nama: 'Samsul Arifin', jabatan: 'Teknisi Elektrikal' },
-      { nip: '018402', nama: 'Eko Purnomo', jabatan: 'Teknisi Mekanikal' },
-      { nip: '018403', nama: 'Dimas Prayoga', jabatan: 'Teknisi Pneumatik' },
-      { nip: '018404', nama: 'Andi Firmansyah', jabatan: 'Staff Sparepart' }
-    ],
-    maxStep: 6,
-    multiVersionSteps: [3],
-    createdAt: '2026-07-05T08:45:00+07:00',
-    updatedAt: '2026-12-13T11:30:00+07:00',
-    reviews: [
-      makeReview({
-        id: 'REV-004-1',
-        pid: 'CP-SSF-004',
-        seq: 1,
-        step: 5,
-        versionTag: 'V1',
-        recordType: 'FACILITATOR_REVIEW',
-        decision: 'LULUS_REVIEW',
-        actor: facAgung,
-        comment: 'Rencana pengurangan downtime mesin seamer sudah terukur. Lanjut implementasi Step 6.',
-        timestamp: '2026-11-12T14:20:00+07:00'
-      })
-    ]
-  }),
-
-  // 5. ON TRACK (5/8 = 63%) — Menunggu Review Fasilitator pada Step 5
-  createCircle({
-    seq: 5,
-    circleId: 'C005',
-    pid: 'CP-SSF-005',
-    name: 'QCC Vortex',
-    slug: 'QCC_Vortex',
-    departemen: 'Stamping & Press',
-    classification: 'Technical',
-    leader: leader5,
-    facilitator: facWahyu,
-    extraMembers: [
-      { nip: '018501', nama: 'Rian Hidayat', jabatan: 'Operator Press 110T' },
-      { nip: '018502', nama: 'Teguh Santoso', jabatan: 'Operator Die Change' },
-      { nip: '018503', nama: 'Mulyadi', jabatan: 'Operator Material Feed' },
-      { nip: '018504', nama: 'Yoga Pratama', jabatan: 'Operator Press 80T' }
-    ],
-    maxStep: 5,
-    createdAt: '2026-07-06T09:10:00+07:00',
-    updatedAt: '2026-12-10T15:05:00+07:00',
-    reviews: [
-      makeReview({
-        id: 'REV-005-1',
-        pid: 'CP-SSF-005',
-        seq: 1,
-        step: 4,
-        versionTag: 'V1',
-        recordType: 'FACILITATOR_REVIEW',
-        decision: 'LULUS_REVIEW',
-        actor: facWahyu,
-        comment: 'Analisa 5-Why penyebab scratch housing canister sudah tajam dan terverifikasi lapangan.',
-        timestamp: '2026-10-18T11:00:00+07:00'
-      })
-    ]
-  }),
-
-  // 6. ON TRACK (4/8 = 50%) — Siap Step 5 (Lulus Review Fasilitator pada Step 4)
-  createCircle({
-    seq: 6,
-    circleId: 'C006',
-    pid: 'CP-SSF-006',
-    name: 'QCC Catalyst',
-    slug: 'QCC_Catalyst',
-    departemen: 'Welding Line',
-    classification: 'Technical',
-    leader: leader6,
-    facilitator: facAgung,
-    extraMembers: [
-      { nip: '018601', nama: 'Putra Mahendra', jabatan: 'Operator Spot Welding' },
-      { nip: '018602', nama: 'Indra Lesmana', jabatan: 'Operator Seam Welding' },
-      { nip: '018603', nama: 'Nurfadilah', jabatan: 'Operator Visual Check' },
-      { nip: '018604', nama: 'Rendi Kurniawan', jabatan: 'Helper Line Welding' }
-    ],
-    maxStep: 4,
-    createdAt: '2026-07-07T08:20:00+07:00',
-    updatedAt: '2026-12-09T13:50:00+07:00',
-    reviews: [
-      makeReview({
-        id: 'REV-006-1',
-        pid: 'CP-SSF-006',
-        seq: 1,
-        step: 4,
-        versionTag: 'V1',
-        recordType: 'FACILITATOR_REVIEW',
-        decision: 'LULUS_REVIEW',
-        actor: facAgung,
-        comment: 'Diagram tulang ikan dan uji korelasi arus las sudah sesuai metodologi QCC. Lanjut ke Step 5.',
-        timestamp: '2026-12-09T13:50:00+07:00'
-      })
-    ]
-  }),
-
-  // 7. PERLU PERHATIAN (5/8 = 63%) — Revisi Aktif dari Fasilitator pada Step 5
-  createCircle({
-    seq: 7,
-    circleId: 'C007',
-    pid: 'CP-SSF-007',
-    name: 'QCC Andromeda',
-    slug: 'QCC_Andromeda',
-    departemen: 'Quality Control',
-    classification: 'Technical',
-    leader: leader7,
-    facilitator: facRizki,
-    extraMembers: [
-      { nip: '018701', nama: 'Candra Wijaya', jabatan: 'Inspector Thread Gauge' },
-      { nip: '018702', nama: 'Salsa Bila', jabatan: 'Inspector Dimensi' },
-      { nip: '018703', nama: 'Taufik Rahman', jabatan: 'Operator Sampling' },
-      { nip: '018704', nama: 'Vina Marlina', jabatan: 'Operator QC Line' },
-      { nip: '018705', nama: 'Dika Prasetya', jabatan: 'Admin Kalibrasi' }
-    ],
-    maxStep: 5,
-    multiVersionSteps: [4],
-    createdAt: '2026-07-08T08:50:00+07:00',
-    updatedAt: '2026-12-14T16:40:00+07:00',
-    reviews: [
-      makeReview({
-        id: 'REV-007-1',
-        pid: 'CP-SSF-007',
-        seq: 1,
-        step: 4,
-        versionTag: 'V2',
-        recordType: 'FACILITATOR_REVIEW',
-        decision: 'LULUS_REVIEW',
-        actor: facRizki,
-        comment: 'Validasi akar penyebab thread NG sudah akurat.',
-        timestamp: '2026-10-20T14:00:00+07:00'
-      }),
-      makeReview({
-        id: 'REV-007-2',
-        pid: 'CP-SSF-007',
-        seq: 2,
-        step: 5,
-        versionTag: 'V1',
-        recordType: 'FACILITATOR_REVIEW',
-        decision: 'PERLU_REVISI',
-        actor: facRizki,
-        comment: 'Mohon lengkapi estimasi biaya poka-yoke dan target tanggal selesai pada tabel rencana penanggulangan Step 5.',
-        timestamp: '2026-12-14T16:40:00+07:00'
-      })
-    ]
-  }),
-
-  // 8. PERLU PERHATIAN (4/8 = 50%) — Revisi Aktif dari Fasilitator pada Step 4
-  createCircle({
-    seq: 8,
-    circleId: 'C008',
-    pid: 'CP-SSF-008',
-    name: 'QCC Horizon',
-    slug: 'QCC_Horizon',
-    departemen: 'Engineering',
-    classification: 'Non-Technical',
-    leader: leader8,
-    facilitator: facHendri,
-    extraMembers: [
-      { nip: '018801', nama: 'Miftahul Huda', jabatan: 'Staff Document Control' },
-      { nip: '018802', nama: 'Kurnia Sari', jabatan: 'Admin Engineering' },
-      { nip: '018803', nama: 'Raka Aditya', jabatan: 'Junior CAD Designer' },
-      { nip: '018804', nama: 'Dian Permata', jabatan: 'Staff BOM Control' }
-    ],
-    maxStep: 4,
-    createdAt: '2026-07-09T10:15:00+07:00',
-    updatedAt: '2026-12-11T09:12:00+07:00',
-    reviews: [
-      makeReview({
-        id: 'REV-008-1',
-        pid: 'CP-SSF-008',
-        seq: 1,
-        step: 4,
-        versionTag: 'V1',
-        recordType: 'FACILITATOR_REVIEW',
-        decision: 'PERLU_REVISI',
-        actor: facHendri,
-        comment: 'Penyebab dominan keterlambatan rilis drawing belum didukung bukti data lead-time 3 bulan terakhir. Mohon diperbaiki.',
-        timestamp: '2026-12-11T09:12:00+07:00'
-      })
-    ]
-  }),
-
-  // 9. TERLAMBAT (0/8 = 0%) — Terhambat di Peserta (Belum unggah Step 1)
-  createCircle({
-    seq: 9,
-    circleId: 'C009',
-    pid: 'CP-SSF-009',
-    name: 'QCC Solid',
-    slug: 'QCC_Solid',
-    departemen: 'PPIC & Logistik',
-    classification: 'Non-Technical',
-    leader: leader9,
-    facilitator: facRina,
-    extraMembers: [
-      { nip: '018901', nama: 'Wawan Setiadi', jabatan: 'Operator Forklift' },
-      { nip: '018902', nama: 'Rudi Hartono', jabatan: 'Admin Delivery' },
-      { nip: '018903', nama: 'Mei Ling', jabatan: 'Staff Inventory' },
-      { nip: '018904', nama: 'Agus Salim', jabatan: 'Checker Material' }
-    ],
-    maxStep: 0,
-    createdAt: '2026-07-12T08:00:00+07:00',
-    updatedAt: '2026-07-12T08:00:00+07:00',
-    reviews: []
-  }),
-
-  // 10. TERLAMBAT (0/8 = 0%) — Terhambat di Peserta (Belum unggah Step 1)
-  createCircle({
-    seq: 10,
-    circleId: 'C010',
-    pid: 'CP-SSF-010',
-    name: 'QCC Momentum',
-    slug: 'QCC_Momentum',
-    departemen: 'HRGA & Safety',
-    classification: 'Non-Technical',
-    leader: leader10,
-    facilitator: facRina,
-    extraMembers: [
-      { nip: '019001', nama: 'Irfan Hakim', jabatan: 'Staff HSE' },
-      { nip: '019002', nama: 'Siska Oktavia', jabatan: 'Staff General Affairs' },
-      { nip: '019003', nama: 'Budi Santoso', jabatan: 'Koordinator 5R' }
-    ],
-    maxStep: 0,
-    createdAt: '2026-07-14T09:30:00+07:00',
-    updatedAt: '2026-07-14T09:30:00+07:00',
-    reviews: []
-  })
-];
+/** Backward-compatible export: 15 Circle Unit SSF SPIN ON (PIC: Joko Supriyanto) */
+export const MOCK_SSF_SPIN_ON_CIRCLES: GasReviewerCircleItem[] =
+  getMockCommitteeCirclesByUnit('SSF SPIN ON');

@@ -1947,3 +1947,403 @@ function jsonResponse_(obj) {
     .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
 }
+
+// ============================================================================
+// 8. SEEDING 15 CIRCLE DUMMY PER UNIT USAHA (MEMAKAI KARYAWAN ASLI PERSONAL PROFILE)
+// ============================================================================
+
+/**
+ * Jalankan fungsi ini 1x dari Apps Script Editor untuk membuat 15 Circle dummy
+ * pada SETIAP Unit Usaha yang ada di sheet "Personal Profile" menggunakan data
+ * karyawan ASLI (NIP, Nama, Divisi, Sub Divisi, Departemen, Lokasi).
+ *
+ * Aman dijalankan ulang: otomatis membersihkan data bertanda DUMMY_SEED lama
+ * tanpa menyentuh data peserta asli, lalu memanggil syncCommitteePicAccounts().
+ */
+function seedDummyCirclesAllUnits() {
+  const CIRCLES_PER_UNIT = 15;
+  const ss = getSpreadsheet_();
+
+  // Pastikan seluruh sheet inti tersedia
+  Object.keys(SHEET_HEADERS).forEach(function (sheetName) {
+    let sheet = ss.getSheetByName(sheetName);
+    if (!sheet) {
+      sheet = ss.insertSheet(sheetName);
+    }
+    if (sheet.getLastRow() === 0) {
+      const headers = SHEET_HEADERS[sheetName];
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+      sheet.getRange(1, 1, 1, headers.length)
+        .setFontWeight('bold')
+        .setBackground('#0A192F')
+        .setFontColor('#FFFFFF');
+      sheet.setFrozenRows(1);
+    }
+  });
+
+  // Bersihkan dummy lama terlebih dahulu agar tidak dobel
+  clearDummySeedCircles();
+
+  const master = readMasterEmployees_();
+  const allEmployees = master.employees || [];
+  if (allEmployees.length === 0) {
+    throw new Error('Sheet "Personal Profile" / "Employees" kosong. Pastikan data karyawan sudah tersedia.');
+  }
+
+  // Kelompokkan karyawan asli per Unit PIC (SS-E/T, SS-P5, SS-TGR, dan Sub Divisi lainnya)
+  const unitBuckets = {};
+  allEmployees.forEach(function (emp) {
+    const unit = resolvePicUnit_(emp.lokasi, emp.subDivisi);
+    const upper = String(unit || '').trim().toUpperCase();
+    if (!upper || upper === 'SUB DIVISI' || upper === 'SUB_DIVISI' || upper === '-') return;
+    if (!unitBuckets[upper]) {
+      unitBuckets[upper] = { unitName: unit, employees: [] };
+    }
+    unitBuckets[upper].employees.push(emp);
+  });
+
+  const unitKeys = Object.keys(unitBuckets).sort();
+  if (unitKeys.length === 0) {
+    throw new Error('Tidak ditemukan Unit Usaha dari kolom Lokasi / Sub Divisi pada Personal Profile.');
+  }
+
+  const circleNames = [
+    'Prima', 'Sigma', 'Cendekia', 'Kaizen', 'Vortex',
+    'Catalyst', 'Andromeda', 'Horizon', 'Solid', 'Momentum',
+    'Sinergi', 'Optima', 'Dinamis', 'Karya', 'Inovatif'
+  ];
+  const stepTitles = {
+    1: 'Menentukan Tema',
+    2: 'Analisa Kondisi yang Ada',
+    3: 'Menetapkan Target',
+    4: 'Analisa Sebab Akibat',
+    5: 'Rencana Penanggulangan',
+    6: 'Penanggulangan',
+    7: 'Evaluasi Hasil',
+    8: 'Standarisasi dan Rencana Berikutnya'
+  };
+  const stepDates = {
+    1: '2026-07-18T09:15:00+07:00',
+    2: '2026-08-12T10:30:00+07:00',
+    3: '2026-09-09T14:20:00+07:00',
+    4: '2026-10-08T11:05:00+07:00',
+    5: '2026-11-05T15:40:00+07:00',
+    6: '2026-11-24T13:25:00+07:00',
+    7: '2026-12-08T10:12:00+07:00',
+    8: '2026-12-14T16:05:00+07:00'
+  };
+  const revComments = [
+    'Mohon lengkapi estimasi biaya poka-yoke dan target tanggal selesai pada tabel rencana penanggulangan.',
+    'Penyebab dominan belum didukung bukti data lead-time 3 bulan terakhir. Mohon diperbaiki dan unggah V2.',
+    'Tambahkan grafik perbandingan defect sebelum & sesudah perbaikan beserta validasi pengukuran lapangan.'
+  ];
+
+  const circlesRows = [];
+  const participationsRows = [];
+  const membersRows = [];
+  const projectsRows = [];
+  const usersRows = [];
+  const evidenceRows = [];
+  const reviewsRows = [];
+
+  const slugify = function (text) {
+    return String(text || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  };
+
+  let globalSeq = 1;
+  const nowIso = new Date().toISOString();
+
+  unitKeys.forEach(function (uKey, unitIdx) {
+    const bucket = unitBuckets[uKey];
+    const unitName = bucket.unitName;
+    const emps = bucket.employees;
+    if (!emps || emps.length === 0) return;
+
+    const unitCode = String(unitName).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6) || ('U' + (unitIdx + 1));
+
+    // Pisahkan kandidat Fasilitator (Seksi/Departemen) vs Operator/Sub Seksi
+    const facPool = emps.filter(function (e) {
+      const lv = String(e.levelJabatan || e.jabatan || '').toLowerCase();
+      return lv.indexOf('seksi') >= 0 || lv.indexOf('section') >= 0 || lv.indexOf('dept') >= 0 || lv.indexOf('manager') >= 0;
+    });
+    const effectiveFacPool = facPool.length > 0 ? facPool : emps;
+
+    // Distribusi 15 Circle per unit: 2 Selesai, 8 On Track, 3 Perlu Perhatian (Revisi), 2 Terlambat (0/8)
+    for (let i = 0; i < CIRCLES_PER_UNIT; i++) {
+      const numStr = String(globalSeq).padStart(3, '0');
+      const circleId = 'CD-' + numStr;
+      const pid = 'CP-DMY-' + unitCode + '-' + String(i + 1).padStart(2, '0');
+      const projectId = 'PRJ-DMY-' + numStr;
+      const userId = 'USR-DMY-' + numStr;
+      const baseName = circleNames[i % circleNames.length];
+      const circleName = 'QCC ' + baseName + ' ' + unitCode;
+      const username = 'qcc_' + slugify(baseName + '_' + unitCode + '_' + (i + 1));
+
+      const leader = emps[(i * 4) % emps.length];
+      const fac = effectiveFacPool[i % effectiveFacPool.length];
+      const divisi = leader.divisi || 'Manufacturing';
+      const subDivisi = leader.subDivisi || unitName;
+      const departemen = leader.departemen || unitName;
+      const classification = (i % 4 === 3) ? 'Non-Technical' : 'Technical';
+
+      let maxStep = 0;
+      let projStatus = 'NOT_STARTED';
+      let partStatus = 'ACTIVE';
+      if (i < 2) {
+        // Selesai (8/8)
+        maxStep = 8;
+        projStatus = 'APPROVED';
+        partStatus = 'COMPLETED';
+      } else if (i < 10) {
+        // On Track (Step 3..7)
+        const onTrackSteps = [7, 6, 6, 5, 5, 4, 4, 3];
+        maxStep = onTrackSteps[(i - 2) % onTrackSteps.length];
+        projStatus = 'IN_PROGRESS';
+      } else if (i < 13) {
+        // Perlu Perhatian (Revisi Aktif Step 3..5)
+        maxStep = 5 - ((i - 10) % 3);
+        projStatus = 'IN_PROGRESS';
+      } else {
+        // Terlambat (0/8)
+        maxStep = 0;
+        projStatus = 'NOT_STARTED';
+      }
+
+      circlesRows.push([circleId, circleName, nowIso, 'DUMMY_SEED']);
+
+      participationsRows.push([
+        pid,
+        'AICON-2027',
+        circleId,
+        circleName,
+        divisi,
+        subDivisi,
+        departemen,
+        leader.employeeId,
+        fac.employeeId,
+        '',
+        projectId,
+        classification,
+        partStatus,
+        globalSeq,
+        '2026-07-02T08:00:00+07:00',
+        'DUMMY_SEED',
+        nowIso,
+        'DUMMY_SEED'
+      ]);
+
+      // Leader + 3 anggota asli dari unit yang sama
+      membersRows.push([pid, leader.employeeId, 'LEADER', '2026-07-02T08:00:00+07:00', 'DUMMY_SEED']);
+      const addedEmpIds = {};
+      addedEmpIds[leader.employeeId] = true;
+      let addedCount = 0;
+      for (let offset = 1; offset <= emps.length && addedCount < 3; offset++) {
+        const candidate = emps[(i * 4 + offset) % emps.length];
+        if (!addedEmpIds[candidate.employeeId]) {
+          addedEmpIds[candidate.employeeId] = true;
+          membersRows.push([pid, candidate.employeeId, 'MEMBER', '2026-07-03T08:30:00+07:00', 'DUMMY_SEED']);
+          addedCount++;
+        }
+      }
+
+      const curStep = maxStep > 0 ? maxStep : 1;
+      projectsRows.push([
+        projectId,
+        pid,
+        'Improvement ' + departemen + ' (' + circleName + ')',
+        curStep,
+        stepTitles[curStep] || 'Menentukan Tema',
+        projStatus,
+        'Proyek simulasi QCC AICON 2027 unit ' + unitName,
+        'Peningkatan Kualitas & Efisiensi ' + departemen,
+        'Rp 45.000.000 / tahun',
+        nowIso
+      ]);
+
+      usersRows.push([
+        userId,
+        username,
+        'aicon2026',
+        'CIRCLE',
+        circleId,
+        pid,
+        leader.employeeId,
+        username + '@adr-group.com',
+        circleName,
+        'TRUE',
+        nowIso
+      ]);
+
+      // Evidence files (Step 1..maxStep)
+      for (let s = 1; s <= maxStep; s++) {
+        const isPpt = (s >= 7);
+        const ext = isPpt ? 'pptx' : 'pdf';
+        const mime = isPpt
+          ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+          : 'application/pdf';
+        const fName = slugify(circleName) + '_step' + s + '.' + ext;
+        evidenceRows.push([
+          'EV-DMY-' + numStr + '-S' + s,
+          pid,
+          s,
+          'Risalah Step ' + s,
+          fName,
+          mime,
+          1350000 + s * 120000,
+          '',
+          '',
+          leader.namaLengkap || 'Tim Circle',
+          stepDates[s] || nowIso
+        ]);
+      }
+
+      // Reviews (hanya sampai FACILITATOR_REVIEW)
+      if (i < 2) {
+        reviewsRows.push([
+          'REV-DMY-' + numStr + '-1',
+          'FACILITATOR_REVIEW',
+          1,
+          pid,
+          'Step 8 (V1) - ' + stepTitles[8],
+          'LULUS_REVIEW',
+          fac.employeeId,
+          fac.namaLengkap || 'Fasilitator QCC',
+          'FACILITATOR',
+          '',
+          'Seluruh 8-Step Risalah lengkap dan standar kerja sudah disosialisasikan. Lulus review.',
+          '2026-12-15T14:20:00+07:00'
+        ]);
+      } else if (i < 10 && maxStep > 1) {
+        const prevStep = maxStep - 1;
+        reviewsRows.push([
+          'REV-DMY-' + numStr + '-1',
+          'FACILITATOR_REVIEW',
+          1,
+          pid,
+          'Step ' + prevStep + ' (V1) - ' + stepTitles[prevStep],
+          'LULUS_REVIEW',
+          fac.employeeId,
+          fac.namaLengkap || 'Fasilitator QCC',
+          'FACILITATOR',
+          '',
+          'Analisa Step ' + prevStep + ' sudah sesuai metodologi QCC. Dilanjutkan ke Step ' + maxStep + '.',
+          '2026-12-10T10:15:00+07:00'
+        ]);
+      } else if (i >= 10 && i < 13 && maxStep > 0) {
+        reviewsRows.push([
+          'REV-DMY-' + numStr + '-1',
+          'FACILITATOR_REVIEW',
+          1,
+          pid,
+          'Step ' + maxStep + ' (V1) - ' + stepTitles[maxStep],
+          'PERLU_REVISI',
+          fac.employeeId,
+          fac.namaLengkap || 'Fasilitator QCC',
+          'FACILITATOR',
+          '',
+          revComments[(i + unitIdx) % revComments.length],
+          '2026-12-14T16:40:00+07:00'
+        ]);
+      }
+
+      globalSeq++;
+    }
+  });
+
+  const appendBatch = function (sheetName, rows) {
+    if (!rows || rows.length === 0) return;
+    const sh = ss.getSheetByName(sheetName);
+    if (!sh) return;
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+  };
+
+  appendBatch(CONFIG.SHEETS.CIRCLES, circlesRows);
+  appendBatch(CONFIG.SHEETS.PARTICIPATIONS, participationsRows);
+  appendBatch(CONFIG.SHEETS.MEMBERS, membersRows);
+  appendBatch(CONFIG.SHEETS.PROJECTS, projectsRows);
+  appendBatch(CONFIG.SHEETS.USERS, usersRows);
+  appendBatch(CONFIG.SHEETS.EVIDENCE_FILES, evidenceRows);
+  appendBatch(CONFIG.SHEETS.REVIEWS_APPROVALS, reviewsRows);
+
+  SpreadsheetApp.flush();
+
+  // Pastikan seluruh akun PIC Komite per unit juga otomatis dibuatkan di sheet Users
+  const picResult = syncCommitteePicAccounts();
+
+  Logger.log(
+    'seedDummyCirclesAllUnits() selesai: ' +
+    unitKeys.length + ' Unit Usaha × ' + CIRCLES_PER_UNIT + ' Circle = ' +
+    circlesRows.length + ' Circle dummy berhasil ditulis ke Spreadsheet!'
+  );
+
+  return {
+    unitsSeeded: unitKeys.length,
+    circlesCreated: circlesRows.length,
+    picAccountsCreated: picResult.createdCount
+  };
+}
+
+/**
+ * Menghapus seluruh data dummy bertanda DUMMY_SEED / CP-DMY- / CD- / USR-DMY-
+ * tanpa menyentuh data asli peserta, Fasilitator, maupun akun Komite QCC.
+ */
+function clearDummySeedCircles() {
+  const ss = getSpreadsheet_();
+
+  const filterSheet = function (sheetName, predicateToDelete) {
+    const sh = ss.getSheetByName(sheetName);
+    if (!sh || sh.getLastRow() <= 1) return 0;
+    const data = sh.getDataRange().getValues();
+    const header = data[0];
+    const kept = [header];
+    let removed = 0;
+
+    for (let i = 1; i < data.length; i++) {
+      if (predicateToDelete(data[i], header)) {
+        removed++;
+      } else {
+        kept.push(data[i]);
+      }
+    }
+
+    if (removed > 0) {
+      sh.clearContents();
+      sh.getRange(1, 1, kept.length, header.length).setValues(kept);
+    }
+    return removed;
+  };
+
+  const isDmyId = function (val, prefix) {
+    return String(val || '').trim().indexOf(prefix) === 0;
+  };
+
+  const rCircles = filterSheet(CONFIG.SHEETS.CIRCLES, function (row) {
+    return isDmyId(row[0], 'CD-') || String(row[3] || '').trim() === 'DUMMY_SEED';
+  });
+  const rPart = filterSheet(CONFIG.SHEETS.PARTICIPATIONS, function (row) {
+    return isDmyId(row[0], 'CP-DMY-') || String(row[15] || '').trim() === 'DUMMY_SEED';
+  });
+  const rMem = filterSheet(CONFIG.SHEETS.MEMBERS, function (row) {
+    return isDmyId(row[0], 'CP-DMY-') || String(row[4] || '').trim() === 'DUMMY_SEED';
+  });
+  const rProj = filterSheet(CONFIG.SHEETS.PROJECTS, function (row) {
+    return isDmyId(row[0], 'PRJ-DMY-') || isDmyId(row[1], 'CP-DMY-');
+  });
+  const rUsers = filterSheet(CONFIG.SHEETS.USERS, function (row) {
+    return isDmyId(row[0], 'USR-DMY-') || isDmyId(row[5], 'CP-DMY-');
+  });
+  const rEv = filterSheet(CONFIG.SHEETS.EVIDENCE_FILES, function (row) {
+    return isDmyId(row[0], 'EV-DMY-') || isDmyId(row[1], 'CP-DMY-');
+  });
+  const rRev = filterSheet(CONFIG.SHEETS.REVIEWS_APPROVALS, function (row) {
+    return isDmyId(row[0], 'REV-DMY-') || isDmyId(row[3], 'CP-DMY-');
+  });
+
+  SpreadsheetApp.flush();
+  Logger.log(
+    'clearDummySeedCircles() selesai. Dihapus -> Circles:' + rCircles +
+    ', Participations:' + rPart + ', Members:' + rMem +
+    ', Projects:' + rProj + ', Users:' + rUsers +
+    ', Evidence:' + rEv + ', Reviews:' + rRev
+  );
+}

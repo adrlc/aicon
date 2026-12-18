@@ -65,8 +65,11 @@ import {
 } from '../../utils/risalahDocumentVersioning';
 import { SS_PIC_UNITS, resolvePicUnit } from '../../utils/committeeUnits';
 import {
-  MOCK_COMMITTEE_JOKO_USER,
-  MOCK_SSF_SPIN_ON_CIRCLES
+  COMMITTEE_UNIT_SPECS,
+  MOCK_ALL_COMMITTEE_CIRCLES,
+  MOCK_COMMITTEE_PIC_ACCOUNTS,
+  MOCK_COMMITTEE_SUPER_USER,
+  getMockCommitteeCirclesByUnit
 } from '../../data/mockCommitteeSsfCircles';
 import { CircleUser } from '../../types/circle';
 import {
@@ -386,8 +389,9 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   onSignOut,
   onGoToPublic
 }) => {
-  const displayName = user.circleName || user.username || 'Komite QCC';
-  const initials = getInitials(displayName);
+  const isMockCommitteeUser =
+    user.userId === MOCK_COMMITTEE_SUPER_USER.userId ||
+    MOCK_COMMITTEE_PIC_ACCOUNTS.some(acc => acc.userId === user.userId);
 
   const [activeTab, setActiveTab] = useState<CommitteeTab>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -413,11 +417,32 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 8;
 
-  // Data source toggle: Simulasi SSF (10 Circle) vs Data Live Google Sheets
+  // Data source toggle: Simulasi (12 Unit × 15 Circle = 180 Circle) vs Data Live Google Sheets
   const [dataSourceMode, setDataSourceMode] = useState<'demo' | 'live'>(() =>
-    user.userId === MOCK_COMMITTEE_JOKO_USER.userId || !isGasBackendConfigured() ? 'demo' : 'live'
+    isMockCommitteeUser || !isGasBackendConfigured() ? 'demo' : 'live'
   );
+  // Active simulated PIC Unit when in demo mode ('ALL' or one of the 12 unit names)
+  const [demoPicUnit, setDemoPicUnit] = useState<string>(() => {
+    const u = String(user.picUnit || '').trim();
+    return u ? u : 'SSF SPIN ON';
+  });
   const [copiedPid, setCopiedPid] = useState<string | null>(null);
+
+  const activeDemoSpec = useMemo(
+    () =>
+      COMMITTEE_UNIT_SPECS.find(
+        s => s.picUnit.toUpperCase() === String(demoPicUnit || '').trim().toUpperCase()
+      ) || null,
+    [demoPicUnit]
+  );
+
+  const displayName =
+    dataSourceMode === 'demo'
+      ? activeDemoSpec
+        ? activeDemoSpec.picName
+        : 'Komite QCC (Semua Unit)'
+      : user.circleName || user.username || 'Komite QCC';
+  const initials = getInitials(displayName);
 
   // Inline Drive preview modal, read-only Version History drawer & Step Review History drawer
   const [previewFile, setPreviewFile] = useState<{
@@ -442,14 +467,15 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     const activeMode = modeOverride ?? dataSourceMode;
 
     if (activeMode === 'demo') {
+      const demoList = getMockCommitteeCirclesByUnit(demoPicUnit);
       setLoading(false);
       setErrorMsg(null);
-      setAssignedPicUnit('SSF SPIN ON');
-      setCircles(MOCK_SSF_SPIN_ON_CIRCLES);
+      setAssignedPicUnit(demoPicUnit === 'ALL' ? 'ALL' : demoPicUnit);
+      setCircles(demoList);
       setSelectedPid(prev =>
-        prev && MOCK_SSF_SPIN_ON_CIRCLES.some(c => c.participation.participationId === prev)
+        prev && demoList.some(c => c.participation.participationId === prev)
           ? prev
-          : MOCK_SSF_SPIN_ON_CIRCLES[0]?.participation.participationId || null
+          : demoList[0]?.participation.participationId || null
       );
       return true;
     }
@@ -496,7 +522,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
 
   useEffect(() => {
     void loadCircles(dataSourceMode);
-  }, [user.username, dataSourceMode]);
+  }, [user.username, dataSourceMode, demoPicUnit]);
 
   // Real-time cross-workspace & cross-device Spreadsheet sync in Live mode
   useEffect(() => {
@@ -1062,14 +1088,44 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {/* Simulasi SSF (10 Circle) vs Data Live Toggle */}
+            {/* Switcher PIC Unit saat Mode Simulasi (12 Unit × 15 Circle = 180 Circle) */}
+            {dataSourceMode === 'demo' && (
+              <UbeSelect
+                value={demoPicUnit}
+                onChange={val => {
+                  setDemoPicUnit(val);
+                  setUnitFilter('ALL');
+                  setDepartmentFilter('ALL');
+                  setDetailPid(null);
+                  const found = COMMITTEE_UNIT_SPECS.find(s => s.picUnit === val);
+                  setNotice(
+                    found
+                      ? `Menampilkan 15 Circle dummy Unit ${found.picUnit} (PIC: ${found.picName}).`
+                      : `Menampilkan seluruh ${MOCK_ALL_COMMITTEE_CIRCLES.length} Circle dummy (12 Unit Usaha × 15 Circle).`
+                  );
+                }}
+                ariaLabel="Pilih PIC Unit Simulasi"
+                alignMenu="right"
+                className="hidden sm:block w-52"
+                buttonClassName="!h-9 !rounded-full !text-xs !font-bold !bg-[#F8F5FC]"
+                options={[
+                  { value: 'ALL', label: `Semua Unit (${MOCK_ALL_COMMITTEE_CIRCLES.length} Circle)` },
+                  ...COMMITTEE_UNIT_SPECS.map(s => ({
+                    value: s.picUnit,
+                    label: `${s.picUnit} · ${s.picName.split(' ')[0]}`
+                  }))
+                ]}
+              />
+            )}
+
+            {/* Simulasi (12 Unit × 15) vs Data Live Toggle */}
             <button
               type="button"
               onClick={() => {
                 if (dataSourceMode === 'demo') {
                   if (!isGasBackendConfigured()) {
                     setNotice(
-                      'Backend Google Sheets belum dikonfigurasi, tetap menampilkan Simulasi SSF SPIN ON (10 Circle).'
+                      'Backend Google Sheets belum dikonfigurasi, tetap menampilkan data Simulasi Komite (12 Unit × 15 Circle).'
                     );
                     return;
                   }
@@ -1079,13 +1135,17 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                 } else {
                   setDetailPid(null);
                   setDataSourceMode('demo');
-                  setNotice('Menampilkan data simulasi 10 Circle Unit SSF SPIN ON (PIC: Joko Supriyanto).');
+                  setNotice(
+                    activeDemoSpec
+                      ? `Menampilkan data simulasi 15 Circle Unit ${activeDemoSpec.picUnit} (PIC: ${activeDemoSpec.picName}).`
+                      : `Menampilkan data simulasi ${MOCK_ALL_COMMITTEE_CIRCLES.length} Circle (12 Unit Usaha).`
+                  );
                 }
               }}
               title={
                 dataSourceMode === 'demo'
-                  ? 'Sedang menampilkan Simulasi SSF (10 Circle). Klik untuk beralih ke Data Live.'
-                  : 'Sedang menampilkan Data Live Google Sheets. Klik untuk preview Simulasi 10 Circle SSF SPIN ON.'
+                  ? 'Sedang menampilkan Data Simulasi (15 Circle/Unit). Klik untuk beralih ke Data Live.'
+                  : 'Sedang menampilkan Data Live Google Sheets. Klik untuk preview Data Simulasi 12 Unit × 15 Circle.'
               }
               className={`h-9 px-3 rounded-full border inline-flex items-center justify-center gap-1.5 text-xs font-bold transition-colors ${
                 dataSourceMode === 'demo'
@@ -1096,17 +1156,17 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
               {dataSourceMode === 'demo' ? (
                 <>
                   <Sparkles className="h-3.5 w-3.5 text-[#8B3FC7] shrink-0" />
-                  <span className="hidden sm:inline">Simulasi SSF (10)</span>
+                  <span className="hidden md:inline">Simulasi ({scopedCircles.length})</span>
                 </>
               ) : (
                 <>
                   <Database className="h-3.5 w-3.5 text-[#4B1C75] shrink-0" />
-                  <span className="hidden sm:inline">Data Live</span>
+                  <span className="hidden md:inline">Data Live</span>
                 </>
               )}
             </button>
 
-            {assignedPicUnit === 'ALL' && (
+            {dataSourceMode === 'live' && assignedPicUnit === 'ALL' && (
               <UbeSelect
                 value={unitFilter}
                 onChange={val => {
@@ -1557,7 +1617,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E8E1EF] text-xs">
-                        {scopedCircles.slice(0, 10).map((item, idx) => {
+                        {scopedCircles.slice(0, 15).map((item, idx) => {
                           const h = getCircleHealth(item);
                           const bn = getCircleBottleneck(item);
                           const isCopied = copiedPid === item.participation.participationId;
