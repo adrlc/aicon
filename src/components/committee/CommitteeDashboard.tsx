@@ -109,6 +109,7 @@ import { HcScheduleSettingsTab } from './HcScheduleSettingsTab';
 import { HcMonthlyMonitoringView } from './HcMonthlyMonitoringView';
 import { HcStepMonitoringView } from './HcStepMonitoringView';
 import { HcAllCirclesView } from './HcAllCirclesView';
+import { HcExecutiveCharts } from './HcExecutiveCharts';
 
 interface CommitteeDashboardProps {
   user: CircleUser;
@@ -1202,6 +1203,27 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                   </div>
                 </div>
               </section>
+
+              {/* Executive Charts: Monthly Upload Bar, Unit Performance Stacked Bar (HC), 8-Step Distribution */}
+              <HcExecutiveCharts
+                scopedCircles={scopedCircles}
+                allCircles={circles}
+                sla={hcSettings.sla}
+                unitFilter={unitFilter}
+                isCommitteeHc={isCommitteeHc}
+                onSelectUnitFilter={(u) => setUnitFilter(u)}
+                onSelectStepFilter={
+                  isCommitteeHc
+                    ? (bucket) => {
+                        setHcPreselectedStep(bucket);
+                        setHcMonitoringSubView('all');
+                        setDetailPid(null);
+                        setActiveTab('monitoring');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }
+                    : undefined
+                }
+              />
 
               {/* Prioritas Tindak Lanjut (Bottleneck Follow-Up Panel) */}
               <section className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4">

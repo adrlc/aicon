@@ -26,7 +26,9 @@ import {
   Mail,
   Phone,
   ArrowRightLeft,
-  FileCheck2
+  FileCheck2,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { AiconLogo } from '../components/AiconLogo';
 import { Employee, OrganizationStructure, QccPeriodConfig } from '../types/circle';
@@ -63,6 +65,7 @@ interface SavedDraft {
   id: string;
   savedAt: string;
   circleName: string;
+  circlePassword: string;
   selectedDivisi: string;
   selectedSubDivisi: string;
   selectedDepartemen: string;
@@ -102,6 +105,8 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
 
   // --- Stage 1: Informasi Circle & Organisasi ---
   const [circleName, setCircleName] = useState('');
+  const [circlePassword, setCirclePassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [selectedPeriode, setSelectedPeriode] = useState<'Periode 1' | 'Periode 2'>('Periode 1');
   const [selectedDivisi, setSelectedDivisi] = useState('');
   const [selectedSubDivisi, setSelectedSubDivisi] = useState('');
@@ -379,6 +384,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       id: `DRAFT-${Date.now()}`,
       savedAt: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
       circleName,
+      circlePassword,
       selectedDivisi,
       selectedSubDivisi,
       selectedDepartemen,
@@ -404,6 +410,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       errors.push('Nama Circle wajib diisi.');
     } else if (!circleNameCheck.isAvailable) {
       errors.push(circleNameCheck.reason || 'Nama Circle tidak tersedia.');
+    }
+
+    if (!circlePassword.trim()) {
+      errors.push('Password Akun Circle wajib diisi.');
     }
 
     if (!selectedDivisi) {
@@ -547,13 +557,13 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
         .replace(/[^a-z0-9]+/g, '_')
         .replace(/^_|_$/g, '');
       const autoUsername = slug || `qcc_${Date.now().toString().slice(-4)}`;
-      const defaultPassword = 'aicon2026';
+      const regPassword = circlePassword.trim() || 'aicon2027';
 
       const res = await gasRegisterCircle({
         circleName: circleName.trim(),
         periode: selectedPeriode,
         username: autoUsername,
-        password: defaultPassword,
+        password: regPassword,
         divisi: selectedDivisi,
         subDivisi: selectedSubDivisi,
         departemen: selectedDepartemen,
@@ -582,7 +592,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       });
       setIsRegisteredSuccess(true);
       showToast(
-        `Pendaftaran berhasil disimpan ke Google Sheets! Akun login: ${res.data.username} / ${defaultPassword}`,
+        `Pendaftaran berhasil disimpan ke Google Sheets! Akun login: ${res.data.username} / ${regPassword}`,
         'success'
       );
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1150,7 +1160,46 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                         </p>
                       </div>
 
-                      {/* 2b. Pilihan Periode QCC (Periode 1 / Periode 2) */}
+                      {/* 2b. Password Akun Circle */}
+                      <div>
+                        <label htmlFor="circle-password-input" className="block text-xs sm:text-[13px] font-bold text-[#241B2B] mb-1.5">
+                          Password Akun Circle <span className="text-[#DC4C5A]">*</span>
+                        </label>
+                        <div className="relative">
+                          <input
+                            id="circle-password-input"
+                            type={showPassword ? 'text' : 'password'}
+                            required
+                            value={circlePassword}
+                            onChange={(e) => setCirclePassword(e.target.value)}
+                            placeholder="Masukkan password untuk login workspace circle"
+                            className={`w-full rounded-xl border py-2.5 sm:py-3 pl-4 pr-11 text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 ${
+                              attemptedStage1Submit && !circlePassword.trim()
+                                ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
+                                : 'border-[#E8E1EF] bg-white focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword(prev => !prev)}
+                            className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#756B7D] hover:text-[#4B1C75] focus:outline-none"
+                            title={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                          >
+                            {showPassword ? <EyeOff className="h-4.5 w-4.5" /> : <Eye className="h-4.5 w-4.5" />}
+                          </button>
+                        </div>
+                        {attemptedStage1Submit && !circlePassword.trim() && (
+                          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#DC4C5A] font-medium">
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                            <span>Password Circle wajib diisi.</span>
+                          </div>
+                        )}
+                        <p className="mt-1.5 text-[11.5px] text-[#756B7D]">
+                          Password ini akan digunakan oleh anggota circle untuk masuk ke Dashboard Circle Workspace.
+                        </p>
+                      </div>
+
+                      {/* 2c. Pilihan Periode QCC (Periode 1 / Periode 2) */}
                       <div>
                         <label className="block text-xs sm:text-[13px] font-bold text-[#241B2B] mb-2">
                           Periode QCC <span className="text-[#DC4C5A]">*</span>

@@ -165,12 +165,59 @@ function computeReviewerCirclesFingerprint(list: GasReviewerCircleItem[]): strin
     .map(c =>
       [
         c.participation.participationId,
+        c.participation.circleId || '',
+        c.participation.circleNameSnapshot || '',
         c.participation.updatedAt || '',
         c.members.length,
         computeCircleStatusFingerprint(c.files, c.reviews)
       ].join(':')
     )
     .join('||');
+}
+
+function readFacilitatorUrlState(): {
+  tab: ReviewerTab;
+  circlePid: string | null;
+  step: number;
+} {
+  if (typeof window === 'undefined') {
+    return { tab: 'overview', circlePid: null, step: 1 };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const rawCircle = (params.get('circle') || '').trim();
+  const rawTab = (params.get('tab') || '').trim();
+  const rawStep = Number(params.get('step') || '1');
+  const step = Number.isInteger(rawStep) && rawStep >= 1 && rawStep <= 8 ? rawStep : 1;
+  const tab: ReviewerTab = rawTab === 'data-circle' || rawCircle ? 'data-circle' : 'overview';
+  return {
+    tab,
+    circlePid: tab === 'data-circle' && rawCircle ? rawCircle : null,
+    step
+  };
+}
+
+function syncFacilitatorUrl(
+  tab: ReviewerTab,
+  circlePid: string | null,
+  step: number
+): void {
+  if (typeof window === 'undefined' || window.location.pathname !== '/facilitator') return;
+  const params = new URLSearchParams();
+  if (tab === 'data-circle') {
+    params.set('tab', 'data-circle');
+    if (circlePid) {
+      params.set('circle', circlePid);
+      if (step >= 1 && step <= 8) {
+        params.set('step', String(step));
+      }
+    }
+  }
+  const nextSearch = params.toString();
+  const nextUrl = nextSearch ? `/facilitator?${nextSearch}` : '/facilitator';
+  const currentUrl = `${window.location.pathname}${window.location.search}`;
+  if (currentUrl !== nextUrl) {
+    window.history.replaceState(null, '', nextUrl);
+  }
 }
 
 function getInitials(name: string): string {
@@ -235,12 +282,18 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const displayName = user.circleName || user.username;
   const initials = getInitials(displayName);
 
-  const [activeTab, setActiveTab] = useState<ReviewerTab>('overview');
+  const initialUrlState = useMemo(() => readFacilitatorUrlState(), []);
+
+  const [activeTab, setActiveTab] = useState<ReviewerTab>(initialUrlState.tab);
+  const [isDataCircleSubmenuOpen, setIsDataCircleSubmenuOpen] = useState<boolean>(
+    initialUrlState.tab === 'data-circle'
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [focusStepTarget, setFocusStepTarget] = useState<number | null>(null);
-  const [activeFacStep, setActiveFacStep] = useState<number>(1);
+  const [activeFacStep, setActiveFacStep] = useState<number>(initialUrlState.step);
+  const [mobileStepListOpen, setMobileStepListOpen] = useState(false);
 
   // Facilitator account modals (triggered from bottom-left profile dropdown)
   const [isFacProfileModalOpen, setIsFacProfileModalOpen] = useState(false);
@@ -319,8 +372,8 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   };
 
   const [circles, setCircles] = useState<GasReviewerCircleItem[]>([]);
-  const [selectedPid, setSelectedPid] = useState<string | null>(null);
-  const [detailPid, setDetailPid] = useState<string | null>(null);
+  const [selectedPid, setSelectedPid] = useState<string | null>(initialUrlState.circlePid);
+  const [detailPid, setDetailPid] = useState<string | null>(initialUrlState.circlePid);
   const [searchQuery, setSearchQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | CircleCompletionStatus>('ALL');
@@ -337,6 +390,8 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const syncSeqRef = useRef(0);
   const circlesFingerprintRef = useRef('');
   const syncControllerRef = useRef<{ triggerNow: () => void; stop: () => void } | null>(null);
+  const detailPidRef = useRef<string | null>(initialUrlState.circlePid);
+  detailPidRef.current = detailPid;
 
   // Per-step review/approval comment state (only used inside filled Risalah step cards)
   const [stepComments, setStepComments] = useState<Record<number, string>>({});
@@ -397,12 +452,32 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         } else {
           setSelectedPid(null);
         }
+        const activeDetail = detailPidRef.current;
+        if (
+          activeDetail &&
+          !incomingCircles.some(c => c.participation.participationId === activeDetail)
+        ) {
+          setDetailPid(null);
+          setNotice('Circle tidak ditemukan atau tidak lagi berada dalam daftar pendampingan Anda.');
+        }
       }
 
       return true;
     },
     [user.leaderEmployeeId, user.username, role]
   );
+
+  // Close Data Circle submodule automatically whenever navigating outside Data Circle
+  useEffect(() => {
+    if (activeTab !== 'data-circle') {
+      setIsDataCircleSubmenuOpen(false);
+    }
+  }, [activeTab]);
+
+  // Persist active Data Circle & Step context in URL query so page refresh retains state
+  useEffect(() => {
+    syncFacilitatorUrl(activeTab, detailPid, activeFacStep);
+  }, [activeTab, detailPid, activeFacStep]);
 
   useEffect(() => {
     void loadCircles({ silent: false });
@@ -619,16 +694,26 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       const progressPct = evalRes.progressPct;
       totalPct += progressPct;
 
-      if (evalRes.status === 'SELESAI') selesai += 1;
-      else if (evalRes.status === 'PERLU_REVIEW') perluReview += 1;
-      else if (evalRes.status === 'PERLU_REVISI') perluRevisi += 1;
-      else if (evalRes.status === 'TERLAMBAT') terlambat += 1;
-      else onTrack += 1;
+      // Classify each Circle into exactly one Overview status category:
+      // Total === Selesai + On-Track + Perlu Review + Terlambat.
+      // Internal PERLU_REVISI (within schedule, awaiting participant re-upload) is never mixed into Perlu Review.
+      if (evalRes.status === 'SELESAI') {
+        selesai += 1;
+      } else if (evalRes.status === 'TERLAMBAT') {
+        terlambat += 1;
+      } else if (evalRes.status === 'PERLU_REVIEW') {
+        perluReview += 1;
+      } else {
+        onTrack += 1;
+        if (evalRes.status === 'PERLU_REVISI') {
+          perluRevisi += 1;
+        }
+      }
 
       const awaitingSteps = evalRes.actionableAwaitingReviewSteps;
       const latestActivityMs = getLatestCircleActivityMs(circle);
 
-      // 1. Terlambat: Step yang belum memiliki dokumen unggahan & membutuhkan tindak lanjut sesuai aturan sistem
+      // 1. Terlambat: Step yang belum memiliki unggahan dokumen sesuai jadwal / tenggat waktu
       if (evalRes.status === 'TERLAMBAT' && evalRes.notUploadedSteps.length > 0) {
         const targetMissingStep = evalRes.notUploadedSteps[0];
         priorityActionItems.push({
@@ -640,14 +725,14 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
           actionType: 'TERLAMBAT',
           statusLabel: 'Terlambat',
           reason: evalRes.isPastDeadline
-            ? 'Dokumen belum diunggah dan telah melewati batas waktu penyelesaian.'
-            : 'Belum ada dokumen Risalah 8-Step yang diunggah dan memerlukan tindak lanjut.',
+            ? 'Dokumen belum diunggah dan telah melewati batas waktu pengunggahan.'
+            : 'Belum ada dokumen yang diunggah sesuai jadwal.',
           priorityRank: 1,
           uploadedAtMs: null
         });
       }
 
-      // 2. Perlu Review: Step dengan dokumen terbaru yang telah diunggah Circle dan menunggu keputusan Fasilitator
+      // 2. Perlu Review: Step dengan unggahan terbaru atau unggahan ulang revisi yang menunggu keputusan Fasilitator
       awaitingSteps.forEach(stepNum => {
         const active = evalRes.workflow.steps[stepNum - 1]?.activeVersion || null;
         const isRevisionUpload = Boolean(
@@ -662,7 +747,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
           actionType: 'PERLU_REVIEW',
           statusLabel: 'Perlu Review',
           reason: isRevisionUpload
-            ? `Dokumen revisi (${active?.versionTag || 'terbaru'}) telah diunggah Circle dan menunggu keputusan review.`
+            ? `Dokumen revisi (${active?.versionTag || 'terbaru'}) telah diunggah ulang dan menunggu keputusan review Fasilitator.`
             : 'Dokumen terbaru telah diunggah Circle dan menunggu keputusan review Fasilitator.',
           priorityRank: 2,
           uploadedAtMs: active ? parseValidTimestampMs(active.uploadedAt) : null
@@ -683,7 +768,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       };
     });
 
-    // Dynamic sorting: Terlambat (1) -> Perlu Review (2) -> Perlu Revisi (3) -> On-Track (4) -> Selesai (5)
+    // Dynamic urgency sorting: Terlambat (1) -> Perlu Review (2) -> Perlu Revisi (3) -> On-Track (4) -> Selesai (5)
     items.sort((a, b) => {
       if (a.priorityRank !== b.priorityRank) {
         return a.priorityRank - b.priorityRank;
@@ -699,9 +784,14 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       );
     });
 
-    // Sort Prioritas Tindak Lanjut: Terlambat (1) -> Perlu Review (2), then Step ascending, then Circle name
+    // Urgency sorting for Prioritas Tindak Lanjut:
+    // 1. Terlambat (rank 1) before Perlu Review (rank 2)
+    // 2. Within Perlu Review, longest-waiting upload first (FIFO), then Step ascending, then Circle name
     priorityActionItems.sort((a, b) => {
       if (a.priorityRank !== b.priorityRank) return a.priorityRank - b.priorityRank;
+      if (a.uploadedAtMs !== null && b.uploadedAtMs !== null && a.uploadedAtMs !== b.uploadedAtMs) {
+        return a.uploadedAtMs - b.uploadedAtMs;
+      }
       if (a.step !== b.step) return a.step - b.step;
       return a.circleName.localeCompare(b.circleName);
     });
@@ -724,12 +814,38 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     };
   }, [circles, getCircleEval]);
 
+  const openOverview = () => {
+    setActiveTab('overview');
+    setDetailPid(null);
+    setIsDataCircleSubmenuOpen(false);
+    setProfileMenuOpen(false);
+    setMobileMenuOpen(false);
+  };
+
   const openCircleDetail = (pid: string, focusStep?: number) => {
+    if (circles.length > 0 && !circles.some(c => c.participation.participationId === pid)) {
+      return;
+    }
+    const isSwitchingCircle = detailPid !== pid;
     setSelectedPid(pid);
     setDetailPid(pid);
-    setActiveFacStep(focusStep && focusStep >= 1 && focusStep <= 8 ? focusStep : 1);
+    if (focusStep && focusStep >= 1 && focusStep <= 8) {
+      setActiveFacStep(focusStep);
+    } else if (isSwitchingCircle) {
+      setActiveFacStep(1);
+    }
+    if (isSwitchingCircle) {
+      setStepComments({});
+      setStepCommentErrors({});
+      setPreviewFile(null);
+      setHistoryGroup(null);
+      setNotice(null);
+    }
     setFocusStepTarget(focusStep ?? null);
     setActiveTab('data-circle');
+    setIsDataCircleSubmenuOpen(true);
+    setProfileMenuOpen(false);
+    setMobileStepListOpen(false);
     if (!focusStep) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -738,8 +854,21 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const openDataCircleDirectory = () => {
     setDetailPid(null);
     setActiveTab('data-circle');
+    setIsDataCircleSubmenuOpen(true);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSidebarDataCircleClick = () => {
+    setProfileMenuOpen(false);
+    if (activeTab !== 'data-circle') {
+      setDetailPid(null);
+      setActiveTab('data-circle');
+      setIsDataCircleSubmenuOpen(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setIsDataCircleSubmenuOpen(prev => !prev);
   };
 
   const handleDecision = async (
@@ -869,7 +998,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const renderSidebarContent = (isMobile = false) => (
     <div className="relative flex flex-col h-full bg-[#4B1C75] text-white overflow-hidden select-none">
       {/* Top Brand */}
-      <div className="px-5 pt-6 pb-5 flex items-center justify-between">
+      <div className="px-5 pt-6 pb-5 flex items-center justify-between shrink-0">
         <div>
           <AiconLogo variant="light" height={22} showYear />
           <div className="text-[11px] font-medium text-white/75 mt-1.5 tracking-wide">
@@ -880,7 +1009,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
-            className="p-1.5 rounded-lg text-white/75 hover:bg-white/10 hover:text-white"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-white/75 hover:bg-white/10 hover:text-white transition-colors"
             aria-label="Tutup menu"
           >
             <X className="h-5 w-5" />
@@ -889,14 +1018,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       </div>
 
       {/* Navigation */}
-      <nav className="px-3 space-y-1.5 relative z-10">
+      <nav className="flex-1 min-h-0 overflow-y-auto px-3 pb-4 space-y-1.5 relative z-10 [scrollbar-width:thin] [scrollbar-color:rgba(221,201,235,0.35)_transparent]">
         <button
           type="button"
-          onClick={() => {
-            setActiveTab('overview');
-            setProfileMenuOpen(false);
-            setMobileMenuOpen(false);
-          }}
+          onClick={openOverview}
           className={`w-full flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-all ${
             activeTab === 'overview'
               ? 'bg-[#F1EAF8] text-[#32114E] font-bold'
@@ -907,64 +1032,145 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
           <span>Overview</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            setProfileMenuOpen(false);
-            openDataCircleDirectory();
-          }}
-          className={`w-full flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-all ${
-            activeTab === 'data-circle'
-              ? 'bg-[#F1EAF8] text-[#32114E] font-bold'
-              : 'text-white hover:bg-[#3D155F]'
-          }`}
-        >
-          <span className="flex items-center gap-3">
-            <Layers className="h-[18px] w-[18px] shrink-0" />
-            <span>Data Circle</span>
-          </span>
-          {circles.length > 0 && (
-            <span
-              className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                activeTab === 'data-circle'
-                  ? 'bg-[#4B1C75] text-white'
-                  : 'bg-white text-[#32114E]'
-              }`}
-            >
-              {circles.length}
+        <div>
+          <button
+            type="button"
+            onClick={handleSidebarDataCircleClick}
+            aria-expanded={activeTab === 'data-circle' && isDataCircleSubmenuOpen}
+            aria-controls={isMobile ? 'mobile-data-circle-submenu' : 'desktop-data-circle-submenu'}
+            className={`w-full flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-all ${
+              activeTab === 'data-circle'
+                ? 'bg-[#F1EAF8] text-[#32114E] font-bold'
+                : 'text-white hover:bg-[#3D155F]'
+            }`}
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <Layers className="h-[18px] w-[18px] shrink-0" />
+              <span className="truncate">Data Circle</span>
             </span>
+            <span className="flex items-center gap-1.5 shrink-0">
+              {circles.length > 0 && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                    activeTab === 'data-circle'
+                      ? 'bg-[#4B1C75] text-white'
+                      : 'bg-white text-[#32114E]'
+                  }`}
+                >
+                  {circles.length}
+                </span>
+              )}
+              {activeTab === 'data-circle' && (
+                <ChevronDown
+                  className={`h-4 w-4 transition-transform duration-200 ${
+                    isDataCircleSubmenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              )}
+            </span>
+          </button>
+
+          {/* Inline Expandable Accordion Submodule (Nested seamlessly in Facilitator sidebar) */}
+          {activeTab === 'data-circle' && isDataCircleSubmenuOpen && (
+            <div
+              id={isMobile ? 'mobile-data-circle-submenu' : 'desktop-data-circle-submenu'}
+              role="region"
+              aria-label="Sub Modul Daftar Circle Pendampingan"
+              className="mt-1.5 ml-5 pl-2.5 border-l border-white/20"
+            >
+              {loading && circles.length === 0 ? (
+                <div className="flex items-center gap-2 h-9 px-2.5 text-xs text-white/75">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                  <span className="truncate">Memuat daftar Circle...</span>
+                </div>
+              ) : errorMsg ? (
+                <div className="px-2.5 py-2 space-y-1.5">
+                  <p className="text-[11.5px] text-[#FDECEF] leading-snug">
+                    Gagal memuat daftar Circle.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void loadCircles({ silent: false })}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-white/12 hover:bg-white/20 px-3 py-2 lg:px-2.5 lg:py-1 min-h-[44px] lg:min-h-0 text-[11px] font-semibold text-white transition-colors"
+                  >
+                    <RefreshCw className="h-3 w-3 shrink-0" />
+                    <span>Muat Ulang</span>
+                  </button>
+                </div>
+              ) : circles.length === 0 ? (
+                <p className="px-2.5 py-2 text-xs text-white/70 leading-relaxed">
+                  Belum ada Circle yang ditugaskan.
+                </p>
+              ) : (
+                <ul className="space-y-1 py-0.5">
+                  {circles.map(circle => {
+                    const pid = circle.participation.participationId;
+                    const circleLabel =
+                      circle.participation.circleNameSnapshot || circle.participation.circleId;
+                    const isCircleActive = detailPid === pid;
+
+                    return (
+                      <li key={pid}>
+                        <button
+                          type="button"
+                          title={circleLabel}
+                          aria-current={isCircleActive ? 'page' : undefined}
+                          onClick={() => {
+                            openCircleDetail(pid);
+                            if (isMobile) setMobileMenuOpen(false);
+                          }}
+                          className={`group w-full h-11 lg:h-9 flex items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-left transition-colors ${
+                            isCircleActive
+                              ? 'bg-white/[0.14] text-white font-semibold'
+                              : 'bg-transparent text-white/75 hover:bg-white/[0.07] hover:text-white font-medium'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`w-[3px] h-4 rounded-full shrink-0 transition-colors ${
+                              isCircleActive
+                                ? 'bg-[#F1EAF8]'
+                                : 'bg-transparent group-hover:bg-white/30'
+                            }`}
+                          />
+                          <span className="truncate">{circleLabel}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           )}
-        </button>
+        </div>
       </nav>
 
-      {/* Spacer + Restrained Primary Geometric Accent */}
-      <div className="mt-auto relative px-5 pt-16 pb-4">
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 240 180"
-          className="pointer-events-none absolute inset-x-0 bottom-0 w-full h-44 opacity-65"
-          fill="none"
-        >
-          <path
-            d="M 18 180 L 118 46 L 240 46"
-            stroke="#C5A4DD"
-            strokeOpacity="0.45"
-            strokeWidth="1.5"
-          />
-          <path
-            d="M 66 180 L 154 68 L 240 68"
-            stroke="#DDC9EB"
-            strokeOpacity="0.22"
-            strokeWidth="1.2"
-          />
-          <polygon points="18,180 118,46 240,46 240,180" fill="#3D155F" fillOpacity="0.45" />
-        </svg>
-      </div>
+      {/* Restrained Primary Geometric Accent */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 240 180"
+        className="pointer-events-none absolute inset-x-0 bottom-[62px] w-full h-44 opacity-65"
+        fill="none"
+      >
+        <path
+          d="M 18 180 L 118 46 L 240 46"
+          stroke="#C5A4DD"
+          strokeOpacity="0.45"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M 66 180 L 154 68 L 240 68"
+          stroke="#DDC9EB"
+          strokeOpacity="0.22"
+          strokeWidth="1.2"
+        />
+        <polygon points="18,180 118,46 240,46 240,180" fill="#3D155F" fillOpacity="0.45" />
+      </svg>
 
       {/* Facilitator Bottom-Left User Profile Footer + Upward White Dropdown */}
       <div
         data-facilitator-profile-menu="true"
-        className="relative z-20 border-t border-white/12 px-3.5 py-3"
+        className="relative z-20 border-t border-white/12 px-3.5 py-3 shrink-0"
       >
           {profileMenuOpen && (
             <div
@@ -989,7 +1195,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   setMobileMenuOpen(false);
                   setIsFacProfileModalOpen(true);
                 }}
-                className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#241B2B] hover:bg-[#F8F5FC] hover:text-[#32114E] transition-colors"
+                className="w-full min-h-[44px] lg:min-h-0 flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#241B2B] hover:bg-[#F8F5FC] hover:text-[#32114E] transition-colors"
               >
                 <User className="h-4 w-4 text-[#4B1C75] shrink-0" />
                 <span>Profil Akun</span>
@@ -1007,7 +1213,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   setConfirmNewPassword('');
                   setIsFacPasswordModalOpen(true);
                 }}
-                className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#241B2B] hover:bg-[#F8F5FC] hover:text-[#32114E] transition-colors"
+                className="w-full min-h-[44px] lg:min-h-0 flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#241B2B] hover:bg-[#F8F5FC] hover:text-[#32114E] transition-colors"
               >
                 <KeyRound className="h-4 w-4 text-[#4B1C75] shrink-0" />
                 <span>Ubah Kata Sandi</span>
@@ -1021,7 +1227,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   setMobileMenuOpen(false);
                   onGoToPublic();
                 }}
-                className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#241B2B] hover:bg-[#F8F5FC] hover:text-[#32114E] transition-colors"
+                className="w-full min-h-[44px] lg:min-h-0 flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#241B2B] hover:bg-[#F8F5FC] hover:text-[#32114E] transition-colors"
               >
                 <ExternalLink className="h-4 w-4 text-[#4B1C75] shrink-0" />
                 <span>Website AICON</span>
@@ -1037,7 +1243,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   setMobileMenuOpen(false);
                   onSignOut();
                 }}
-                className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#DC4C5A] hover:bg-[#FDECEF] transition-colors"
+                className="w-full min-h-[44px] lg:min-h-0 flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#DC4C5A] hover:bg-[#FDECEF] transition-colors"
               >
                 <LogOut className="h-4 w-4 shrink-0" />
                 <span>Keluar (Sign Out)</span>
@@ -1089,27 +1295,27 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
             className="fixed inset-0 bg-[#241B2B]/50 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative w-[264px] max-w-[82vw] h-full shadow-2xl">
+          <div className="relative w-[264px] max-w-[82vw] h-dvh shadow-2xl">
             {renderSidebarContent(true)}
           </div>
         </div>
       )}
 
       {/* Right Main Area */}
-      <div className="flex-1 min-w-0 flex flex-col pb-20 lg:pb-0">
+      <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-0">
         {/* Topbar */}
-        <header className="sticky top-0 z-20 h-[68px] bg-white/95 backdrop-blur-xs border-b border-[#E8E1EF] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-0 z-20 h-[68px] bg-white/95 backdrop-blur-xs border-b border-[#E8E1EF] px-3.5 sm:px-6 lg:px-8 flex items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 rounded-xl border border-[#E8E1EF] bg-[#F8F5FC] text-[#4B1C75] hover:bg-[#F8F5FC]"
+              className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E8E1EF] bg-[#F8F5FC] text-[#4B1C75] hover:bg-[#F1EAF8] shrink-0 transition-colors"
               aria-label="Buka menu navigasi"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            <div className="h-10 w-10 rounded-xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0">
+            <div className="hidden sm:flex h-10 w-10 rounded-xl bg-[#F1EAF8] text-[#4B1C75] items-center justify-center shrink-0">
               {activeTab === 'overview' ? (
                 <LayoutGrid className="h-5 w-5" />
               ) : (
@@ -1118,7 +1324,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
             </div>
 
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-extrabold text-[#241B2B] leading-tight truncate">
+              <h1 className="text-[15px] sm:text-lg font-extrabold text-[#241B2B] leading-tight truncate">
                 {activeTab === 'overview'
                   ? `Overview ${roleTitle}`
                   : detailPid && selectedCircle
@@ -1133,13 +1339,14 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => void loadCircles()}
               disabled={loading}
               title="Refresh data dari Google Sheets"
-              className="h-9 w-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F8F5FC] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
+              aria-label="Refresh data"
+              className="h-11 w-11 sm:h-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
               <span className="hidden md:inline">Refresh</span>
@@ -1149,7 +1356,8 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
               type="button"
               onClick={onGoToPublic}
               title="Kembali ke Website AICON 2027"
-              className="h-9 w-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F8F5FC] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
+              aria-label="Website AICON 2027"
+              className="h-11 w-11 sm:h-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
             >
               <Globe className="h-4 w-4" />
               <span className="hidden md:inline">Website</span>
@@ -1159,9 +1367,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
               type="button"
               onClick={onSignOut}
               title="Keluar"
-              className="h-9 px-3 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
+              aria-label="Keluar"
+              className="h-11 w-11 sm:h-9 sm:w-auto sm:px-3 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
               <span className="hidden sm:inline">Keluar</span>
             </button>
           </div>
@@ -1171,11 +1380,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         {notice && (
           <div className="bg-[#F1EAF8] border-b border-[#DDC9EB] px-4 sm:px-6 lg:px-8 py-2.5 text-xs text-[#4B1C75]">
             <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
-              <span className="font-semibold">{notice}</span>
+              <span className="font-semibold leading-snug">{notice}</span>
               <button
                 type="button"
                 onClick={() => setNotice(null)}
-                className="p-1 rounded-lg hover:bg-white/60 text-[#4B1C75]"
+                aria-label="Tutup notifikasi"
+                className="inline-flex h-10 w-10 sm:h-7 sm:w-7 items-center justify-center rounded-lg hover:bg-white/60 text-[#4B1C75] shrink-0"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1210,9 +1420,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
             </div>
           ) : activeTab === 'overview' ? (
             /* ======================== TAB 1: FACILITATOR OVERVIEW (RELAYOUT) ======================== */
-            <div className="space-y-5">
+            <div className="space-y-6">
               {/* A. Welcome Banner */}
-              <section className="relative rounded-2xl overflow-hidden shadow-md shadow-[#4B1C75]/15 min-h-[168px] sm:min-h-[192px] flex items-center bg-[#4B1C75]">
+              <section className="relative rounded-2xl overflow-hidden shadow-md shadow-[#4B1C75]/15 min-h-[160px] sm:min-h-[192px] flex items-center bg-[#4B1C75]">
                 <img
                   src="/assets/hero-aicon-2027-desktop.jpg"
                   alt="ADR Innovation Convention 2027 Team"
@@ -1226,7 +1436,11 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                       'linear-gradient(108deg, #3D155F 0%, #4B1C75 44%, rgba(75, 28, 117, 0.90) 56%, rgba(75, 28, 117, 0.32) 70%, rgba(75, 28, 117, 0.0) 84%)'
                   }}
                 />
-                <div className="relative z-10 px-6 sm:px-8 py-6 sm:py-7 max-w-xl space-y-2">
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-[#3D155F]/75 sm:bg-transparent"
+                />
+                <div className="relative z-10 px-5 sm:px-8 py-5 sm:py-7 max-w-xl space-y-2">
                   <div className="inline-flex items-center gap-2.5 text-[11px] font-bold tracking-[0.16em] text-white/85 uppercase">
                     <span className="h-[2px] w-6 bg-white/80 rounded-full" />
                     <span>ADR INNOVATION CONVENTION 2027</span>
@@ -1244,64 +1458,59 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
               {/* B. Four Summary Cards (No percentages) */}
               <section
                 aria-label="Ringkasan Statistik Circle Pendampingan"
-                className="grid grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4"
+                className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4"
               >
-                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-2xs flex items-center gap-3.5">
-                  <div className="h-12 w-12 rounded-2xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0">
-                    <Users className="h-6 w-6" />
+                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 min-h-[88px]">
+                  <div className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0">
+                    <Users className="h-5 w-5 sm:h-6 sm:w-6" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#756B7D] leading-snug">
+                    <div className="text-[11.5px] sm:text-xs font-semibold text-[#756B7D] leading-snug">
                       Total Circle Pendampingan
                     </div>
-                    <div className="text-2xl sm:text-3xl font-extrabold text-[#241B2B] mt-0.5 leading-none tabular-nums">
+                    <div className="text-2xl sm:text-[28px] font-extrabold text-[#241B2B] mt-1 leading-none tabular-nums">
                       {facilitatorOverviewData.stats.total}
                     </div>
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-2xs flex items-center gap-3.5">
-                  <div className="h-12 w-12 rounded-2xl bg-[#F3E8FF] text-[#9333EA] flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="h-6 w-6" />
+                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 min-h-[88px]">
+                  <div className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-[#F3E8FF] text-[#9333EA] flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="h-5 w-5 sm:h-6 sm:w-6" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#756B7D] leading-snug">
+                    <div className="text-[11.5px] sm:text-xs font-semibold text-[#756B7D] leading-snug">
                       On-Track
                     </div>
-                    <div className="text-2xl sm:text-3xl font-extrabold text-[#241B2B] mt-0.5 leading-none tabular-nums">
+                    <div className="text-2xl sm:text-[28px] font-extrabold text-[#241B2B] mt-1 leading-none tabular-nums">
                       {facilitatorOverviewData.stats.onTrack}
                     </div>
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-2xs flex items-center gap-3.5">
-                  <div className="h-12 w-12 rounded-2xl bg-[#FEF3C7] text-[#D97706] flex items-center justify-center shrink-0">
-                    <Clock className="h-6 w-6" />
+                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 min-h-[88px]">
+                  <div className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-[#FEF3C7] text-[#D97706] flex items-center justify-center shrink-0">
+                    <Clock className="h-5 w-5 sm:h-6 sm:w-6" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#756B7D] leading-snug">
+                    <div className="text-[11.5px] sm:text-xs font-semibold text-[#756B7D] leading-snug">
                       Perlu Review
                     </div>
-                    <div className="text-2xl sm:text-3xl font-extrabold text-[#241B2B] mt-0.5 leading-none tabular-nums">
+                    <div className="text-2xl sm:text-[28px] font-extrabold text-[#241B2B] mt-1 leading-none tabular-nums">
                       {facilitatorOverviewData.stats.perluReview}
                     </div>
-                    {facilitatorOverviewData.stats.perluRevisi > 0 && (
-                      <div className="text-[11px] font-semibold text-[#92400E] mt-1 tabular-nums">
-                        {facilitatorOverviewData.stats.perluRevisi} Perlu Revisi
-                      </div>
-                    )}
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-2xs flex items-center gap-3.5">
-                  <div className="h-12 w-12 rounded-2xl bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center shrink-0">
-                    <AlertTriangle className="h-6 w-6" />
+                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 min-h-[88px]">
+                  <div className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center shrink-0">
+                    <AlertTriangle className="h-5 w-5 sm:h-6 sm:w-6" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#756B7D] leading-snug">
+                    <div className="text-[11.5px] sm:text-xs font-semibold text-[#756B7D] leading-snug">
                       Terlambat
                     </div>
-                    <div className="text-2xl sm:text-3xl font-extrabold text-[#241B2B] mt-0.5 leading-none tabular-nums">
+                    <div className="text-2xl sm:text-[28px] font-extrabold text-[#241B2B] mt-1 leading-none tabular-nums">
                       {facilitatorOverviewData.stats.terlambat}
                     </div>
                   </div>
@@ -1324,13 +1533,13 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="space-y-5">
+                <div className="space-y-6">
                   {/* SECTION 1: PRIORITAS TINDAK LANJUT (Full-Width) */}
                   <section
                     aria-labelledby="facilitator-priority-action-heading"
-                    className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4"
+                    className="rounded-2xl border border-[#E8E1EF] bg-white shadow-2xs overflow-hidden"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="px-4 sm:px-6 py-4 border-b border-[#E8E1EF] flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <FileText className="h-5 w-5 text-[#4B1C75] shrink-0" />
                         <h3
@@ -1355,34 +1564,36 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                             openDataCircleDirectory();
                           }
                         }}
-                        className="inline-flex items-center gap-1 rounded-full border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] px-3.5 py-1.5 text-[11px] font-bold text-[#4B1C75] transition-colors whitespace-nowrap shrink-0"
+                        className="w-full sm:w-auto min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-full border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] px-3.5 py-1.5 text-[11px] font-bold text-[#4B1C75] transition-colors whitespace-nowrap shrink-0"
                       >
                         <span>Lihat di Review &amp; Feedback</span>
-                        <ArrowRight className="h-3 w-3" />
+                        <ArrowRight className="h-3.5 w-3.5" />
                       </button>
                     </div>
 
                     {facilitatorOverviewData.priorityActionItems.length === 0 ? (
-                      <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-4 flex items-center gap-3">
-                        <div className="h-8 w-8 rounded-full bg-[#D1FAE5] text-[#059669] flex items-center justify-center shrink-0">
-                          <CheckCircle2 className="h-4 w-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-[#241B2B]">
-                            Tidak ada tindak lanjut prioritas saat ini
+                      <div className="p-4 sm:p-6">
+                        <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] px-4 py-4 flex items-center gap-3.5">
+                          <div className="h-9 w-9 rounded-full bg-[#D1FAE5] text-[#059669] flex items-center justify-center shrink-0">
+                            <CheckCircle2 className="h-4.5 w-4.5" />
                           </div>
-                          <p className="text-[11px] text-[#756B7D] mt-0.5">
-                            Seluruh unggahan Step terbaru telah direview dan tidak ada Circle yang berstatus terlambat.
-                          </p>
+                          <div className="min-w-0">
+                            <div className="text-[13px] font-bold text-[#241B2B]">
+                              Tidak ada tindak lanjut prioritas saat ini
+                            </div>
+                            <p className="text-xs text-[#756B7D] mt-0.5 leading-relaxed">
+                              Seluruh unggahan Step terbaru telah direview dan tidak ada Circle yang berstatus terlambat.
+                            </p>
+                          </div>
                         </div>
                       </div>
                     ) : (
-                      <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+                      <div className="max-h-[360px] sm:max-h-[320px] overflow-y-auto px-4 sm:px-6 py-4 space-y-3 [scrollbar-gutter:stable] [scrollbar-width:thin] [scrollbar-color:#DDC9EB_transparent]">
                         {facilitatorOverviewData.priorityActionItems.map(item => {
                           const isTerlambat = item.actionType === 'TERLAMBAT';
                           const rowAccentCls = isTerlambat
-                            ? 'border-[#FECACA] hover:border-[#DC2626] bg-[#FEF2F2]/35 hover:bg-[#FEF2F2]/70'
-                            : 'border-[#FDE68A] hover:border-[#D97706] bg-[#FEF3C7]/25 hover:bg-[#FEF3C7]/55';
+                            ? 'border-[#FECACA] hover:border-[#DC2626] bg-[#FEF2F2]/40 hover:bg-[#FEF2F2]/75'
+                            : 'border-[#FDE68A] hover:border-[#D97706] bg-[#FEF3C7]/30 hover:bg-[#FEF3C7]/60';
                           const stepChipCls = isTerlambat
                             ? 'bg-[#FEE2E2] text-[#991B1B]'
                             : 'bg-[#FEF3C7] text-[#92400E]';
@@ -1395,40 +1606,40 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                               key={item.id}
                               type="button"
                               onClick={() => openCircleDetail(item.participationId, item.step)}
-                              className={`w-full text-left rounded-xl border px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors group ${rowAccentCls}`}
+                              className={`w-full min-h-[44px] text-left rounded-xl border px-3.5 sm:px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors group ${rowAccentCls}`}
                             >
-                              <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                              <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
                                 <span
-                                  className={`inline-flex items-center rounded-md px-2.5 py-1 text-[11px] font-bold shrink-0 tabular-nums ${stepChipCls}`}
+                                  className={`inline-flex items-center justify-center min-w-[60px] rounded-lg px-2.5 py-1 text-[11px] font-bold shrink-0 tabular-nums ${stepChipCls}`}
                                 >
                                   Step {item.step}
                                 </span>
                                 <div className="min-w-0 flex-1">
-                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                                    <span className="font-extrabold text-[#241B2B] group-hover:text-[#32114E] transition-colors">
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
+                                    <span className="text-[13px] font-extrabold text-[#241B2B] group-hover:text-[#32114E] transition-colors">
                                       {item.circleName}
                                     </span>
                                     <span className="text-[#756B7D]" aria-hidden="true">
                                       ·
                                     </span>
-                                    <span className="font-semibold text-[#4B1C75]">
+                                    <span className="text-xs font-semibold text-[#4B1C75]">
                                       {item.stepTitle}
                                     </span>
                                   </div>
-                                  <p className="text-[11px] text-[#756B7D] mt-0.5 leading-snug">
+                                  <p className="text-xs text-[#6B6174] mt-1 leading-relaxed">
                                     {item.reason}
                                   </p>
                                 </div>
                               </div>
 
-                              <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0 pl-0 sm:pl-2">
+                              <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-0 sm:pl-2">
                                 <span
-                                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${statusBadgeCls}`}
+                                  className={`inline-flex items-center justify-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold whitespace-nowrap ${statusBadgeCls}`}
                                 >
                                   {isTerlambat ? (
-                                    <AlertTriangle className="h-3 w-3 text-[#DC2626]" />
+                                    <AlertTriangle className="h-3 w-3 text-[#DC2626] shrink-0" />
                                   ) : (
-                                    <Clock className="h-3 w-3 text-[#D97706]" />
+                                    <Clock className="h-3 w-3 text-[#D97706] shrink-0" />
                                   )}
                                   <span>{item.statusLabel}</span>
                                 </span>
@@ -1446,9 +1657,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                     aria-labelledby="facilitator-circle-list-heading"
                     className="rounded-2xl border border-[#E8E1EF] bg-white shadow-2xs overflow-hidden min-w-0"
                   >
-                    <div className="px-5 py-4 flex items-center justify-between gap-3 border-b border-[#E8E1EF]">
-                      <div className="flex items-center gap-2.5">
-                        <Users className="h-5 w-5 text-[#4B1C75]" />
+                    <div className="px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3 border-b border-[#E8E1EF]">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Users className="h-5 w-5 text-[#4B1C75] shrink-0" />
                         <h3
                           id="facilitator-circle-list-heading"
                           className="text-[15px] font-extrabold text-[#241B2B]"
@@ -1459,29 +1670,136 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                       <button
                         type="button"
                         onClick={openDataCircleDirectory}
-                        className="inline-flex items-center gap-1 text-xs font-bold text-[#4B1C75] hover:text-[#32114E] transition-colors whitespace-nowrap shrink-0"
+                        className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 text-xs font-bold text-[#4B1C75] hover:text-[#32114E] transition-colors whitespace-nowrap shrink-0"
                       >
                         <span>Lihat Semua</span>
                         <ArrowRight className="h-3.5 w-3.5" />
                       </button>
                     </div>
 
-                    <div className="overflow-x-auto">
+                    {/* Mobile Stacked Cards View */}
+                    <div className="md:hidden divide-y divide-[#E8E1EF]">
+                      {facilitatorOverviewData.items.map(
+                        (
+                          {
+                            circle,
+                            category,
+                            progressPct,
+                            badgeLabel,
+                            badgeCls,
+                            statusTitle,
+                            latestActivityMs
+                          },
+                          idx
+                        ) => {
+                          const relativeTime = formatRelativeActivityTime(
+                            latestActivityMs,
+                            nowTick
+                          );
+
+                          return (
+                            <button
+                              key={circle.participation.participationId}
+                              type="button"
+                              onClick={() =>
+                                openCircleDetail(circle.participation.participationId)
+                              }
+                              className="w-full text-left p-4 hover:bg-[#F8F5FC] active:bg-[#F1EAF8]/60 transition-colors space-y-3"
+                            >
+                              <div className="flex items-start justify-between gap-2.5">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-[11px] font-bold text-[#756B7D] tabular-nums">
+                                      #{idx + 1}
+                                    </span>
+                                    <span className="text-[11px] font-mono font-semibold text-[#4B1C75] truncate">
+                                      {circle.participation.circleId}
+                                    </span>
+                                  </div>
+                                  <div className="text-sm font-extrabold text-[#241B2B] mt-0.5 break-words">
+                                    {circle.participation.circleNameSnapshot}
+                                  </div>
+                                  <div className="text-xs text-[#756B7D] mt-0.5">
+                                    {circle.participation.departemen || '-'}
+                                  </div>
+                                </div>
+                                <span
+                                  title={statusTitle}
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${badgeCls}`}
+                                >
+                                  {category === 'SELESAI' && (
+                                    <Check className="h-3 w-3 text-[#059669] shrink-0" />
+                                  )}
+                                  {category === 'ON_TRACK' && (
+                                    <CheckCircle2 className="h-3 w-3 text-[#9333EA] shrink-0" />
+                                  )}
+                                  {category === 'PERLU_REVIEW' && (
+                                    <Clock className="h-3 w-3 text-[#D97706] shrink-0" />
+                                  )}
+                                  {category === 'PERLU_REVISI' && (
+                                    <AlertCircle className="h-3 w-3 text-[#D97706] shrink-0" />
+                                  )}
+                                  {category === 'TERLAMBAT' && (
+                                    <AlertTriangle className="h-3 w-3 text-[#DC2626] shrink-0" />
+                                  )}
+                                  <span>{badgeLabel}</span>
+                                </span>
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="font-semibold text-[#756B7D]">
+                                    Progres 8-Step
+                                  </span>
+                                  <span className="font-extrabold text-[#241B2B] tabular-nums">
+                                    {progressPct}%
+                                  </span>
+                                </div>
+                                <div className="w-full h-2 rounded-full bg-[#E8E1EF] overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-[#8B3FC7] transition-all duration-500"
+                                    style={{
+                                      width: `${Math.max(
+                                        progressPct,
+                                        progressPct > 0 ? 6 : 0
+                                      )}%`
+                                    }}
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2 text-[11px] text-[#756B7D] pt-0.5">
+                                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                                  <span>Update: {relativeTime}</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1 font-bold text-[#4B1C75]">
+                                  <span>Buka Detail</span>
+                                  <ChevronRight className="h-3.5 w-3.5" />
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        }
+                      )}
+                    </div>
+
+                    <div className="hidden md:block overflow-x-auto">
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className="bg-[#F8F5FC] text-[11px] font-bold text-[#4B1C75] border-b border-[#E8E1EF]">
-                            <th className="py-3 pl-5 pr-2 w-14">No.</th>
-                            <th className="py-3 px-4 min-w-[200px]">Nama Circle</th>
-                            <th className="py-3 px-4 min-w-[160px]">Departemen</th>
-                            <th className="py-3 px-4 min-w-[220px] w-[28%]">Progres 8-Step</th>
-                            <th className="py-3 px-4 text-center min-w-[140px]">Status</th>
-                            <th className="py-3 pl-4 pr-5 text-right whitespace-nowrap min-w-[155px]">
+                            <th className="py-3.5 pl-6 pr-3 w-14">No.</th>
+                            <th className="py-3.5 px-4 min-w-[200px]">Nama Circle</th>
+                            <th className="py-3.5 px-4 min-w-[160px]">Departemen</th>
+                            <th className="py-3.5 px-4 min-w-[220px] w-[28%]">Progres 8-Step</th>
+                            <th className="py-3.5 px-4 text-center min-w-[144px]">Status</th>
+                            <th className="py-3.5 pl-4 pr-6 text-right whitespace-nowrap min-w-[160px]">
                               <span
-                                className="inline-flex items-center gap-1"
+                                className="inline-flex items-center justify-end gap-1.5"
                                 title="Menampilkan waktu aktivitas unggah risalah atau review terakhir dari database"
                               >
                                 <span>Update Terakhir</span>
-                                <Info className="h-3.5 w-3.5 text-[#4B1C75]/75" />
+                                <Info className="h-3.5 w-3.5 text-[#4B1C75]/75 shrink-0" />
                               </span>
                             </th>
                           </tr>
@@ -1516,23 +1834,23 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                   }
                                   className="hover:bg-[#F8F5FC] cursor-pointer transition-colors group"
                                 >
-                                  <td className="py-3.5 pl-5 pr-2 font-semibold text-[#756B7D] tabular-nums">
+                                  <td className="py-4 pl-6 pr-3 font-semibold text-[#756B7D] tabular-nums align-middle">
                                     {idx + 1}
                                   </td>
-                                  <td className="py-3.5 px-4">
-                                    <div className="font-bold text-[#241B2B] group-hover:text-[#32114E] transition-colors">
+                                  <td className="py-4 px-4 align-middle">
+                                    <div className="text-[13px] font-bold text-[#241B2B] group-hover:text-[#32114E] leading-snug transition-colors">
                                       {circle.participation.circleNameSnapshot}
                                     </div>
-                                    <div className="text-[10px] font-mono text-[#756B7D]">
+                                    <div className="text-[11px] font-mono font-medium text-[#756B7D] mt-0.5">
                                       {circle.participation.circleId}
                                     </div>
                                   </td>
-                                  <td className="py-3.5 px-4 text-[#756B7D] font-medium whitespace-nowrap">
+                                  <td className="py-4 px-4 text-xs font-medium text-[#5B5263] whitespace-nowrap align-middle">
                                     {circle.participation.departemen || '-'}
                                   </td>
-                                  <td className="py-3.5 px-4">
+                                  <td className="py-4 px-4 align-middle">
                                     <div className="flex items-center gap-3">
-                                      <div className="flex-1 h-2.5 rounded-full bg-[#E8E1EF] overflow-hidden min-w-[120px]">
+                                      <div className="flex-1 h-2.5 rounded-full bg-[#E8E1EF] overflow-hidden min-w-[128px]">
                                         <div
                                           className="h-full rounded-full bg-[#8B3FC7] transition-all duration-500"
                                           style={{
@@ -1543,39 +1861,39 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                           }}
                                         />
                                       </div>
-                                      <span className="w-10 text-right font-bold text-[#241B2B] tabular-nums shrink-0">
+                                      <span className="w-10 text-right text-xs font-bold text-[#241B2B] tabular-nums shrink-0">
                                         {progressPct}%
                                       </span>
                                     </div>
                                   </td>
-                                  <td className="py-3.5 px-4 text-center">
+                                  <td className="py-4 px-4 text-center align-middle">
                                     <span
                                       title={statusTitle}
-                                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap ${badgeCls}`}
+                                      className={`inline-flex items-center justify-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold whitespace-nowrap ${badgeCls}`}
                                     >
                                       {category === 'SELESAI' && (
-                                        <Check className="h-3 w-3 text-[#059669]" />
+                                        <Check className="h-3 w-3 text-[#059669] shrink-0" />
                                       )}
                                       {category === 'ON_TRACK' && (
-                                        <CheckCircle2 className="h-3 w-3 text-[#9333EA]" />
+                                        <CheckCircle2 className="h-3 w-3 text-[#9333EA] shrink-0" />
                                       )}
                                       {category === 'PERLU_REVIEW' && (
-                                        <Clock className="h-3 w-3 text-[#D97706]" />
+                                        <Clock className="h-3 w-3 text-[#D97706] shrink-0" />
                                       )}
                                       {category === 'PERLU_REVISI' && (
-                                        <AlertCircle className="h-3 w-3 text-[#D97706]" />
+                                        <AlertCircle className="h-3 w-3 text-[#D97706] shrink-0" />
                                       )}
                                       {category === 'TERLAMBAT' && (
-                                        <AlertTriangle className="h-3 w-3 text-[#DC2626]" />
+                                        <AlertTriangle className="h-3 w-3 text-[#DC2626] shrink-0" />
                                       )}
                                       <span>{badgeLabel}</span>
                                     </span>
                                   </td>
                                   <td
-                                    className="py-3.5 pl-4 pr-5 text-right whitespace-nowrap"
+                                    className="py-4 pl-4 pr-6 text-right whitespace-nowrap align-middle"
                                     title={exactTimeTooltip}
                                   >
-                                    <span className="inline-flex items-center justify-end gap-1.5 text-[11.5px] font-medium text-[#756B7D] tabular-nums">
+                                    <span className="inline-flex items-center justify-end gap-1.5 text-xs font-medium text-[#756B7D] tabular-nums">
                                       <Clock className="h-3.5 w-3.5 text-[#756B7D] shrink-0" />
                                       <span>{relativeTime}</span>
                                     </span>
@@ -1592,9 +1910,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   {/* SECTION 3: PROGRES KESELURUHAN PENDAMPINGAN (Horizontal Summary Dashboard) */}
                   <section
                     aria-labelledby="facilitator-overall-progress-heading"
-                    className="rounded-2xl border border-[#E8E1EF] bg-white p-5 sm:p-6 shadow-2xs space-y-4"
+                    className="rounded-2xl border border-[#E8E1EF] bg-white shadow-2xs overflow-hidden"
                   >
-                    <div className="flex items-center gap-2.5">
+                    <div className="px-4 sm:px-6 py-4 border-b border-[#E8E1EF] flex items-center gap-2.5">
                       <ClipboardCheck className="h-5 w-5 text-[#4B1C75] shrink-0" />
                       <h3
                         id="facilitator-overall-progress-heading"
@@ -1604,7 +1922,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                       </h3>
                     </div>
 
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                    <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-center">
                       {/* Bagian Kiri: Rata-rata Progres */}
                       <div className="lg:col-span-5 space-y-3">
                         <div className="flex items-baseline justify-between gap-3">
@@ -1639,57 +1957,47 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                           Distribusi Status Circle
                         </div>
 
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                          <div className="rounded-xl border border-[#A7F3D0] bg-[#D1FAE5]/45 px-3.5 py-3 space-y-1.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+                          <div className="rounded-xl border border-[#A7F3D0] bg-[#D1FAE5]/45 px-3 py-3 sm:px-4 sm:py-3.5 space-y-1.5">
                             <div className="flex items-center gap-2 text-xs font-semibold text-[#065F46]">
                               <span className="h-2.5 w-2.5 rounded-full bg-[#059669] shrink-0" />
                               <span>Selesai</span>
                             </div>
-                            <div className="text-base font-extrabold text-[#241B2B] tabular-nums">
+                            <div className="text-sm sm:text-base font-extrabold text-[#241B2B] tabular-nums">
                               {facilitatorOverviewData.stats.selesai} Circle
                             </div>
                           </div>
 
-                          <div className="rounded-xl border border-[#E9D5FF] bg-[#F3E8FF]/55 px-3.5 py-3 space-y-1.5">
+                          <div className="rounded-xl border border-[#E9D5FF] bg-[#F3E8FF]/55 px-3 py-3 sm:px-4 sm:py-3.5 space-y-1.5">
                             <div className="flex items-center gap-2 text-xs font-semibold text-[#6B21A8]">
                               <span className="h-2.5 w-2.5 rounded-full bg-[#9333EA] shrink-0" />
                               <span>On-Track</span>
                             </div>
-                            <div className="text-base font-extrabold text-[#241B2B] tabular-nums">
+                            <div className="text-sm sm:text-base font-extrabold text-[#241B2B] tabular-nums">
                               {facilitatorOverviewData.stats.onTrack} Circle
                             </div>
                           </div>
 
-                          <div className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7]/55 px-3.5 py-3 space-y-1.5">
+                          <div className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7]/55 px-3 py-3 sm:px-4 sm:py-3.5 space-y-1.5">
                             <div className="flex items-center gap-2 text-xs font-semibold text-[#92400E]">
                               <span className="h-2.5 w-2.5 rounded-full bg-[#D97706] shrink-0" />
                               <span>Perlu Review</span>
                             </div>
-                            <div className="text-base font-extrabold text-[#241B2B] tabular-nums">
+                            <div className="text-sm sm:text-base font-extrabold text-[#241B2B] tabular-nums">
                               {facilitatorOverviewData.stats.perluReview} Circle
                             </div>
                           </div>
 
-                          <div className="rounded-xl border border-[#FECACA] bg-[#FEE2E2]/55 px-3.5 py-3 space-y-1.5">
+                          <div className="rounded-xl border border-[#FECACA] bg-[#FEE2E2]/55 px-3 py-3 sm:px-4 sm:py-3.5 space-y-1.5">
                             <div className="flex items-center gap-2 text-xs font-semibold text-[#991B1B]">
                               <span className="h-2.5 w-2.5 rounded-full bg-[#DC2626] shrink-0" />
                               <span>Terlambat</span>
                             </div>
-                            <div className="text-base font-extrabold text-[#241B2B] tabular-nums">
+                            <div className="text-sm sm:text-base font-extrabold text-[#241B2B] tabular-nums">
                               {facilitatorOverviewData.stats.terlambat} Circle
                             </div>
                           </div>
                         </div>
-
-                        {facilitatorOverviewData.stats.perluRevisi > 0 && (
-                          <p className="text-[11px] font-medium text-[#756B7D]">
-                            Selain 4 kategori di atas, terdapat{' '}
-                            <strong className="text-[#92400E] tabular-nums">
-                              {facilitatorOverviewData.stats.perluRevisi} Circle
-                            </strong>{' '}
-                            yang sedang berstatus Perlu Revisi (menunggu unggahan ulang dari peserta).
-                          </p>
-                        )}
                       </div>
                     </div>
                   </section>
@@ -1702,7 +2010,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
               {!detailPid ? (
                 <>
                   {/* Hero Banner — Data Circle Pendampingan */}
-                  <section className="relative rounded-2xl overflow-hidden shadow-md shadow-[#1B092C]/15 min-h-[168px] sm:min-h-[188px] flex items-center bg-[#4B1C75]">
+                  <section className="relative rounded-2xl overflow-hidden shadow-md shadow-[#1B092C]/15 min-h-[160px] sm:min-h-[188px] flex items-center bg-[#4B1C75]">
                     <img
                       src="/assets/hero-aicon-2027-desktop.jpg"
                       alt="Data Circle Pendampingan AICON 2027"
@@ -1716,7 +2024,11 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                           'linear-gradient(108deg, #3D155F 0%, #4B1C75 44%, rgba(75, 28, 117, 0.90) 56%, rgba(75, 28, 117, 0.32) 70%, rgba(75, 28, 117, 0.0) 84%)'
                       }}
                     />
-                    <div className="relative z-10 px-6 sm:px-8 py-6 sm:py-7 max-w-xl space-y-2">
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-[#3D155F]/75 sm:bg-transparent"
+                    />
+                    <div className="relative z-10 px-5 sm:px-8 py-5 sm:py-7 max-w-xl space-y-2">
                       <div className="inline-flex items-center gap-2.5 text-[11px] font-bold tracking-[0.16em] text-white/85 uppercase">
                         <span className="h-[2px] w-6 bg-white/80 rounded-full" />
                         <span>ADR INNOVATION CONVENTION 2027</span>
@@ -1740,7 +2052,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                         value={searchQuery}
                         onChange={e => setSearchQuery(e.target.value)}
                         placeholder="Cari nama Circle atau ID Circle..."
-                        className="w-full h-11 rounded-xl border border-[#E8E1EF] bg-white pl-10 pr-3.5 text-xs sm:text-[13px] text-[#241B2B] placeholder:text-[#756B7D] shadow-2xs focus:border-[#8B3FC7] focus:outline-hidden"
+                        className="w-full h-11 rounded-xl border border-[#E8E1EF] bg-white pl-10 pr-3.5 text-sm sm:text-[13px] text-[#241B2B] placeholder:text-[#756B7D] shadow-2xs focus:border-[#8B3FC7] focus:outline-hidden"
                       />
                     </div>
 
@@ -1849,7 +2161,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                           setDepartmentFilter('ALL');
                           setStatusFilter('ALL');
                         }}
-                        className="rounded-xl bg-[#F1EAF8] hover:bg-[#DDC9EB] text-[#4B1C75] px-4 py-2 text-xs font-bold transition-colors"
+                        className="min-h-[44px] sm:min-h-0 rounded-xl bg-[#F1EAF8] hover:bg-[#DDC9EB] text-[#4B1C75] px-4 py-2 text-xs font-bold transition-colors"
                       >
                         Reset Filter
                       </button>
@@ -1975,7 +2287,87 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   ) : (
                     /* List View Mode */
                     <section className="rounded-2xl border border-[#E8E1EF] bg-white shadow-2xs overflow-hidden">
-                      <div className="overflow-x-auto">
+                      {/* Mobile Compact List Cards */}
+                      <div className="md:hidden divide-y divide-[#E8E1EF]">
+                        {paginatedCircles.map(item => {
+                          const evalRes = getCircleEval(item);
+                          const leaderName =
+                            item.leaderEmployee?.namaLengkap ||
+                            item.participation.leaderEmployeeId ||
+                            '-';
+                          return (
+                            <button
+                              key={item.participation.participationId}
+                              type="button"
+                              onClick={() => openCircleDetail(item.participation.participationId)}
+                              className="w-full text-left p-4 hover:bg-[#F8F5FC] active:bg-[#F1EAF8]/60 transition-colors space-y-2.5"
+                            >
+                              <div className="flex items-start justify-between gap-2.5">
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-sm font-extrabold text-[#32114E] break-words">
+                                    {item.participation.circleNameSnapshot}
+                                  </div>
+                                  <div className="text-[11px] font-mono font-bold text-[#4B1C75] mt-0.5">
+                                    {item.participation.circleId} · {item.participation.departemen || '-'}
+                                  </div>
+                                </div>
+                                <span
+                                  title={evalRes.statusTitle}
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap shrink-0 ${evalRes.badgeClass}`}
+                                >
+                                  {evalRes.status === 'SELESAI' && (
+                                    <Check className="h-3 w-3 text-[#059669]" />
+                                  )}
+                                  {evalRes.status === 'ON_TRACK' && (
+                                    <CheckCircle2 className="h-3 w-3 text-[#9333EA]" />
+                                  )}
+                                  {evalRes.status === 'PERLU_REVIEW' && (
+                                    <Clock className="h-3 w-3 text-[#D97706]" />
+                                  )}
+                                  {evalRes.status === 'PERLU_REVISI' && (
+                                    <AlertCircle className="h-3 w-3 text-[#D97706]" />
+                                  )}
+                                  {evalRes.status === 'TERLAMBAT' && (
+                                    <AlertTriangle className="h-3 w-3 text-[#DC2626]" />
+                                  )}
+                                  <span>{evalRes.label}</span>
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#756B7D]">
+                                <span className="truncate">
+                                  Leader: <strong className="text-[#241B2B]">{leaderName}</strong>
+                                </span>
+                                <span className="font-semibold shrink-0">
+                                  {item.members.length} Anggota
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2.5 pt-0.5">
+                                <div className="flex-1 h-2 rounded-full bg-[#E8E1EF] overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-[#8B3FC7]"
+                                    style={{
+                                      width: `${Math.max(
+                                        evalRes.progressPct,
+                                        evalRes.progressPct > 0 ? 8 : 0
+                                      )}%`
+                                    }}
+                                  />
+                                </div>
+                                <span className="text-xs font-extrabold text-[#241B2B] tabular-nums shrink-0">
+                                  {evalRes.progressPct}%
+                                </span>
+                                <span className="inline-flex h-7 w-7 rounded-full border border-[#241B2B] text-[#241B2B] items-center justify-center shrink-0">
+                                  <ArrowUpRight className="h-3.5 w-3.5" />
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="hidden md:block overflow-x-auto">
                         <table className="w-full text-left border-collapse">
                           <thead>
                             <tr className="bg-[#F8F5FC] text-[11px] font-bold text-[#4B1C75] border-b border-[#E8E1EF]">
@@ -2081,12 +2473,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                         {filteredCircles.length} Circle
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           disabled={safePage <= 1}
                           onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                          className="h-9 w-9 rounded-xl border border-[#E8E1EF] bg-white text-[#4B1C75] hover:bg-[#F8F5FC] disabled:opacity-40 flex items-center justify-center transition-colors"
+                          className="h-11 w-11 sm:h-9 sm:w-9 rounded-xl border border-[#E8E1EF] bg-white text-[#4B1C75] hover:bg-[#F8F5FC] disabled:opacity-40 flex items-center justify-center transition-colors"
                           aria-label="Halaman sebelumnya"
                         >
                           <ChevronLeft className="h-4 w-4" />
@@ -2097,7 +2489,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                             key={page}
                             type="button"
                             onClick={() => setCurrentPage(page)}
-                            className={`h-9 min-w-9 px-2.5 rounded-xl border text-xs font-bold transition-colors ${
+                            className={`h-11 min-w-11 sm:h-9 sm:min-w-9 px-2.5 rounded-xl border text-xs font-bold transition-colors ${
                               page === safePage
                                 ? 'border-[#4B1C75] bg-white text-[#4B1C75] shadow-2xs'
                                 : 'border-[#E8E1EF] bg-white text-[#756B7D] hover:bg-[#F8F5FC]'
@@ -2111,7 +2503,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                           type="button"
                           disabled={safePage >= totalPages}
                           onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                          className="h-9 w-9 rounded-xl border border-[#E8E1EF] bg-white text-[#4B1C75] hover:bg-[#F8F5FC] disabled:opacity-40 flex items-center justify-center transition-colors"
+                          className="h-11 w-11 sm:h-9 sm:w-9 rounded-xl border border-[#E8E1EF] bg-white text-[#4B1C75] hover:bg-[#F8F5FC] disabled:opacity-40 flex items-center justify-center transition-colors"
                           aria-label="Halaman berikutnya"
                         >
                           <ChevronRight className="h-4 w-4" />
@@ -2124,30 +2516,27 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                 /* ======================== CIRCLE DETAIL & REVIEW WORKSPACE ======================== */
                 <div className="space-y-5">
                   {/* Top Back Bar + Quick Circle Switcher */}
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
                     <button
                       type="button"
                       onClick={() => setDetailPid(null)}
-                      className="inline-flex items-center gap-2 rounded-xl border border-[#E8E1EF] bg-white hover:bg-[#F8F5FC] hover:border-[#DDC9EB] px-3.5 py-2 text-xs font-bold text-[#4B1C75] shadow-2xs transition-colors"
+                      className="w-full sm:w-auto min-h-[44px] sm:min-h-0 inline-flex items-center justify-center sm:justify-start gap-2 rounded-xl border border-[#E8E1EF] bg-white hover:bg-[#F8F5FC] hover:border-[#DDC9EB] px-3.5 py-2 text-xs font-bold text-[#4B1C75] shadow-2xs transition-colors"
                     >
-                      <ArrowLeft className="h-4 w-4" />
+                      <ArrowLeft className="h-4 w-4 shrink-0" />
                       <span>Kembali ke Daftar Data Circle</span>
                     </button>
 
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-[#756B7D] hidden sm:inline">
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
+                      <span className="text-xs font-semibold text-[#756B7D] hidden sm:inline shrink-0">
                         Ganti Circle:
                       </span>
                       <UbeSelect
                         value={selectedPid || ''}
-                        onChange={val => {
-                          setSelectedPid(val);
-                          setDetailPid(val);
-                        }}
+                        onChange={val => openCircleDetail(val)}
                         ariaLabel="Ganti Circle"
                         alignMenu="right"
-                        className="min-w-[180px]"
-                        buttonClassName="!h-9 !text-xs !font-bold"
+                        className="w-full sm:w-auto sm:min-w-[200px]"
+                        buttonClassName="!h-11 sm:!h-9 !text-xs !font-bold"
                         options={circles.map(c => ({
                           value: c.participation.participationId,
                           label: `${c.participation.circleId} — ${c.participation.circleNameSnapshot}`
@@ -2160,20 +2549,20 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   {selectedCircle && (
                     <div className="space-y-5 min-w-0">
                       {/* Circle Summary Card */}
-                      <div className="rounded-2xl border border-[#E8E1EF] bg-white p-5 sm:p-6 shadow-2xs space-y-4">
+                      <div className="rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-6 shadow-2xs space-y-4">
                         <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <div className="inline-flex items-center gap-2 text-xs font-mono font-bold text-[#4B1C75]">
-                              <ShieldCheck className="h-3.5 w-3.5" />
+                          <div className="min-w-0">
+                            <div className="inline-flex items-center gap-2 text-xs font-mono font-bold text-[#4B1C75] break-all">
+                              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                               <span>
                                 {selectedCircle.participation.circleId} ·{' '}
                                 {selectedCircle.participation.participationId}
                               </span>
                             </div>
-                            <h2 className="text-xl sm:text-2xl font-extrabold text-[#241B2B] mt-0.5">
+                            <h2 className="text-xl sm:text-2xl font-extrabold text-[#241B2B] mt-0.5 break-words">
                               {selectedCircle.participation.circleNameSnapshot}
                             </h2>
-                            <p className="text-xs text-[#756B7D] mt-0.5">
+                            <p className="text-xs text-[#756B7D] mt-0.5 break-words">
                               {selectedCircle.participation.divisi} ·{' '}
                               {selectedCircle.participation.subDivisi} ·{' '}
                               <strong className="text-[#241B2B]">
@@ -2323,8 +2712,14 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                     Dokumen Risalah 8-Step (PDF / PPT)
                                   </h3>
                                   <p className="text-xs text-[#756B7D]">
-                                    Pilih Step pada panel navigasi kiri untuk meninjau dokumen dan
-                                    memberikan <strong>Review &amp; Feedback Fasilitator</strong>.
+                                    <span className="hidden lg:inline">
+                                      Pilih Step pada panel navigasi kiri untuk meninjau dokumen dan
+                                      memberikan{' '}
+                                    </span>
+                                    <span className="lg:hidden">
+                                      Pilih Step di bawah untuk meninjau dokumen dan memberikan{' '}
+                                    </span>
+                                    <strong>Review &amp; Feedback Fasilitator</strong>.
                                   </p>
                                 </div>
                                 <span className="rounded-full bg-[#F1EAF8] px-3 py-1 text-xs font-bold text-[#4B1C75] tabular-nums">
@@ -2333,9 +2728,133 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                               </div>
 
                               {/* Horizontal Two-Panel Layout: Left Step Navigation + Right Selected Step Detail */}
-                              <div className="grid grid-cols-1 lg:grid-cols-[276px_minmax(0,1fr)] gap-5 items-start">
-                                {/* LEFT PANEL — STEP NAVIGATION (1..8) */}
-                                <aside className="rounded-2xl border border-[#E8E1EF] bg-white p-4 shadow-2xs">
+                              <div className="grid grid-cols-1 lg:grid-cols-[276px_minmax(0,1fr)] gap-4 lg:gap-5 items-start">
+                                {/* MOBILE & TABLET COMPACT STEP PICKER (<lg) */}
+                                <div className="lg:hidden rounded-2xl border border-[#E8E1EF] bg-white p-3.5 shadow-2xs space-y-3">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <div className="text-[10.5px] font-bold tracking-wider uppercase text-[#4B1C75]">
+                                        NAVIGASI RISALAH 8-STEP
+                                      </div>
+                                      <div className="text-xs font-bold text-[#241B2B] truncate mt-0.5">
+                                        Step {currentStepNum}/8 · {activeStepMeta.title}
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setMobileStepListOpen(prev => !prev)}
+                                      aria-expanded={mobileStepListOpen}
+                                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DDC9EB] bg-[#F8F5FD] px-3 text-xs font-bold text-[#4B1C75] shrink-0 transition-colors"
+                                    >
+                                      <span>{mobileStepListOpen ? 'Tutup' : 'Daftar Step'}</span>
+                                      <ChevronDown
+                                        className={`h-4 w-4 transition-transform duration-200 ${
+                                          mobileStepListOpen ? 'rotate-180' : ''
+                                        }`}
+                                      />
+                                    </button>
+                                  </div>
+
+                                  <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                                    {[1, 2, 3, 4, 5, 6, 7, 8].map(stepNum => {
+                                      const entry = facWorkflow.steps[stepNum - 1];
+                                      const stepActiveVer = entry.activeVersion;
+                                      const stepStatus = entry.facState.status;
+                                      const isSelected = stepNum === currentStepNum;
+
+                                      const pillClass = isSelected
+                                        ? 'bg-[#8B3FC7] border-[#4B1C75] text-white shadow-xs ring-2 ring-[#DDC9EB]'
+                                        : !stepActiveVer
+                                          ? 'bg-[#F8F5FD] border-[#E8E1EF] text-[#756B7D]'
+                                          : stepStatus === 'LULUS_REVIEW'
+                                            ? 'bg-[#E6F8EE] border-[#C6F0D8] text-[#15803D]'
+                                            : stepStatus === 'PERLU_REVISI'
+                                              ? 'bg-[#FEF5E7] border-[#FDE68A] text-[#B45309]'
+                                              : 'bg-[#F1EAF8] border-[#DDC9EB] text-[#4B1C75]';
+
+                                      return (
+                                        <button
+                                          key={stepNum}
+                                          type="button"
+                                          onClick={() => setActiveFacStep(stepNum)}
+                                          aria-current={isSelected ? 'step' : undefined}
+                                          aria-label={`Step ${stepNum}: ${FACILITATOR_STEP_META[stepNum].title}`}
+                                          className={`min-h-[44px] rounded-xl border text-xs font-extrabold tabular-nums flex flex-col items-center justify-center transition-colors ${pillClass}`}
+                                        >
+                                          <span>S{stepNum}</span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+
+                                  {mobileStepListOpen && (
+                                    <nav
+                                      className="pt-2 border-t border-[#E8E1EF] space-y-1.5"
+                                      aria-label="Daftar lengkap Step 1 sampai 8"
+                                    >
+                                      {[1, 2, 3, 4, 5, 6, 7, 8].map(stepNum => {
+                                        const entry = facWorkflow.steps[stepNum - 1];
+                                        const meta = FACILITATOR_STEP_META[stepNum];
+                                        const stepActiveVer = entry.activeVersion;
+                                        const stepStatus = entry.facState.status;
+                                        const isSelected = stepNum === currentStepNum;
+                                        const navStatusLabel = !stepActiveVer
+                                          ? 'Belum Diunggah'
+                                          : stepStatus === 'LULUS_REVIEW'
+                                            ? 'Lulus Review'
+                                            : stepStatus === 'PERLU_REVISI'
+                                              ? 'Perlu Revisi'
+                                              : 'Menunggu Review';
+                                        const navStatusTextClass = !stepActiveVer
+                                          ? 'text-[#756B7D]'
+                                          : stepStatus === 'LULUS_REVIEW'
+                                            ? 'text-[#15803D] font-semibold'
+                                            : stepStatus === 'PERLU_REVISI'
+                                              ? 'text-[#B45309] font-semibold'
+                                              : 'text-[#4B1C75] font-medium';
+
+                                        return (
+                                          <button
+                                            key={stepNum}
+                                            type="button"
+                                            onClick={() => {
+                                              setActiveFacStep(stepNum);
+                                              setMobileStepListOpen(false);
+                                            }}
+                                            className={`w-full min-h-[44px] flex items-center gap-3 rounded-xl px-3 py-2 text-left border transition-colors ${
+                                              isSelected
+                                                ? 'bg-[#F1EAF8] border-[#DDC9EB] text-[#32114E]'
+                                                : 'bg-white border-transparent hover:bg-[#F8F5FC] text-[#241B2B]'
+                                            }`}
+                                          >
+                                            <span
+                                              className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 tabular-nums ${
+                                                isSelected
+                                                  ? 'bg-[#8B3FC7] text-white'
+                                                  : 'bg-[#F8F5FD] border border-[#E8E1EF] text-[#4B1C75]'
+                                              }`}
+                                            >
+                                              {stepNum}
+                                            </span>
+                                            <div className="min-w-0 flex-1">
+                                              <div className="text-xs font-bold leading-snug break-words">
+                                                {meta.title}
+                                              </div>
+                                              <div className={`text-[11px] ${navStatusTextClass}`}>
+                                                {stepActiveVer
+                                                  ? `${stepActiveVer.versionTag} · ${navStatusLabel}`
+                                                  : navStatusLabel}
+                                              </div>
+                                            </div>
+                                          </button>
+                                        );
+                                      })}
+                                    </nav>
+                                  )}
+                                </div>
+
+                                {/* LEFT PANEL — STEP NAVIGATION (1..8) DESKTOP */}
+                                <aside className="hidden lg:block rounded-2xl border border-[#E8E1EF] bg-white p-4 shadow-2xs">
                                   <div className="flex items-center justify-between px-1 pb-3 mb-2.5 border-b border-[#E8E1EF]">
                                     <span className="text-[11px] font-bold tracking-wider uppercase text-[#4B1C75]">
                                       RISALAH 8-STEP
@@ -2444,7 +2963,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                 {/* RIGHT PANEL — SELECTED STEP DETAIL */}
                                 <section
                                   id={`reviewer-step-card-${currentStepNum}`}
-                                  className="rounded-2xl border border-[#E8E1EF] bg-white p-5 sm:p-6 shadow-2xs space-y-5 min-w-0"
+                                  className="rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-6 shadow-2xs space-y-5 min-w-0"
                                 >
                                   {/* Selected Step Header */}
                                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pb-4 border-b border-[#E8E1EF]">
@@ -2535,7 +3054,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                                 </div>
                                                 <div className="min-w-0 flex-1">
                                                   <div
-                                                    className="text-xs sm:text-sm font-bold text-[#241B2B] break-all sm:break-normal sm:truncate"
+                                                    className="text-xs sm:text-sm font-bold text-[#241B2B] break-words [overflow-wrap:anywhere] sm:break-normal sm:truncate"
                                                     title={active.fileName}
                                                   >
                                                     {active.fileName}
@@ -2575,9 +3094,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                                         step: currentStepNum
                                                       })
                                                     }
-                                                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors"
+                                                    className="flex-1 sm:flex-none min-w-[120px] sm:min-w-0 min-h-[44px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors"
                                                   >
-                                                    <Eye className="h-3.5 w-3.5" />
+                                                    <Eye className="h-3.5 w-3.5 shrink-0" />
                                                     <span>Preview</span>
                                                   </button>
                                                 )}
@@ -2586,18 +3105,18 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                                     href={active.viewUrl}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
-                                                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors"
+                                                    className="flex-1 sm:flex-none min-w-[120px] sm:min-w-0 min-h-[44px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors"
                                                   >
                                                     <span>Buka Drive</span>
-                                                    <ExternalLink className="h-3.5 w-3.5" />
+                                                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                                                   </a>
                                                 )}
                                                 <button
                                                   type="button"
                                                   onClick={() => setHistoryGroup(group)}
-                                                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors"
+                                                  className="flex-1 sm:flex-none min-w-[130px] sm:min-w-0 min-h-[44px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors"
                                                 >
-                                                  <History className="h-3.5 w-3.5" />
+                                                  <History className="h-3.5 w-3.5 shrink-0" />
                                                   <span>
                                                     Riwayat Versi
                                                     {group.totalVersions > 1
@@ -2733,7 +3252,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                               ? `Tuliskan catatan revisi jika ingin mengubah status Step ${currentStepNum} menjadi Perlu Revisi...`
                                               : `Tuliskan catatan evaluasi Step ${currentStepNum} (wajib diisi untuk Perlu Revisi)...`
                                           }
-                                          className={`w-full rounded-lg border px-3 py-2.5 text-xs sm:text-[13px] text-[#241B2B] placeholder:text-[#756B7D] focus:bg-white focus:outline-hidden disabled:opacity-60 ${
+                                          className={`w-full min-h-[96px] rounded-lg border px-3 py-2.5 text-sm sm:text-[13px] text-[#241B2B] placeholder:text-[#756B7D] focus:bg-white focus:outline-hidden disabled:opacity-60 ${
                                             stepCommentErrors[currentStepNum]
                                               ? 'border-[#F59E0B] bg-[#FFFBEB] focus:border-[#D97706]'
                                               : 'border-[#E8E1EF] bg-white focus:border-[#8B3FC7]'
@@ -2781,14 +3300,14 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                       )}
 
                                       {/* Review Decision Buttons */}
-                                      <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+                                      <div className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center sm:justify-end gap-2.5 pt-1">
                                         <button
                                           type="button"
                                           disabled={submitting}
                                           onClick={() =>
                                             void handleDecision('PERLU_REVISI', currentStepNum)
                                           }
-                                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#FDE68A] bg-[#FEF5E7] hover:bg-[#FDEBC8] text-[#B45309] px-4 py-2 text-xs font-bold disabled:opacity-50 transition-colors"
+                                          className="min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#FDE68A] bg-[#FEF5E7] hover:bg-[#FDEBC8] text-[#B45309] px-4 py-2 text-xs font-bold disabled:opacity-50 transition-colors"
                                         >
                                           {isStepSubmitting ? (
                                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2804,7 +3323,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                             disabled
                                             aria-disabled="true"
                                             title="Step ini sudah berstatus Lulus Review untuk versi dokumen ini"
-                                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#C6F0D8] bg-[#E6F8EE] text-[#15803D] px-4 py-2 text-xs font-bold cursor-not-allowed"
+                                            className="min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#C6F0D8] bg-[#E6F8EE] text-[#15803D] px-4 py-2 text-xs font-bold cursor-not-allowed"
                                           >
                                             <CheckCircle2 className="h-3.5 w-3.5" />
                                             <span>Lulus Review</span>
@@ -2824,7 +3343,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                             onClick={() =>
                                               void handleDecision('LULUS_REVIEW', currentStepNum)
                                             }
-                                            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
+                                            className={`min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
                                               isSequentialApproveLocked
                                                 ? 'border border-[#E8E1EF] bg-white text-[#756B7D] cursor-not-allowed'
                                                 : 'bg-[#8B3FC7] hover:bg-[#762EAA] text-white disabled:opacity-50 shadow-2xs'
@@ -2845,19 +3364,20 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                   )}
 
                                   {/* Step-to-Step Footer Navigation */}
-                                  <div className="flex items-center justify-between gap-3 pt-4 border-t border-[#E8E1EF]">
+                                  <div className="flex items-center justify-between gap-2 sm:gap-3 pt-4 border-t border-[#E8E1EF]">
                                     <button
                                       type="button"
                                       disabled={currentStepNum <= 1}
                                       onClick={() =>
                                         setActiveFacStep(prev => Math.max(1, prev - 1))
                                       }
-                                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E1EF] bg-white px-3.5 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+                                      className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E8E1EF] bg-white px-3 sm:px-3.5 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
                                     >
-                                      <ArrowLeft className="h-3.5 w-3.5" />
-                                      <span>Step Sebelumnya</span>
+                                      <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+                                      <span className="sm:hidden">Sebelumnya</span>
+                                      <span className="hidden sm:inline">Step Sebelumnya</span>
                                     </button>
-                                    <span className="text-[11px] font-semibold text-[#756B7D] tabular-nums">
+                                    <span className="text-[11px] font-semibold text-[#756B7D] tabular-nums whitespace-nowrap">
                                       Step {currentStepNum} / 8
                                     </span>
                                     <button
@@ -2866,10 +3386,11 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                       onClick={() =>
                                         setActiveFacStep(prev => Math.min(8, prev + 1))
                                       }
-                                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#4B1C75] bg-white px-3.5 py-2 text-xs font-semibold text-[#32114E] hover:bg-[#F8F5FC] disabled:opacity-45 disabled:border-[#E8E1EF] disabled:text-[#756B7D] disabled:cursor-not-allowed transition-colors"
+                                      className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#4B1C75] bg-white px-3 sm:px-3.5 py-2 text-xs font-semibold text-[#32114E] hover:bg-[#F8F5FC] disabled:opacity-45 disabled:border-[#E8E1EF] disabled:text-[#756B7D] disabled:cursor-not-allowed transition-colors"
                                     >
-                                      <span>Step Berikutnya</span>
-                                      <ArrowRight className="h-3.5 w-3.5" />
+                                      <span className="sm:hidden">Berikutnya</span>
+                                      <span className="hidden sm:inline">Step Berikutnya</span>
+                                      <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                                     </button>
                                   </div>
                                 </section>
@@ -2880,7 +3401,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
                       {/* Review History Card (Shown when reviews exist) */}
                       {selectedCircle.reviews.length > 0 && (
-                        <div className="rounded-2xl border border-[#E8E1EF] bg-white p-5 sm:p-6 shadow-2xs space-y-3">
+                        <div className="rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-6 shadow-2xs space-y-3">
                           <div className="flex items-center gap-2">
                             <ClipboardCheck className="h-4 w-4 text-[#4B1C75]" />
                             <h3 className="text-sm font-extrabold text-[#241B2B]">
@@ -2925,11 +3446,13 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                         : ''}
                                     </span>
                                   </div>
-                                  <div className="text-[11px] text-[#4B1C75] font-semibold">
+                                  <div className="text-[11px] text-[#4B1C75] font-semibold break-words">
                                     {rev.versionId}
                                   </div>
                                   {rev.comment && (
-                                    <p className="text-[#756B7D] leading-relaxed">{rev.comment}</p>
+                                    <p className="text-[#756B7D] leading-relaxed break-words">
+                                      {rev.comment}
+                                    </p>
                                   )}
                                 </div>
                               );
@@ -2947,29 +3470,32 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-xs border-t border-[#E8E1EF] px-4 py-2 flex items-center justify-around shadow-lg">
+      <nav
+        aria-label="Navigasi utama mobile"
+        className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-xs border-t border-[#E8E1EF] px-3 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around gap-2 shadow-lg"
+      >
         <button
           type="button"
-          onClick={() => setActiveTab('overview')}
-          className={`flex flex-col items-center gap-1 px-5 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
+          onClick={openOverview}
+          className={`flex-1 max-w-[180px] min-h-[48px] flex flex-col items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
             activeTab === 'overview'
               ? 'text-[#4B1C75] bg-[#F1EAF8]'
               : 'text-[#756B7D] hover:text-[#32114E]'
           }`}
         >
-          <Home className="h-4 w-4" />
+          <Home className="h-4 w-4 shrink-0" />
           <span>Overview</span>
         </button>
         <button
           type="button"
           onClick={openDataCircleDirectory}
-          className={`flex flex-col items-center gap-1 px-5 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
+          className={`flex-1 max-w-[180px] min-h-[48px] flex flex-col items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
             activeTab === 'data-circle'
               ? 'text-[#4B1C75] bg-[#F1EAF8]'
               : 'text-[#756B7D] hover:text-[#32114E]'
           }`}
         >
-          <Layers className="h-4 w-4" />
+          <Layers className="h-4 w-4 shrink-0" />
           <span>Data Circle ({circles.length})</span>
         </button>
       </nav>
@@ -2997,31 +3523,32 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#241B2B]/75 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#241B2B]/75 backdrop-blur-xs p-2 sm:p-4"
           onClick={() => setPreviewFile(null)}
         >
           <div
-            className="w-full max-w-5xl h-[85vh] rounded-2xl bg-white shadow-2xl overflow-hidden flex flex-col border border-[#E8E1EF]"
+            className="w-full max-w-5xl h-[92dvh] sm:h-[85vh] rounded-2xl bg-white shadow-2xl overflow-hidden flex flex-col border border-[#E8E1EF]"
             onClick={e => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[#E8E1EF] bg-[#F8F5FD]">
-              <div className="text-sm font-bold text-[#241B2B] truncate">
+            <div className="flex items-center justify-between gap-2 px-3.5 sm:px-4 py-2.5 sm:py-3 border-b border-[#E8E1EF] bg-[#F8F5FD] shrink-0">
+              <div className="text-xs sm:text-sm font-bold text-[#241B2B] truncate min-w-0">
                 Step {previewFile.step} · {previewFile.fileName}
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <a
                   href={previewFile.viewUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#DDC9EB] bg-[#F1EAF8] px-2.5 py-1.5 text-xs font-semibold text-[#4B1C75] hover:bg-[#DDC9EB]"
+                  className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1 rounded-lg border border-[#DDC9EB] bg-[#F1EAF8] px-3 sm:px-2.5 py-1.5 text-xs font-semibold text-[#4B1C75] hover:bg-[#DDC9EB]"
                 >
                   <span>Tab Baru</span>
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                 </a>
                 <button
                   type="button"
                   onClick={() => setPreviewFile(null)}
-                  className="p-1.5 rounded-lg text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B]"
+                  aria-label="Tutup preview"
+                  className="inline-flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B]"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -3042,14 +3569,14 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#241B2B]/60 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#241B2B]/60 backdrop-blur-xs p-3 sm:p-4"
           onClick={() => setIsFacProfileModalOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white border border-[#E8E1EF] shadow-2xl overflow-hidden"
+            className="w-full max-w-md max-h-[90dvh] flex flex-col rounded-2xl bg-white border border-[#E8E1EF] shadow-2xl overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
-            <div className="px-6 py-5 border-b border-[#E8E1EF] bg-[#F8F5FD] flex items-center justify-between gap-3">
+            <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-[#E8E1EF] bg-[#F8F5FD] flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="h-11 w-11 rounded-full bg-[#8B3FC7] text-white text-sm font-bold flex items-center justify-center shrink-0">
                   {initials}
@@ -3062,57 +3589,57 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setIsFacProfileModalOpen(false)}
-                className="p-1.5 rounded-lg text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B]"
+                className="inline-flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B] shrink-0"
                 aria-label="Tutup profil akun"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="p-6 space-y-3.5 text-sm">
+            <div className="p-5 sm:p-6 space-y-3.5 text-sm overflow-y-auto">
               <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-[#756B7D]">Nama Lengkap</span>
-                  <span className="text-xs font-bold text-[#241B2B] text-right uppercase">
+                  <span className="text-xs text-[#756B7D] shrink-0">Nama Lengkap</span>
+                  <span className="text-xs font-bold text-[#241B2B] text-right uppercase break-words">
                     {displayName}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3 border-t border-[#E8E1EF] pt-2.5">
-                  <span className="text-xs text-[#756B7D]">Role</span>
+                  <span className="text-xs text-[#756B7D] shrink-0">Role</span>
                   <span className="text-xs font-semibold text-[#4B1C75]">Facilitator</span>
                 </div>
                 <div className="flex items-center justify-between gap-3 border-t border-[#E8E1EF] pt-2.5">
-                  <span className="text-xs text-[#756B7D]">NIP / Username</span>
-                  <span className="text-xs font-mono font-semibold text-[#241B2B]">
+                  <span className="text-xs text-[#756B7D] shrink-0">NIP / Username</span>
+                  <span className="text-xs font-mono font-semibold text-[#241B2B] break-all text-right">
                     {user.username}
                   </span>
                 </div>
                 {user.email && (
                   <div className="flex items-center justify-between gap-3 border-t border-[#E8E1EF] pt-2.5">
-                    <span className="text-xs text-[#756B7D] flex items-center gap-1.5">
+                    <span className="text-xs text-[#756B7D] flex items-center gap-1.5 shrink-0">
                       <Mail className="h-3.5 w-3.5 text-[#4B1C75]" />
                       <span>Email</span>
                     </span>
-                    <span className="text-xs font-medium text-[#241B2B] truncate max-w-[210px]">
+                    <span className="text-xs font-medium text-[#241B2B] break-all text-right">
                       {user.email}
                     </span>
                   </div>
                 )}
                 {user.picUnit && (
                   <div className="flex items-center justify-between gap-3 border-t border-[#E8E1EF] pt-2.5">
-                    <span className="text-xs text-[#756B7D]">Unit</span>
-                    <span className="text-xs font-medium text-[#241B2B] text-right">
+                    <span className="text-xs text-[#756B7D] shrink-0">Unit</span>
+                    <span className="text-xs font-medium text-[#241B2B] text-right break-words">
                       {user.picUnit}
                     </span>
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-3 border-t border-[#E8E1EF] pt-2.5">
-                  <span className="text-xs text-[#756B7D]">Circle Pendampingan</span>
+                  <span className="text-xs text-[#756B7D] shrink-0">Circle Pendampingan</span>
                   <span className="text-xs font-bold text-[#241B2B]">{circles.length} Circle</span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -3123,7 +3650,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                     setConfirmNewPassword('');
                     setIsFacPasswordModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] px-3.5 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors"
+                  className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] px-3.5 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors"
                 >
                   <KeyRound className="h-3.5 w-3.5" />
                   <span>Ubah Kata Sandi</span>
@@ -3131,7 +3658,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsFacProfileModalOpen(false)}
-                  className="rounded-xl bg-[#4B1C75] px-4 py-2 text-xs font-semibold text-white hover:bg-[#762EAA] transition-colors"
+                  className="min-h-[44px] sm:min-h-0 rounded-xl bg-[#4B1C75] px-4 py-2 text-xs font-semibold text-white hover:bg-[#762EAA] transition-colors"
                 >
                   Tutup
                 </button>
@@ -3146,14 +3673,14 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#241B2B]/60 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#241B2B]/60 backdrop-blur-xs p-3 sm:p-4"
           onClick={() => setIsFacPasswordModalOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white border border-[#E8E1EF] shadow-2xl overflow-hidden"
+            className="w-full max-w-md max-h-[90dvh] flex flex-col rounded-2xl bg-white border border-[#E8E1EF] shadow-2xl overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
-            <div className="px-6 py-5 border-b border-[#E8E1EF] bg-[#F8F5FD] flex items-center justify-between gap-3">
+            <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-[#E8E1EF] bg-[#F8F5FD] flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="h-10 w-10 rounded-xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0">
                   <KeyRound className="h-5 w-5" />
@@ -3168,14 +3695,17 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setIsFacPasswordModalOpen(false)}
-                className="p-1.5 rounded-lg text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B]"
+                className="inline-flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B] shrink-0"
                 aria-label="Tutup ubah kata sandi"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={handleFacilitatorPasswordSubmit} className="p-6 space-y-4">
+            <form
+              onSubmit={handleFacilitatorPasswordSubmit}
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto"
+            >
               {pwFeedback && (
                 <div
                   className={`p-3 rounded-xl text-xs font-semibold flex items-start gap-2 border ${
@@ -3203,13 +3733,13 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                     value={oldPassword}
                     onChange={e => setOldPassword(e.target.value)}
                     placeholder="Masukkan kata sandi saat ini"
-                    className="w-full rounded-xl border border-[#E8E1EF] px-3.5 py-2.5 pr-10 text-xs text-[#241B2B] focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/15 focus:outline-hidden"
+                    className="w-full min-h-[44px] rounded-xl border border-[#E8E1EF] px-3.5 py-2.5 pr-12 text-sm sm:text-xs text-[#241B2B] focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/15 focus:outline-hidden"
                     required
                   />
                   <button
                     type="button"
                     onClick={() => setShowOldPw(prev => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#756B7D] hover:text-[#32114E]"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#756B7D] hover:text-[#32114E]"
                     aria-label={showOldPw ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
                   >
                     {showOldPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -3228,13 +3758,13 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                     onChange={e => setNewPassword(e.target.value)}
                     placeholder="Minimal 6 karakter"
                     minLength={6}
-                    className="w-full rounded-xl border border-[#E8E1EF] px-3.5 py-2.5 pr-10 text-xs text-[#241B2B] focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/15 focus:outline-hidden"
+                    className="w-full min-h-[44px] rounded-xl border border-[#E8E1EF] px-3.5 py-2.5 pr-12 text-sm sm:text-xs text-[#241B2B] focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/15 focus:outline-hidden"
                     required
                   />
                   <button
                     type="button"
                     onClick={() => setShowNewPw(prev => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#756B7D] hover:text-[#32114E]"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#756B7D] hover:text-[#32114E]"
                     aria-label={showNewPw ? 'Sembunyikan kata sandi baru' : 'Tampilkan kata sandi baru'}
                   >
                     {showNewPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -3252,23 +3782,23 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   onChange={e => setConfirmNewPassword(e.target.value)}
                   placeholder="Ulangi kata sandi baru"
                   minLength={6}
-                  className="w-full rounded-xl border border-[#E8E1EF] px-3.5 py-2.5 text-xs text-[#241B2B] focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/15 focus:outline-hidden"
+                  className="w-full min-h-[44px] rounded-xl border border-[#E8E1EF] px-3.5 py-2.5 text-sm sm:text-xs text-[#241B2B] focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/15 focus:outline-hidden"
                   required
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsFacPasswordModalOpen(false)}
-                  className="rounded-xl border border-[#E8E1EF] px-4 py-2 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC] transition-colors"
+                  className="min-h-[44px] sm:min-h-0 rounded-xl border border-[#E8E1EF] px-4 py-2 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC] transition-colors"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={pwSubmitting}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#8B3FC7] px-4 py-2 text-xs font-semibold text-white hover:bg-[#762EAA] disabled:opacity-60 transition-colors"
+                  className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#8B3FC7] px-4 py-2 text-xs font-semibold text-white hover:bg-[#762EAA] disabled:opacity-60 transition-colors"
                 >
                   {pwSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   <span>{pwSubmitting ? 'Menyimpan...' : 'Simpan Kata Sandi'}</span>

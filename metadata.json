@@ -1,9 +1,9 @@
 {
-  "name": "Remix AICON 2026 — Annual Innovation Convention",
-  "description": "Official public landing page and platform portal for AICON 2026 Quality Control Circle (QCC) Convention.",
+  "name": "AICON 2027 — ADR Innovation Convention",
+  "description": "AICON 2027 merupakan platform konvensi improvement dan innovation ADR Group melalui dua program utama: Quality Control Circle (QCC) dan Quality Control Project (QCP).",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
   ],
-  "version": "1.3"
+  "version": "1.4"
 }
