@@ -41,3 +41,27 @@ export function resolvePicUnit(lokasiRaw?: string | null, subDivisiRaw?: string 
 
   return sub;
 }
+
+export type CommitteeRoleType = 'HC' | 'UNIT';
+
+/**
+ * Returns true if the resolved PIC Unit is empty (''), meaning the user is
+ * Committee HC (Pusat) with cross-unit access and Read & Write rights for SLA/schedule settings.
+ */
+export function isCommitteeHcRole(
+  lokasiRaw?: string | null,
+  picUnitOrSubDivisiRaw?: string | null
+): boolean {
+  return resolvePicUnit(lokasiRaw, picUnitOrSubDivisiRaw) === '';
+}
+
+/**
+ * Classifies a Committee user into 'HC' (Pusat) or 'UNIT' (Unit Usaha).
+ */
+export function getCommitteeRoleType(
+  lokasiRaw?: string | null,
+  picUnitOrSubDivisiRaw?: string | null
+): CommitteeRoleType {
+  return isCommitteeHcRole(lokasiRaw, picUnitOrSubDivisiRaw) ? 'HC' : 'UNIT';
+}
+

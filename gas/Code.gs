@@ -251,7 +251,8 @@ function doPost(e) {
     'circle.getWorkspace': true,
     'reviewer.getCircles': true,
     'risalah.load': true,
-    'drive.listEvidence': true
+    'drive.listEvidence': true,
+    'committee.getSettings': true
   };
 
   // Gunakan LockService untuk operasi tulis agar aman dari concurrent edits
@@ -313,6 +314,10 @@ function doPost(e) {
         return jsonResponse_(handleUploadEvidence_(payload));
       case 'drive.listEvidence':
         return jsonResponse_(handleListEvidence_(payload));
+      case 'committee.getSettings':
+        return jsonResponse_(handleGetCommitteeSettings_());
+      case 'committee.saveSettings':
+        return jsonResponse_(handleSaveCommitteeSettings_(payload));
       default:
         return jsonResponse_({ ok: false, error: 'Unknown action: ' + action });
     }
@@ -1942,11 +1947,59 @@ function hashPassword_(plain) {
   }).join('');
 }
 
+function handleGetCommitteeSettings_() {
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty('HC_QCC_SETTINGS_JSON');
+    if (!raw) {
+      return { ok: true, data: { settings: null } };
+    }
+    return { ok: true, data: { settings: JSON.parse(raw) } };
+  } catch (err) {
+    return { ok: false, error: 'Gagal membaca pengaturan Committee HC: ' + String(err) };
+  }
+}
+
+function handleSaveCommitteeSettings_(payload) {
+  try {
+    if (!payload || !payload.settings) {
+      return { ok: false, error: 'Payload settings tidak boleh kosong.' };
+    }
+    const savedAt = new Date().toISOString();
+    const toStore = Object.assign({}, payload.settings, {
+      updatedAt: savedAt,
+      updatedBy: payload.actorName || payload.settings.updatedBy || 'Committee HC'
+    });
+    PropertiesService.getScriptProperties().setProperty(
+      'HC_QCC_SETTINGS_JSON',
+      JSON.stringify(toStore)
+    );
+    try {
+      const ss = getSpreadsheet_();
+      appendAudit_(
+        ss,
+        'GLOBAL',
+        'HC-SLA',
+        'SAVE_HC_SETTINGS',
+        'HC',
+        toStore.updatedBy,
+        'COMMITTEE',
+        'SLA Late>' + (toStore.sla && toStore.sla.lateDaysThreshold) + 'd, Warn>=' + (toStore.sla && toStore.sla.warningDaysThreshold) + 'd'
+      );
+    } catch (auditErr) {
+      // Non-fatal audit log error
+    }
+    return { ok: true, data: { savedAt: savedAt } };
+  } catch (err) {
+    return { ok: false, error: 'Gagal menyimpan pengaturan Committee HC: ' + String(err) };
+  }
+}
+
 function jsonResponse_(obj) {
   return ContentService
     .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
 }
+
 
 // ============================================================================
 // 8. SEEDING 15 CIRCLE DUMMY PER UNIT USAHA (MEMAKAI KARYAWAN ASLI PERSONAL PROFILE)
@@ -2347,3 +2400,4 @@ function clearDummySeedCircles() {
     ', Evidence:' + rEv + ', Reviews:' + rRev
   );
 }
+

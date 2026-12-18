@@ -20,17 +20,13 @@ import {
 import { AiconLogo } from '../components/AiconLogo';
 import { CircleUser } from '../types/circle';
 import {
-  COMMITTEE_UNIT_SPECS,
-  MOCK_COMMITTEE_JOKO_USER,
-  MOCK_COMMITTEE_PIC_ACCOUNTS,
-  MOCK_COMMITTEE_SUPER_USER,
-  findMockCommitteeAccount
+  MOCK_COMMITTEE_HC_USER,
+  MOCK_COMMITTEE_JOKO_USER
 } from '../data/mockCommitteeSsfCircles';
 import { gasLogin, isGasBackendConfigured } from '../services/gasApi';
 import { circleService } from '../services/circleService';
 import { CloudConnectionModal } from '../components/common/CloudConnectionModal';
 import { UbeLoadingState } from '../components/common/UbeLoadingState';
-import { UbeSelect } from '../components/common/UbeSelect';
 
 interface LoginPageProps {
   onBackToWebsite: () => void;
@@ -88,9 +84,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [forgotModalOpen, setForgotModalOpen] = useState(false);
   const [recoveryIdentifier, setRecoveryIdentifier] = useState('');
   const [recoveryFeedback, setRecoveryFeedback] = useState<string | null>(null);
-  const [selectedDemoPicUsername, setSelectedDemoPicUsername] = useState<string>(
-    MOCK_COMMITTEE_JOKO_USER.username
-  );
 
   // Close role dropdown on outside click or Escape key
   useEffect(() => {
@@ -185,10 +178,21 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
 
     if (selectedRole === 'committee_qcc') {
-      const matched = findMockCommitteeAccount(username);
-      if (matched) {
+      const uLower = username.trim().toLowerCase();
+      if (
+        uLower === 'hc' ||
+        uLower === 'com_hc' ||
+        uLower === 'committee_hc' ||
+        uLower === 'pusat' ||
+        uLower === 'all'
+      ) {
         setPrototypeNotice(null);
-        onLoginSuccess?.(matched);
+        onLoginSuccess?.(MOCK_COMMITTEE_HC_USER);
+        return;
+      }
+      if (uLower === 'joko' || uLower === 'com_ssf_spin_on' || uLower === 'ssf') {
+        setPrototypeNotice(null);
+        onLoginSuccess?.(MOCK_COMMITTEE_JOKO_USER);
         return;
       }
     }
@@ -542,42 +546,22 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 </button>
 
                 {selectedRole === 'committee_qcc' && onLoginSuccess && (
-                  <div className="rounded-2xl border border-[#DDC9EB] bg-[#F8F5FD] p-3 space-y-2">
-                    <div className="text-[11px] font-bold text-[#4B1C75] text-center">
-                      Preview Simulasi Komite QCC (12 Unit × 15 Circle = 180 Circle)
-                    </div>
-                    <UbeSelect
-                      value={selectedDemoPicUsername}
-                      onChange={setSelectedDemoPicUsername}
-                      ariaLabel="Pilih PIC Unit Simulasi Komite"
-                      className="w-full"
-                      buttonClassName="!h-9 !text-xs !font-semibold !bg-white"
-                      options={[
-                        {
-                          value: MOCK_COMMITTEE_SUPER_USER.username,
-                          label: 'Semua Unit (180 Circle) — Super Komite'
-                        },
-                        ...COMMITTEE_UNIT_SPECS.map(s => ({
-                          value: s.username,
-                          label: `${s.picUnit} (15 Circle) — ${s.picName}`
-                        }))
-                      ]}
-                    />
+                  <div className="space-y-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        const target =
-                          selectedDemoPicUsername === MOCK_COMMITTEE_SUPER_USER.username
-                            ? MOCK_COMMITTEE_SUPER_USER
-                            : MOCK_COMMITTEE_PIC_ACCOUNTS.find(
-                                a => a.username === selectedDemoPicUsername
-                              ) || MOCK_COMMITTEE_JOKO_USER;
-                        onLoginSuccess(target);
-                      }}
-                      className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-full border border-[#DDC9EB] bg-white hover:bg-[#F1EAF8] px-4 text-xs font-bold text-[#4B1C75] transition-colors"
+                      onClick={() => onLoginSuccess(MOCK_COMMITTEE_JOKO_USER)}
+                      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] px-4 text-xs font-bold text-[#4B1C75] transition-colors"
                     >
                       <Users className="h-3.5 w-3.5 text-[#8B3FC7] shrink-0" />
-                      <span>Buka Dashboard Simulasi PIC Terpilih</span>
+                      <span>Preview Simulasi Komite — Joko (10 Circle SSF SPIN ON)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onLoginSuccess(MOCK_COMMITTEE_HC_USER)}
+                      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#DDC9EB] bg-[#4B1C75] hover:bg-[#32114E] px-4 text-xs font-bold text-white transition-colors"
+                    >
+                      <Users className="h-3.5 w-3.5 text-white/90 shrink-0" />
+                      <span>Preview Simulasi Komite — HC Pusat (Cross-Unit & SLA Settings)</span>
                     </button>
                   </div>
                 )}

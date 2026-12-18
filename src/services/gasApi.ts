@@ -11,6 +11,7 @@ import type {
   ProjectData
 } from '../types/circle';
 import type { RisalahWorkflowState } from '../types/risalahDomain';
+import type { HcQccSettings } from '../types/hcSettings';
 
 const GAS_URL_OVERRIDE_KEY = 'aicon_gas_api_url_override';
 
@@ -77,6 +78,8 @@ export interface GasReviewerCircleItem {
   reviews: GasReviewRecord[];
   lokasi?: string;
   picUnit?: string;
+  theme?: string;
+  projectTitle?: string;
 }
 
 /**
@@ -462,3 +465,17 @@ export function gasSubmitReviewerDecision(params: {
 }): Promise<GasResponse<{ record: GasReviewRecord; cascadedRecords?: GasReviewRecord[] }>> {
   return callGasAction('reviewer.submitDecision', params);
 }
+
+export function gasGetCommitteeSettings(): Promise<
+  GasResponse<{ settings: Partial<HcQccSettings> | null }>
+> {
+  return callGasAction<{ settings: Partial<HcQccSettings> | null }>('committee.getSettings');
+}
+
+export function gasSaveCommitteeSettings(params: {
+  settings: HcQccSettings;
+  actorName?: string;
+}): Promise<GasResponse<{ savedAt: string }>> {
+  return callGasAction<{ savedAt: string }>('committee.saveSettings', params);
+}
+
