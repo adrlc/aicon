@@ -293,10 +293,12 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
       return false;
     }
 
-    const resolvedAssigned = resolvePicUnit(
-      res.data.assignedPicUnit || user.lokasi,
-      res.data.assignedPicUnit || user.picUnit
+    const backendAssigned = resolvePicUnit(
+      res.data.assignedPicUnit,
+      res.data.assignedPicUnit
     );
+    const userAssigned = resolvePicUnit(user.lokasi, user.picUnit);
+    const resolvedAssigned = backendAssigned || userAssigned;
     setAssignedPicUnit(resolvedAssigned);
     setCircles(res.data.circles);
     if (res.data.circles.length > 0) {
@@ -312,6 +314,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   };
 
   useEffect(() => {
+    setAssignedPicUnit(resolvePicUnit(user.lokasi, user.picUnit));
     void loadCircles(dataSourceMode);
   }, [user.username, user.lokasi, user.picUnit, dataSourceMode]);
 
