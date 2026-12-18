@@ -205,14 +205,11 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 8;
 
-  // Data source toggle: Simulasi vs Data Live Google Sheets
+  // Data source toggle: SELALU default ke 'live' (Data Asli Google Sheets) bila backend terhubung!
   const [dataSourceMode, setDataSourceMode] = useState<'demo' | 'live'>(() =>
-    user.userId === MOCK_COMMITTEE_JOKO_USER.userId ||
-    user.userId === MOCK_COMMITTEE_HC_USER.userId ||
-    !isGasBackendConfigured()
-      ? 'demo'
-      : 'live'
+    isGasBackendConfigured() ? 'live' : 'demo'
   );
+  const [periodeFilter, setPeriodeFilter] = useState<'ALL' | 'Periode 1' | 'Periode 2'>('ALL');
   const [copiedPid, setCopiedPid] = useState<string | null>(null);
 
   // Inline Drive preview modal, read-only Version History drawer & Step Review History drawer
@@ -379,16 +376,22 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [circles]);
 
-  // Scope circles by assigned PIC Unit (Unit Usaha) or selected Unit Filter (Committee HC)
+  // Scope circles by assigned PIC Unit (Unit Usaha) or selected Unit Filter (Committee HC) + Periode QCC
   const scopedCircles = useMemo(() => {
-    if (!isCommitteeHc) {
-      return circles.filter(
-        c => getCirclePicUnit(c).toUpperCase() === assignedPicUnit.toUpperCase()
-      );
-    }
-    if (unitFilter === 'ALL') return circles;
-    return circles.filter(c => getCirclePicUnit(c).toUpperCase() === unitFilter.toUpperCase());
-  }, [circles, isCommitteeHc, assignedPicUnit, unitFilter]);
+    const byUnit = !isCommitteeHc
+      ? circles.filter(
+          c => getCirclePicUnit(c).toUpperCase() === assignedPicUnit.toUpperCase()
+        )
+      : unitFilter === 'ALL'
+      ? circles
+      : circles.filter(c => getCirclePicUnit(c).toUpperCase() === unitFilter.toUpperCase());
+
+    if (periodeFilter === 'ALL') return byUnit;
+    return byUnit.filter(c => {
+      const p = String(c.participation.periode || 'Periode 1').trim();
+      return p.toLowerCase() === periodeFilter.toLowerCase();
+    });
+  }, [circles, isCommitteeHc, assignedPicUnit, unitFilter, periodeFilter]);
 
   // Derive PIC Unit label cleanly
   const picUnitLabel = useMemo(() => {
@@ -873,8 +876,20 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {!isCommitteeHc && (
-              <>
+            <UbeSelect
+              value={periodeFilter}
+              onChange={val => setPeriodeFilter(val as 'ALL' | 'Periode 1' | 'Periode 2')}
+              ariaLabel="Filter Periode QCC"
+              alignMenu="right"
+              className="hidden sm:block w-36"
+              buttonClassName="!h-9 !rounded-full !text-xs !font-bold !bg-[#F8F5FC]"
+              options={[
+                { value: 'ALL', label: 'Semua Periode' },
+                { value: 'Periode 1', label: 'Periode 1' },
+                { value: 'Periode 2', label: 'Periode 2' }
+              ]}
+            />
+
             <button
               type="button"
               onClick={() => {
@@ -882,8 +897,8 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                   if (!isGasBackendConfigured()) {
                     setNotice(
                       isCommitteeHc
-                        ? 'Backend Google Sheets belum dikonfigurasi, tetap menampilkan Simulasi Lintas Unit HC (18 Circle).'
-                        : 'Backend Google Sheets belum dikonfigurasi, tetap menampilkan Simulasi SSF SPIN ON (10 Circle).'
+                        ? 'Backend Google Sheets belum dikonfigurasi, tetap menampilkan Simulasi Lintas Unit HC.'
+                        : 'Backend Google Sheets belum dikonfigurasi, tetap menampilkan Simulasi Unit.'
                     );
                     return;
                   }
@@ -895,33 +910,31 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                   setDataSourceMode('demo');
                   setNotice(
                     isCommitteeHc
-                      ? 'Menampilkan data simulasi Committee HC lintas unit (18 Circle).'
-                      : 'Menampilkan data simulasi 10 Circle Unit SSF SPIN ON (PIC: Joko Supriyanto).'
+                      ? 'Menampilkan data simulasi Committee HC lintas unit.'
+                      : 'Menampilkan data simulasi Unit SSF SPIN ON.'
                   );
                 }
               }}
               title={
                 dataSourceMode === 'demo'
-                  ? 'Sedang menampilkan data simulasi. Klik untuk beralih ke Data Live.'
+                  ? 'Sedang menampilkan data simulasi. Klik untuk beralih ke Data Live Google Sheets.'
                   : 'Sedang menampilkan Data Live Google Sheets. Klik untuk preview data simulasi.'
               }
               className={`h-9 px-3 rounded-full border inline-flex items-center justify-center gap-1.5 text-xs font-bold transition-colors ${
                 dataSourceMode === 'demo'
                   ? 'border-[#DDC9EB] bg-[#F1EAF8] text-[#4B1C75] hover:bg-[#E7D8F5]'
-                  : 'border-[#E8E1EF] bg-[#F8F5FC] text-[#4B1C75] hover:bg-[#F1EAF8]'
+                  : 'border-[#BBF7D0] bg-[#E8F8F0] text-[#15803D] hover:bg-[#DCFCE7]'
               }`}
             >
               {dataSourceMode === 'demo' ? (
                 <>
                   <Sparkles className="h-3.5 w-3.5 text-[#8B3FC7] shrink-0" />
-                  <span className="hidden sm:inline">
-                    {isCommitteeHc ? 'Simulasi HC (18)' : 'Simulasi SSF (10)'}
-                  </span>
+                  <span className="hidden md:inline">Simulasi</span>
                 </>
               ) : (
                 <>
-                  <Database className="h-3.5 w-3.5 text-[#4B1C75] shrink-0" />
-                  <span className="hidden sm:inline">Data Live</span>
+                  <Database className="h-3.5 w-3.5 text-[#16A36A] shrink-0" />
+                  <span className="hidden md:inline">Data Live</span>
                 </>
               )}
             </button>
@@ -935,7 +948,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                 }}
                 ariaLabel="Filter Unit PIC"
                 alignMenu="right"
-                className="hidden md:block w-48"
+                className="hidden lg:block w-44"
                 buttonClassName="!h-9 !rounded-full !text-xs !font-bold !bg-[#F8F5FC]"
                 options={[
                   { value: 'ALL', label: 'Semua Unit (PIC)' },
@@ -949,23 +962,23 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
               disabled={loading}
               title={
                 dataSourceMode === 'demo'
-                  ? 'Muat ulang data simulasi SSF'
-                  : 'Refresh data dari Google Sheets'
+                  ? 'Muat ulang data simulasi'
+                  : 'Refresh data real dari Google Sheets'
               }
-              className="h-9 w-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F8F5FC] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
+              className="h-9 w-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              <span className="hidden md:inline">Refresh</span>
+              <span className="hidden xl:inline">Refresh</span>
             </button>
 
             <button
               type="button"
               onClick={onGoToPublic}
               title="Kembali ke Website AICON 2027"
-              className="h-9 w-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F8F5FC] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
+              className="h-9 w-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
             >
               <Globe className="h-4 w-4" />
-              <span className="hidden md:inline">Website</span>
+              <span className="hidden xl:inline">Website</span>
             </button>
 
             <button
@@ -977,8 +990,6 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
               <LogOut className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Keluar</span>
             </button>
-              </>
-            )}
           </div>
         </header>
 

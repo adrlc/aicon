@@ -45,6 +45,7 @@ export interface CircleParticipation {
   conventionId: string;
   circleId: string;
   circleNameSnapshot: string;
+  periode?: 'Periode 1' | 'Periode 2' | string;
   divisi: string;
   subDivisi: string;
   departemen: string;

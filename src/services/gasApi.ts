@@ -308,6 +308,7 @@ export async function gasGetOrganization(): Promise<
 
 export function gasRegisterCircle(params: {
   circleName: string;
+  periode?: 'Periode 1' | 'Periode 2' | string;
   username: string;
   password: string;
   divisi: string;

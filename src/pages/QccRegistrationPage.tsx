@@ -102,6 +102,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
 
   // --- Stage 1: Informasi Circle & Organisasi ---
   const [circleName, setCircleName] = useState('');
+  const [selectedPeriode, setSelectedPeriode] = useState<'Periode 1' | 'Periode 2'>('Periode 1');
   const [selectedDivisi, setSelectedDivisi] = useState('');
   const [selectedSubDivisi, setSelectedSubDivisi] = useState('');
   const [selectedDepartemen, setSelectedDepartemen] = useState('');
@@ -550,6 +551,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
 
       const res = await gasRegisterCircle({
         circleName: circleName.trim(),
+        periode: selectedPeriode,
         username: autoUsername,
         password: defaultPassword,
         divisi: selectedDivisi,
@@ -1145,6 +1147,51 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
 
                         <p className="mt-1.5 text-[11.5px] text-[#756B7D]">
                           Nama Circle harus unik, relevan, dan mencerminkan tema improvement yang disepakati.
+                        </p>
+                      </div>
+
+                      {/* 2b. Pilihan Periode QCC (Periode 1 / Periode 2) */}
+                      <div>
+                        <label className="block text-xs sm:text-[13px] font-bold text-[#241B2B] mb-2">
+                          Periode QCC <span className="text-[#DC4C5A]">*</span>
+                        </label>
+                        <div className="grid grid-cols-2 gap-3">
+                          {(['Periode 1', 'Periode 2'] as const).map((pOpt) => {
+                            const active = selectedPeriode === pOpt;
+                            return (
+                              <button
+                                key={pOpt}
+                                type="button"
+                                onClick={() => setSelectedPeriode(pOpt)}
+                                className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+                                  active
+                                    ? 'border-[#8B3FC7] bg-[#F1EAF8] text-[#32114E] ring-2 ring-[#8B3FC7]/20'
+                                    : 'border-[#E8E1EF] bg-white text-[#241B2B] hover:border-[#DDC9EB] hover:bg-[#F8F5FD]'
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="text-xs sm:text-sm font-extrabold">{pOpt}</div>
+                                  <div className="text-[10.5px] text-[#756B7D]">
+                                    {pOpt === 'Periode 1'
+                                      ? 'Gelombang 1 (AICON 2027)'
+                                      : 'Gelombang 2 (AICON 2027)'}
+                                  </div>
+                                </div>
+                                <span
+                                  className={`h-5 w-5 rounded-full border flex items-center justify-center shrink-0 ${
+                                    active
+                                      ? 'border-[#8B3FC7] bg-[#8B3FC7] text-white'
+                                      : 'border-[#DDC9EB] bg-white'
+                                  }`}
+                                >
+                                  {active && <Check className="h-3 w-3" />}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <p className="mt-1.5 text-[11.5px] text-[#756B7D]">
+                          Pilih periode pelaksanaan QCC yang diikuti Circle Anda (seluruh Circle yang sudah terdaftar sebelumnya otomatis masuk ke Periode 1).
                         </p>
                       </div>
 

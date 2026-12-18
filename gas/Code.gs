@@ -55,7 +55,7 @@ const SHEET_HEADERS = {
     'divisi', 'subDivisi', 'departemen', 'leaderEmployeeId',
     'facilitatorEmployeeId', 'deptHeadEmployeeId', 'projectId',
     'classification', 'status', 'registrationSequence',
-    'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+    'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'periode'
   ],
   Members: ['participationId', 'employeeId', 'memberRole', 'addedAt', 'addedBy'],
   Projects: [
@@ -658,6 +658,7 @@ function handleGetOrganization_() {
 
 function handleRegisterCircle_(payload) {
   const circleName = String(payload.circleName || '').trim();
+  const periode = String(payload.periode || 'Periode 1').trim() || 'Periode 1';
   const username = String(payload.username || '').trim().toLowerCase();
   const password = String(payload.password || '');
   const divisi = String(payload.divisi || '').trim();
@@ -694,12 +695,23 @@ function handleRegisterCircle_(payload) {
     circleId, circleName, now, userId
   ]);
 
-  ss.getSheetByName(CONFIG.SHEETS.PARTICIPATIONS).appendRow([
+  const partSheet = ss.getSheetByName(CONFIG.SHEETS.PARTICIPATIONS);
+  // Pastikan header kolom 'periode' ada pada sheet Participations
+  if (partSheet && partSheet.getLastRow() >= 1) {
+    const pHeaders = partSheet.getRange(1, 1, 1, partSheet.getLastColumn()).getValues()[0].map(function (h) {
+      return String(h || '').trim();
+    });
+    if (pHeaders.indexOf('periode') < 0) {
+      partSheet.getRange(1, pHeaders.length + 1).setValue('periode').setFontWeight('bold').setBackground('#0A192F').setFontColor('#FFFFFF');
+    }
+  }
+
+  partSheet.appendRow([
     participationId, 'CONV-2026', circleId, circleName,
     divisi, subDivisi, departemen,
-    leaderEmployeeId, facilitatorEmployeeId, deptHeadEmployeeId,
+    leaderEmployeeId, facilitatorEmployeeId, '',
     projectId, payload.classification || '', 'ACTIVE', nextSeq,
-    now, userId, now, userId
+    now, userId, now, userId, periode
   ]);
 
   const memSheet = ss.getSheetByName(CONFIG.SHEETS.MEMBERS);
@@ -942,24 +954,94 @@ function handleReviewerGetCircles_(payload) {
 
   const masterResult = readMasterEmployees_();
   const empMap = {};
-  readSheetObjects_(CONFIG.SHEETS.EMPLOYEES).forEach(function (e) {
-    empMap[String(e.employeeId)] = e;
-    if (e.nip) empMap[String(e.nip)] = e;
-  });
-  masterResult.employees.forEach(function (e) {
-    empMap[String(e.employeeId)] = e;
-    if (e.nip) empMap[String(e.nip)] = e;
-  });
+  const indexEmployee = function (e) {
+    if (!e) return;
+    const eid = String(e.employeeId || '').trim();
+    const nip = String(e.nip || '').trim();
+    const nipNoZero = nip.replace(/^0+/, '');
+    if (eid) empMap[eid] = e;
+    if (nip) {
+      empMap[nip] = e;
+      empMap['EMP-' + nip] = e;
+    }
+    if (nipNoZero) {
+      empMap[nipNoZero] = e;
+      empMap['EMP-' + nipNoZero] = e;
+    }
+  };
+  readSheetObjects_(CONFIG.SHEETS.EMPLOYEES).forEach(indexEmployee);
+  masterResult.employees.forEach(indexEmployee);
 
+  const lookupEmp = function (rawId) {
+    const s = String(rawId || '').trim();
+    if (!s) return null;
+    const stripped = s.replace(/^EMP-/i, '').trim();
+    const noZero = stripped.replace(/^0+/, '');
+    return empMap[s] || empMap[stripped] || (noZero ? empMap[noZero] : null) || null;
+  };
+
+  const allUsers = readSheetObjects_(CONFIG.SHEETS.USERS);
   const allMembers = readSheetObjects_(CONFIG.SHEETS.MEMBERS);
   const allFiles = readSheetObjects_(CONFIG.SHEETS.EVIDENCE_FILES);
   const allReviews = readSheetObjects_(CONFIG.SHEETS.REVIEWS_APPROVALS);
 
+  // Untuk COMMITTEE: pastikan seluruh akun CIRCLE aktif di sheet Users juga terpanggil
+  // meskipun baris Participations belum sinkron/terlewat.
+  const combinedParts = parts.slice();
+  if (role === 'COMMITTEE') {
+    const existingPidSet = {};
+    const existingCircleIdSet = {};
+    const existingNameSet = {};
+    combinedParts.forEach(function (p) {
+      if (p.participationId) existingPidSet[String(p.participationId).trim()] = true;
+      if (p.circleId) existingCircleIdSet[String(p.circleId).trim().toUpperCase()] = true;
+      if (p.circleNameSnapshot) existingNameSet[String(p.circleNameSnapshot).trim().toLowerCase()] = true;
+    });
+
+    allUsers.forEach(function (u, idx) {
+      if (String(u.role || '').trim().toUpperCase() !== 'CIRCLE') return;
+      if (String(u.isActive || '').trim().toUpperCase() === 'FALSE') return;
+      const uPid = String(u.participationId || '').trim();
+      const uCid = String(u.circleId || '').trim();
+      const uName = String(u.circleName || u.username || '').trim();
+      if (
+        (uPid && existingPidSet[uPid]) ||
+        (uCid && existingCircleIdSet[uCid.toUpperCase()]) ||
+        (uName && existingNameSet[uName.toLowerCase()])
+      ) {
+        return;
+      }
+      const lead = lookupEmp(u.leaderEmployeeId) || lookupEmp(u.username);
+      const fallbackPid = uPid || ('CP-USR-' + String(idx + 1).padStart(3, '0'));
+      const fallbackCid = uCid || ('CU-' + String(idx + 1).padStart(3, '0'));
+      combinedParts.push({
+        participationId: fallbackPid,
+        conventionId: 'AICON-2027',
+        circleId: fallbackCid,
+        circleNameSnapshot: uName || fallbackCid,
+        divisi: (lead && lead.divisi) || '',
+        subDivisi: (lead && lead.subDivisi) || '',
+        departemen: (lead && lead.departemen) || '',
+        leaderEmployeeId: String(u.leaderEmployeeId || (lead && lead.employeeId) || ''),
+        facilitatorEmployeeId: '',
+        deptHeadEmployeeId: '',
+        projectId: '',
+        classification: '',
+        status: 'ACTIVE',
+        registrationSequence: combinedParts.length + 1,
+        createdAt: u.createdAt || '',
+        createdBy: u.userId || '',
+        updatedAt: u.createdAt || '',
+        updatedBy: u.userId || '',
+        periode: 'Periode 1'
+      });
+    });
+  }
+
   // Resolve assigned PIC Unit for COMMITTEE users (from Users sheet or Personal Profile Lokasi)
   let assignedPicUnit = '';
   if (role === 'COMMITTEE') {
-    const users = readSheetObjects_(CONFIG.SHEETS.USERS);
-    const committeeUser = users.find(function (u) {
+    const committeeUser = allUsers.find(function (u) {
       if (String(u.role || '').toUpperCase() !== 'COMMITTEE') return false;
       return (
         matchesEmp(u.username) ||
@@ -974,19 +1056,19 @@ function handleReviewerGetCircles_(payload) {
     if (explicitUnit) {
       assignedPicUnit = explicitUnit;
     } else {
-      const picEmp = empMap[employeeId] || empMap[targetNip] || null;
+      const picEmp = lookupEmp(employeeId) || lookupEmp(targetNip);
       if (picEmp) {
         assignedPicUnit = resolvePicUnit_(picEmp.lokasi, picEmp.subDivisi);
       }
     }
   }
 
-  let circles = parts.map(function (p) {
+  let circles = combinedParts.map(function (p) {
     const pid = String(p.participationId);
     const circleMembers = allMembers
       .filter(function (m) { return String(m.participationId) === pid; })
       .map(function (m) {
-        const emp = empMap[String(m.employeeId)] || empMap[String(m.employeeId).replace(/^EMP-/i, '')] || {
+        const emp = lookupEmp(m.employeeId) || {
           employeeId: String(m.employeeId),
           nip: String(m.employeeId).replace(/^EMP-/i, ''),
           namaLengkap: String(m.employeeId),
@@ -1001,10 +1083,7 @@ function handleReviewerGetCircles_(payload) {
     const files = allFiles.filter(function (f) { return String(f.participationId) === pid; });
     const reviews = allReviews.filter(function (r) { return String(r.participationId) === pid; });
 
-    const leaderEmp =
-      empMap[String(p.leaderEmployeeId)] ||
-      empMap[String(p.leaderEmployeeId).replace(/^EMP-/i, '')] ||
-      null;
+    const leaderEmp = lookupEmp(p.leaderEmployeeId);
     const memberWithLokasi = circleMembers.find(function (cm) {
       return cm.employee && cm.employee.lokasi;
     });
@@ -1022,12 +1101,12 @@ function handleReviewerGetCircles_(payload) {
     return {
       participation: {
         ...p,
+        periode: String(p.periode || 'Periode 1').trim() || 'Periode 1',
         classification: p.classification || null,
         registrationSequence: Number(p.registrationSequence || 1)
       },
       leaderEmployee: leaderEmp,
-      facilitatorEmployee: empMap[String(p.facilitatorEmployeeId)] || empMap[String(p.facilitatorEmployeeId).replace(/^EMP-/i, '')] || null,
-      deptHeadEmployee: empMap[String(p.deptHeadEmployeeId)] || empMap[String(p.deptHeadEmployeeId).replace(/^EMP-/i, '')] || null,
+      facilitatorEmployee: lookupEmp(p.facilitatorEmployeeId),
       members: circleMembers,
       files: files,
       reviews: reviews,
@@ -2401,3 +2480,168 @@ function clearDummySeedCircles() {
   );
 }
 
+
+/**
+ * Jalankan fungsi ini 1x dari Apps Script Editor untuk MERAPIHKAN DATABASE:
+ * 1. Menambahkan kolom 'periode' pada sheet Participations (jika belum ada)
+ *    dan mengisi seluruh Circle yang sudah terdaftar menjadi 'Periode 1'.
+ * 2. Menyelaraskan seluruh akun role CIRCLE aktif di sheet Users agar memiliki
+ *    baris bersih pada sheet Circles & Participations (Periode 1).
+ * 3. Menghapus baris kosong & duplikat (username + role) pada sheet Users.
+ * 4. Memastikan semua akun PIC Komite (syncCommitteePicAccounts) tersedia.
+ */
+function migrateAndCleanDatabase() {
+  const ss = getSpreadsheet_();
+  const nowIso = new Date().toISOString();
+
+  // 1. Pastikan kolom 'periode' ada pada Participations & isi 'Periode 1' untuk semua baris eksisting
+  const partSheet = ss.getSheetByName(CONFIG.SHEETS.PARTICIPATIONS);
+  let backfilledPeriode = 0;
+  if (partSheet && partSheet.getLastRow() >= 1) {
+    const lastCol = Math.max(partSheet.getLastColumn(), SHEET_HEADERS.Participations.length);
+    const headerRange = partSheet.getRange(1, 1, 1, lastCol);
+    const headers = headerRange.getValues()[0].map(function (h) { return String(h || '').trim(); });
+    let periodeColIdx = headers.indexOf('periode');
+    if (periodeColIdx < 0) {
+      periodeColIdx = headers.length;
+      while (periodeColIdx > 0 && !headers[periodeColIdx - 1]) {
+        periodeColIdx--;
+      }
+      partSheet.getRange(1, periodeColIdx + 1)
+        .setValue('periode')
+        .setFontWeight('bold')
+        .setBackground('#0A192F')
+        .setFontColor('#FFFFFF');
+    }
+    const lastRow = partSheet.getLastRow();
+    if (lastRow > 1) {
+      const pRange = partSheet.getRange(2, periodeColIdx + 1, lastRow - 1, 1);
+      const pVals = pRange.getValues();
+      for (let r = 0; r < pVals.length; r++) {
+        if (!String(pVals[r][0] || '').trim()) {
+          pVals[r][0] = 'Periode 1';
+          backfilledPeriode++;
+        }
+      }
+      if (backfilledPeriode > 0) {
+        pRange.setValues(pVals);
+      }
+    }
+  }
+
+  // 2. Rapihkan sheet Users (hapus baris kosong & duplikat username+role)
+  const usersSheet = ss.getSheetByName(CONFIG.SHEETS.USERS);
+  let removedDupUsers = 0;
+  if (usersSheet && usersSheet.getLastRow() > 1) {
+    const uData = usersSheet.getDataRange().getValues();
+    const uHeader = uData[0];
+    const kept = [uHeader];
+    const seenKeys = {};
+    for (let i = 1; i < uData.length; i++) {
+      const row = uData[i];
+      const uname = String(row[1] || '').trim().toLowerCase();
+      const urole = String(row[3] || '').trim().toUpperCase();
+      if (!uname && !urole) {
+        removedDupUsers++;
+        continue;
+      }
+      const key = uname + '::' + urole;
+      if (seenKeys[key]) {
+        removedDupUsers++;
+        continue;
+      }
+      seenKeys[key] = true;
+      kept.push(row);
+    }
+    if (removedDupUsers > 0) {
+      usersSheet.clearContents();
+      usersSheet.getRange(1, 1, kept.length, uHeader.length).setValues(kept);
+    }
+  }
+
+  // 3. Pastikan setiap user CIRCLE aktif di Users punya baris Participations (Periode 1)
+  const master = readMasterEmployees_();
+  const empMap = {};
+  (master.employees || []).forEach(function (e) {
+    const eid = String(e.employeeId || '').trim();
+    const nip = String(e.nip || '').trim();
+    const noZero = nip.replace(/^0+/, '');
+    if (eid) empMap[eid] = e;
+    if (nip) { empMap[nip] = e; empMap['EMP-' + nip] = e; }
+    if (noZero) { empMap[noZero] = e; empMap['EMP-' + noZero] = e; }
+  });
+  const lookup = function (id) {
+    const s = String(id || '').trim();
+    if (!s) return null;
+    const st = s.replace(/^EMP-/i, '').trim();
+    return empMap[s] || empMap[st] || empMap[st.replace(/^0+/, '')] || null;
+  };
+
+  const existingParts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
+  const existingCircles = readSheetObjects_(CONFIG.SHEETS.CIRCLES);
+  const pidSet = {};
+  const cidSet = {};
+  existingParts.forEach(function (p) {
+    if (p.participationId) pidSet[String(p.participationId).trim()] = true;
+    if (p.circleId) cidSet[String(p.circleId).trim().toUpperCase()] = true;
+  });
+  const circleIdMasterSet = {};
+  existingCircles.forEach(function (c) {
+    if (c.circleId) circleIdMasterSet[String(c.circleId).trim().toUpperCase()] = true;
+  });
+
+  const usersNow = readSheetObjects_(CONFIG.SHEETS.USERS);
+  const circleSheet = ss.getSheetByName(CONFIG.SHEETS.CIRCLES);
+  let syncedCircleUsers = 0;
+
+  usersNow.forEach(function (u) {
+    if (String(u.role || '').trim().toUpperCase() !== 'CIRCLE') return;
+    if (String(u.isActive || '').trim().toUpperCase() === 'FALSE') return;
+    const uPid = String(u.participationId || '').trim();
+    const uCid = String(u.circleId || '').trim();
+    if ((uPid && pidSet[uPid]) || (uCid && cidSet[uCid.toUpperCase()])) return;
+
+    const lead = lookup(u.leaderEmployeeId) || lookup(u.username);
+    const newCid = uCid || ('C' + String(existingCircles.length + syncedCircleUsers + 1).padStart(3, '0'));
+    const newPid = uPid || ('CP' + String(existingParts.length + syncedCircleUsers + 1).padStart(5, '0'));
+    const cName = String(u.circleName || u.username || newCid).trim();
+
+    if (circleSheet && !circleIdMasterSet[newCid.toUpperCase()]) {
+      circleSheet.appendRow([newCid, cName, u.createdAt || nowIso, u.userId || 'MIGRATE_USERS']);
+      circleIdMasterSet[newCid.toUpperCase()] = true;
+    }
+    if (partSheet) {
+      partSheet.appendRow([
+        newPid, 'AICON-2027', newCid, cName,
+        (lead && lead.divisi) || '',
+        (lead && lead.subDivisi) || '',
+        (lead && lead.departemen) || '',
+        String(u.leaderEmployeeId || (lead && lead.employeeId) || ''),
+        '', '', '', '', 'ACTIVE',
+        existingParts.length + syncedCircleUsers + 1,
+        u.createdAt || nowIso, u.userId || 'MIGRATE_USERS',
+        nowIso, 'MIGRATE_USERS', 'Periode 1'
+      ]);
+      pidSet[newPid] = true;
+      cidSet[newCid.toUpperCase()] = true;
+      syncedCircleUsers++;
+    }
+  });
+
+  SpreadsheetApp.flush();
+  const picRes = syncCommitteePicAccounts();
+
+  Logger.log(
+    'migrateAndCleanDatabase() selesai! ' +
+    'Periode 1 diisi: ' + backfilledPeriode +
+    ' | Duplikat/kosong Users dihapus: ' + removedDupUsers +
+    ' | Circle dari Users disinkronkan: ' + syncedCircleUsers +
+    ' | Akun PIC Komite baru: ' + picRes.createdCount
+  );
+  return {
+    backfilledPeriode: backfilledPeriode,
+    removedDupUsers: removedDupUsers,
+    syncedCircleUsers: syncedCircleUsers,
+    picAccountsCreated: picRes.createdCount
+  };
+}
