@@ -173,13 +173,6 @@ function computeReviewerCirclesFingerprint(list: GasReviewerCircleItem[]): strin
     .join('||');
 }
 
-function formatPctId(numerator: number, denominator: number): string {
-  if (!denominator) return '0%';
-  const raw = (numerator / denominator) * 100;
-  const formatted = Number.isInteger(raw) ? String(raw) : raw.toFixed(1).replace('.', ',');
-  return `${formatted}%`;
-}
-
 function getInitials(name: string): string {
   const parts = String(name || 'US')
     .trim()
@@ -597,11 +590,16 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       latestActivityMs: number | null;
       awaitingSteps: number[];
     };
-    type FacAwaitingStepItem = {
+    type FacPriorityActionType = 'TERLAMBAT' | 'PERLU_REVIEW';
+    type FacPriorityActionItem = {
+      id: string;
       participationId: string;
       circleName: string;
       step: number;
       stepTitle: string;
+      actionType: FacPriorityActionType;
+      statusLabel: string;
+      reason: string;
       priorityRank: number;
       uploadedAtMs: number | null;
     };
@@ -613,7 +611,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     let terlambat = 0;
     let totalPct = 0;
 
-    const awaitingReviewItems: FacAwaitingStepItem[] = [];
+    const priorityActionItems: FacPriorityActionItem[] = [];
 
     const items: FacOverviewItem[] = circles.map(circle => {
       const evalRes = getCircleEval(circle);
@@ -628,22 +626,46 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       else onTrack += 1;
 
       const awaitingSteps = evalRes.actionableAwaitingReviewSteps;
-      const awaitingStepUploadMs: Record<number, number | null> = {};
-      awaitingSteps.forEach(stepNum => {
-        const active = evalRes.workflow.steps[stepNum - 1]?.activeVersion || null;
-        awaitingStepUploadMs[stepNum] = active ? parseValidTimestampMs(active.uploadedAt) : null;
-      });
-
       const latestActivityMs = getLatestCircleActivityMs(circle);
 
+      // 1. Terlambat: Step yang belum memiliki dokumen unggahan & membutuhkan tindak lanjut sesuai aturan sistem
+      if (evalRes.status === 'TERLAMBAT' && evalRes.notUploadedSteps.length > 0) {
+        const targetMissingStep = evalRes.notUploadedSteps[0];
+        priorityActionItems.push({
+          id: `${circle.participation.participationId}-terlambat-step-${targetMissingStep}`,
+          participationId: circle.participation.participationId,
+          circleName: circle.participation.circleNameSnapshot,
+          step: targetMissingStep,
+          stepTitle: STEP_TITLES[targetMissingStep] || `Step ${targetMissingStep}`,
+          actionType: 'TERLAMBAT',
+          statusLabel: 'Terlambat',
+          reason: evalRes.isPastDeadline
+            ? 'Dokumen belum diunggah dan telah melewati batas waktu penyelesaian.'
+            : 'Belum ada dokumen Risalah 8-Step yang diunggah dan memerlukan tindak lanjut.',
+          priorityRank: 1,
+          uploadedAtMs: null
+        });
+      }
+
+      // 2. Perlu Review: Step dengan dokumen terbaru yang telah diunggah Circle dan menunggu keputusan Fasilitator
       awaitingSteps.forEach(stepNum => {
-        awaitingReviewItems.push({
+        const active = evalRes.workflow.steps[stepNum - 1]?.activeVersion || null;
+        const isRevisionUpload = Boolean(
+          active && (active.versionNumber > 1 || active.reviewStatus === 'REVISI_DIUNGGAH')
+        );
+        priorityActionItems.push({
+          id: `${circle.participation.participationId}-review-step-${stepNum}`,
           participationId: circle.participation.participationId,
           circleName: circle.participation.circleNameSnapshot,
           step: stepNum,
           stepTitle: STEP_TITLES[stepNum] || `Step ${stepNum}`,
-          priorityRank: evalRes.priorityRank,
-          uploadedAtMs: awaitingStepUploadMs[stepNum] ?? null
+          actionType: 'PERLU_REVIEW',
+          statusLabel: 'Perlu Review',
+          reason: isRevisionUpload
+            ? `Dokumen revisi (${active?.versionTag || 'terbaru'}) telah diunggah Circle dan menunggu keputusan review.`
+            : 'Dokumen terbaru telah diunggah Circle dan menunggu keputusan review Fasilitator.',
+          priorityRank: 2,
+          uploadedAtMs: active ? parseValidTimestampMs(active.uploadedAt) : null
         });
       });
 
@@ -677,7 +699,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       );
     });
 
-    awaitingReviewItems.sort((a, b) => {
+    // Sort Prioritas Tindak Lanjut: Terlambat (1) -> Perlu Review (2), then Step ascending, then Circle name
+    priorityActionItems.sort((a, b) => {
+      if (a.priorityRank !== b.priorityRank) return a.priorityRank - b.priorityRank;
       if (a.step !== b.step) return a.step - b.step;
       return a.circleName.localeCompare(b.circleName);
     });
@@ -696,7 +720,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         avgProgress
       },
       items,
-      awaitingReviewItems
+      priorityActionItems
     };
   }, [circles, getCircleEval]);
 
@@ -841,10 +865,6 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       );
     }
   };
-
-  // Donut chart geometry
-  const donutRadius = 46;
-  const donutCircumference = 2 * Math.PI * donutRadius;
 
   const renderSidebarContent = (isMobile = false) => (
     <div className="relative flex flex-col h-full bg-[#4B1C75] text-white overflow-hidden select-none">
@@ -1288,7 +1308,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                 </div>
               </section>
 
-              {/* Main 2-Column Content Grid */}
+              {/* Main Full-Width Vertical Sections: 1. Prioritas Tindak Lanjut -> 2. Daftar Circle Pendampingan -> 3. Progres Keseluruhan Pendampingan */}
               {circles.length === 0 ? (
                 <div className="rounded-2xl border border-[#E8E1EF] bg-white p-10 text-center space-y-2.5 shadow-2xs">
                   <div className="h-12 w-12 rounded-2xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center mx-auto">
@@ -1304,8 +1324,124 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.55fr)_minmax(320px,0.85fr)] gap-5 items-start">
-                  {/* LEFT COLUMN: Daftar Circle Pendampingan Table */}
+                <div className="space-y-5">
+                  {/* SECTION 1: PRIORITAS TINDAK LANJUT (Full-Width) */}
+                  <section
+                    aria-labelledby="facilitator-priority-action-heading"
+                    className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <FileText className="h-5 w-5 text-[#4B1C75] shrink-0" />
+                        <h3
+                          id="facilitator-priority-action-heading"
+                          className="text-[15px] font-extrabold text-[#241B2B]"
+                        >
+                          Prioritas Tindak Lanjut
+                        </h3>
+                        {facilitatorOverviewData.priorityActionItems.length > 0 && (
+                          <span className="inline-flex items-center rounded-full bg-[#F1EAF8] px-2.5 py-0.5 text-[11px] font-bold text-[#4B1C75] tabular-nums">
+                            {facilitatorOverviewData.priorityActionItems.length} Item
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const firstItem = facilitatorOverviewData.priorityActionItems[0];
+                          if (firstItem) {
+                            openCircleDetail(firstItem.participationId, firstItem.step);
+                          } else {
+                            openDataCircleDirectory();
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] px-3.5 py-1.5 text-[11px] font-bold text-[#4B1C75] transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <span>Lihat di Review &amp; Feedback</span>
+                        <ArrowRight className="h-3 w-3" />
+                      </button>
+                    </div>
+
+                    {facilitatorOverviewData.priorityActionItems.length === 0 ? (
+                      <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-4 flex items-center gap-3">
+                        <div className="h-8 w-8 rounded-full bg-[#D1FAE5] text-[#059669] flex items-center justify-center shrink-0">
+                          <CheckCircle2 className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#241B2B]">
+                            Tidak ada tindak lanjut prioritas saat ini
+                          </div>
+                          <p className="text-[11px] text-[#756B7D] mt-0.5">
+                            Seluruh unggahan Step terbaru telah direview dan tidak ada Circle yang berstatus terlambat.
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+                        {facilitatorOverviewData.priorityActionItems.map(item => {
+                          const isTerlambat = item.actionType === 'TERLAMBAT';
+                          const rowAccentCls = isTerlambat
+                            ? 'border-[#FECACA] hover:border-[#DC2626] bg-[#FEF2F2]/35 hover:bg-[#FEF2F2]/70'
+                            : 'border-[#FDE68A] hover:border-[#D97706] bg-[#FEF3C7]/25 hover:bg-[#FEF3C7]/55';
+                          const stepChipCls = isTerlambat
+                            ? 'bg-[#FEE2E2] text-[#991B1B]'
+                            : 'bg-[#FEF3C7] text-[#92400E]';
+                          const statusBadgeCls = isTerlambat
+                            ? 'bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]'
+                            : 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]';
+
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => openCircleDetail(item.participationId, item.step)}
+                              className={`w-full text-left rounded-xl border px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors group ${rowAccentCls}`}
+                            >
+                              <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                                <span
+                                  className={`inline-flex items-center rounded-md px-2.5 py-1 text-[11px] font-bold shrink-0 tabular-nums ${stepChipCls}`}
+                                >
+                                  Step {item.step}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                                    <span className="font-extrabold text-[#241B2B] group-hover:text-[#32114E] transition-colors">
+                                      {item.circleName}
+                                    </span>
+                                    <span className="text-[#756B7D]" aria-hidden="true">
+                                      ·
+                                    </span>
+                                    <span className="font-semibold text-[#4B1C75]">
+                                      {item.stepTitle}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-[#756B7D] mt-0.5 leading-snug">
+                                    {item.reason}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0 pl-0 sm:pl-2">
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${statusBadgeCls}`}
+                                >
+                                  {isTerlambat ? (
+                                    <AlertTriangle className="h-3 w-3 text-[#DC2626]" />
+                                  ) : (
+                                    <Clock className="h-3 w-3 text-[#D97706]" />
+                                  )}
+                                  <span>{item.statusLabel}</span>
+                                </span>
+                                <ChevronRight className="h-4 w-4 text-[#756B7D] group-hover:text-[#32114E] shrink-0 transition-colors" />
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+
+                  {/* SECTION 2: DAFTAR CIRCLE PENDAMPINGAN (Full-Width Landscape Table) */}
                   <section
                     aria-labelledby="facilitator-circle-list-heading"
                     className="rounded-2xl border border-[#E8E1EF] bg-white shadow-2xs overflow-hidden min-w-0"
@@ -1334,12 +1470,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className="bg-[#F8F5FC] text-[11px] font-bold text-[#4B1C75] border-b border-[#E8E1EF]">
-                            <th className="py-3 pl-5 pr-2 w-12">No.</th>
-                            <th className="py-3 px-3">Nama Circle</th>
-                            <th className="py-3 px-3">Departemen</th>
-                            <th className="py-3 px-3 min-w-[155px]">Progres 8-Step</th>
-                            <th className="py-3 px-3 text-center">Status</th>
-                            <th className="py-3 pl-3 pr-5 text-right whitespace-nowrap">
+                            <th className="py-3 pl-5 pr-2 w-14">No.</th>
+                            <th className="py-3 px-4 min-w-[200px]">Nama Circle</th>
+                            <th className="py-3 px-4 min-w-[160px]">Departemen</th>
+                            <th className="py-3 px-4 min-w-[220px] w-[28%]">Progres 8-Step</th>
+                            <th className="py-3 px-4 text-center min-w-[140px]">Status</th>
+                            <th className="py-3 pl-4 pr-5 text-right whitespace-nowrap min-w-[155px]">
                               <span
                                 className="inline-flex items-center gap-1"
                                 title="Menampilkan waktu aktivitas unggah risalah atau review terakhir dari database"
@@ -1383,7 +1519,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                   <td className="py-3.5 pl-5 pr-2 font-semibold text-[#756B7D] tabular-nums">
                                     {idx + 1}
                                   </td>
-                                  <td className="py-3.5 px-3">
+                                  <td className="py-3.5 px-4">
                                     <div className="font-bold text-[#241B2B] group-hover:text-[#32114E] transition-colors">
                                       {circle.participation.circleNameSnapshot}
                                     </div>
@@ -1391,12 +1527,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                       {circle.participation.circleId}
                                     </div>
                                   </td>
-                                  <td className="py-3.5 px-3 text-[#756B7D] font-medium whitespace-nowrap">
+                                  <td className="py-3.5 px-4 text-[#756B7D] font-medium whitespace-nowrap">
                                     {circle.participation.departemen || '-'}
                                   </td>
-                                  <td className="py-3.5 px-3">
+                                  <td className="py-3.5 px-4">
                                     <div className="flex items-center gap-3">
-                                      <div className="flex-1 h-2.5 rounded-full bg-[#E8E1EF] overflow-hidden min-w-[82px]">
+                                      <div className="flex-1 h-2.5 rounded-full bg-[#E8E1EF] overflow-hidden min-w-[120px]">
                                         <div
                                           className="h-full rounded-full bg-[#8B3FC7] transition-all duration-500"
                                           style={{
@@ -1407,12 +1543,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                           }}
                                         />
                                       </div>
-                                      <span className="w-9 text-right font-bold text-[#241B2B] tabular-nums shrink-0">
+                                      <span className="w-10 text-right font-bold text-[#241B2B] tabular-nums shrink-0">
                                         {progressPct}%
                                       </span>
                                     </div>
                                   </td>
-                                  <td className="py-3.5 px-3 text-center">
+                                  <td className="py-3.5 px-4 text-center">
                                     <span
                                       title={statusTitle}
                                       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap ${badgeCls}`}
@@ -1436,7 +1572,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                     </span>
                                   </td>
                                   <td
-                                    className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap"
+                                    className="py-3.5 pl-4 pr-5 text-right whitespace-nowrap"
                                     title={exactTimeTooltip}
                                   >
                                     <span className="inline-flex items-center justify-end gap-1.5 text-[11.5px] font-medium text-[#756B7D] tabular-nums">
@@ -1453,222 +1589,110 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                     </div>
                   </section>
 
-                  {/* RIGHT COLUMN: Menunggu Review + Progres Keseluruhan */}
-                  <div className="space-y-5 min-w-0">
-                    {/* Menunggu Review Card */}
-                    <section
-                      aria-labelledby="facilitator-awaiting-review-heading"
-                      className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-3.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <FileText className="h-5 w-5 text-[#4B1C75] shrink-0" />
-                          <h3
-                            id="facilitator-awaiting-review-heading"
-                            className="text-[15px] font-extrabold text-[#241B2B] truncate"
-                          >
-                            Menunggu Review
-                          </h3>
+                  {/* SECTION 3: PROGRES KESELURUHAN PENDAMPINGAN (Horizontal Summary Dashboard) */}
+                  <section
+                    aria-labelledby="facilitator-overall-progress-heading"
+                    className="rounded-2xl border border-[#E8E1EF] bg-white p-5 sm:p-6 shadow-2xs space-y-4"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <ClipboardCheck className="h-5 w-5 text-[#4B1C75] shrink-0" />
+                      <h3
+                        id="facilitator-overall-progress-heading"
+                        className="text-[15px] font-extrabold text-[#241B2B]"
+                      >
+                        Progres Keseluruhan Pendampingan
+                      </h3>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                      {/* Bagian Kiri: Rata-rata Progres */}
+                      <div className="lg:col-span-5 space-y-3">
+                        <div className="flex items-baseline justify-between gap-3">
+                          <span className="text-4xl sm:text-[42px] font-extrabold text-[#241B2B] leading-none tabular-nums">
+                            {facilitatorOverviewData.stats.avgProgress}%
+                          </span>
+                          <span className="text-xs font-semibold text-[#756B7D] tabular-nums">
+                            {facilitatorOverviewData.stats.total} Circle
+                          </span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const firstItem = facilitatorOverviewData.awaitingReviewItems[0];
-                            if (firstItem) {
-                              openCircleDetail(firstItem.participationId, firstItem.step);
-                            } else {
-                              openDataCircleDirectory();
-                            }
-                          }}
-                          className="inline-flex items-center gap-1 rounded-full border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F8F5FC] px-3 py-1 text-[11px] font-bold text-[#4B1C75] transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <span>Lihat di Review &amp; Feedback</span>
-                          <ArrowRight className="h-3 w-3" />
-                        </button>
+
+                        <div className="w-full h-3 rounded-full bg-[#E8E1EF] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[#8B3FC7] transition-all duration-700"
+                            style={{
+                              width: `${Math.max(
+                                facilitatorOverviewData.stats.avgProgress,
+                                facilitatorOverviewData.stats.avgProgress > 0 ? 4 : 0
+                              )}%`
+                            }}
+                          />
+                        </div>
+
+                        <p className="text-xs font-medium text-[#756B7D] leading-relaxed">
+                          Rata-rata Progres 8-Step seluruh Circle pendampingan
+                        </p>
                       </div>
 
-                      {facilitatorOverviewData.awaitingReviewItems.length === 0 ? (
-                        <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-4 flex items-center gap-3">
-                          <div className="h-8 w-8 rounded-full bg-[#D1FAE5] text-[#059669] flex items-center justify-center shrink-0">
-                            <CheckCircle2 className="h-4 w-4" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-[#241B2B]">
-                              Semua Step telah direview
-                            </div>
-                            <p className="text-[11px] text-[#756B7D] mt-0.5">
-                              Belum ada unggahan Step baru yang menunggu review Facilitator.
-                            </p>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7]/60 p-3 space-y-2.5">
-                          <div className="flex items-center justify-between gap-2 px-0.5">
-                            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#92400E]">
-                              <AlertCircle className="h-4 w-4 shrink-0 text-[#D97706]" />
-                              <span>Step yang perlu direview</span>
-                            </div>
-                            <span className="text-[11px] font-bold text-[#92400E] tabular-nums">
-                              {facilitatorOverviewData.awaitingReviewItems.length} Step
-                            </span>
-                          </div>
-
-                          <div className="space-y-1.5 max-h-[240px] overflow-y-auto pr-0.5">
-                            {facilitatorOverviewData.awaitingReviewItems.map(item => (
-                              <button
-                                key={`${item.participationId}-step-${item.step}`}
-                                type="button"
-                                onClick={() =>
-                                  openCircleDetail(item.participationId, item.step)
-                                }
-                                className="w-full text-left rounded-xl border border-[#E8E1EF] bg-white hover:border-[#8B3FC7] hover:bg-[#F8F5FD] px-3 py-2.5 flex items-center justify-between gap-2.5 transition-colors group"
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <span className="inline-flex items-center rounded-md bg-[#FEF3C7] text-[#92400E] px-2 py-0.5 text-[11px] font-bold shrink-0 tabular-nums">
-                                    Step {item.step}
-                                  </span>
-                                  <span className="text-xs font-semibold text-[#241B2B] truncate">
-                                    <strong className="font-bold group-hover:text-[#32114E] transition-colors">
-                                      {item.circleName}
-                                    </strong>
-                                    <span className="text-[#756B7D]"> — {item.stepTitle}</span>
-                                  </span>
-                                </div>
-                                <ChevronRight className="h-4 w-4 text-[#756B7D] group-hover:text-[#32114E] shrink-0 transition-colors" />
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </section>
-
-                    {/* Progres Keseluruhan Donut Card */}
-                    <section
-                      aria-labelledby="facilitator-overall-progress-heading"
-                      className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Clock className="h-5 w-5 text-[#4B1C75]" />
-                        <h3
-                          id="facilitator-overall-progress-heading"
-                          className="text-[15px] font-extrabold text-[#241B2B]"
-                        >
-                          Progres Keseluruhan
-                        </h3>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-4 flex-wrap sm:flex-nowrap">
-                        {/* SVG Donut */}
-                        <div className="relative h-32 w-32 shrink-0 mx-auto sm:mx-0">
-                          <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
-                            <circle
-                              cx="60"
-                              cy="60"
-                              r={donutRadius}
-                              fill="none"
-                              stroke="#E8E1EF"
-                              strokeWidth="14"
-                            />
-                            <circle
-                              cx="60"
-                              cy="60"
-                              r={donutRadius}
-                              fill="none"
-                              stroke="#8B3FC7"
-                              strokeWidth="14"
-                              strokeLinecap="round"
-                              strokeDasharray={donutCircumference}
-                              strokeDashoffset={
-                                donutCircumference -
-                                (facilitatorOverviewData.stats.avgProgress / 100) *
-                                  donutCircumference
-                              }
-                              className="transition-all duration-700"
-                            />
-                          </svg>
-                          <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                            <span className="text-2xl font-extrabold text-[#241B2B] leading-none tabular-nums">
-                              {facilitatorOverviewData.stats.avgProgress}%
-                            </span>
-                            <span className="text-[10px] font-semibold text-[#756B7D] mt-1 leading-tight">
-                              Rata-rata
-                              <br />
-                              Progres
-                            </span>
-                          </div>
+                      {/* Bagian Kanan: Distribusi Status Circle */}
+                      <div className="lg:col-span-7 lg:border-l lg:border-[#E8E1EF] lg:pl-6 space-y-3">
+                        <div className="text-xs font-bold text-[#4B1C75] uppercase tracking-wider">
+                          Distribusi Status Circle
                         </div>
 
-                        {/* Legend */}
-                        <div className="flex-1 min-w-[148px] space-y-2.5 text-xs">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-2 font-semibold text-[#756B7D]">
-                              <span className="h-2.5 w-2.5 rounded-full bg-[#059669]" />
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                          <div className="rounded-xl border border-[#A7F3D0] bg-[#D1FAE5]/45 px-3.5 py-3 space-y-1.5">
+                            <div className="flex items-center gap-2 text-xs font-semibold text-[#065F46]">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[#059669] shrink-0" />
                               <span>Selesai</span>
-                            </span>
-                            <span className="font-bold text-[#241B2B] tabular-nums">
-                              {formatPctId(
-                                facilitatorOverviewData.stats.selesai,
-                                facilitatorOverviewData.stats.total
-                              )}{' '}
-                              ({facilitatorOverviewData.stats.selesai})
-                            </span>
+                            </div>
+                            <div className="text-base font-extrabold text-[#241B2B] tabular-nums">
+                              {facilitatorOverviewData.stats.selesai} Circle
+                            </div>
                           </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-2 font-semibold text-[#756B7D]">
-                              <span className="h-2.5 w-2.5 rounded-full bg-[#9333EA]" />
+
+                          <div className="rounded-xl border border-[#E9D5FF] bg-[#F3E8FF]/55 px-3.5 py-3 space-y-1.5">
+                            <div className="flex items-center gap-2 text-xs font-semibold text-[#6B21A8]">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[#9333EA] shrink-0" />
                               <span>On-Track</span>
-                            </span>
-                            <span className="font-bold text-[#241B2B] tabular-nums">
-                              {formatPctId(
-                                facilitatorOverviewData.stats.onTrack,
-                                facilitatorOverviewData.stats.total
-                              )}{' '}
-                              ({facilitatorOverviewData.stats.onTrack})
-                            </span>
+                            </div>
+                            <div className="text-base font-extrabold text-[#241B2B] tabular-nums">
+                              {facilitatorOverviewData.stats.onTrack} Circle
+                            </div>
                           </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-2 font-semibold text-[#756B7D]">
-                              <span className="h-2.5 w-2.5 rounded-full bg-[#D97706]" />
+
+                          <div className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7]/55 px-3.5 py-3 space-y-1.5">
+                            <div className="flex items-center gap-2 text-xs font-semibold text-[#92400E]">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[#D97706] shrink-0" />
                               <span>Perlu Review</span>
-                            </span>
-                            <span className="font-bold text-[#241B2B] tabular-nums">
-                              {formatPctId(
-                                facilitatorOverviewData.stats.perluReview,
-                                facilitatorOverviewData.stats.total
-                              )}{' '}
-                              ({facilitatorOverviewData.stats.perluReview})
-                            </span>
+                            </div>
+                            <div className="text-base font-extrabold text-[#241B2B] tabular-nums">
+                              {facilitatorOverviewData.stats.perluReview} Circle
+                            </div>
                           </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-2 font-semibold text-[#756B7D]">
-                              <span className="h-2.5 w-2.5 rounded-full bg-[#F59E0B]" />
-                              <span>Perlu Revisi</span>
-                            </span>
-                            <span className="font-bold text-[#241B2B] tabular-nums">
-                              {formatPctId(
-                                facilitatorOverviewData.stats.perluRevisi,
-                                facilitatorOverviewData.stats.total
-                              )}{' '}
-                              ({facilitatorOverviewData.stats.perluRevisi})
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-2 font-semibold text-[#756B7D]">
-                              <span className="h-2.5 w-2.5 rounded-full bg-[#DC2626]" />
+
+                          <div className="rounded-xl border border-[#FECACA] bg-[#FEE2E2]/55 px-3.5 py-3 space-y-1.5">
+                            <div className="flex items-center gap-2 text-xs font-semibold text-[#991B1B]">
+                              <span className="h-2.5 w-2.5 rounded-full bg-[#DC2626] shrink-0" />
                               <span>Terlambat</span>
-                            </span>
-                            <span className="font-bold text-[#241B2B] tabular-nums">
-                              {formatPctId(
-                                facilitatorOverviewData.stats.terlambat,
-                                facilitatorOverviewData.stats.total
-                              )}{' '}
-                              ({facilitatorOverviewData.stats.terlambat})
-                            </span>
+                            </div>
+                            <div className="text-base font-extrabold text-[#241B2B] tabular-nums">
+                              {facilitatorOverviewData.stats.terlambat} Circle
+                            </div>
                           </div>
                         </div>
+
+                        {facilitatorOverviewData.stats.perluRevisi > 0 && (
+                          <p className="text-[11px] font-medium text-[#756B7D]">
+                            Selain 4 kategori di atas, terdapat{' '}
+                            <strong className="text-[#92400E] tabular-nums">
+                              {facilitatorOverviewData.stats.perluRevisi} Circle
+                            </strong>{' '}
+                            yang sedang berstatus Perlu Revisi (menunggu unggahan ulang dari peserta).
+                          </p>
+                        )}
                       </div>
-                    </section>
-                  </div>
+                    </div>
+                  </section>
                 </div>
               )}
             </div>
@@ -2377,13 +2401,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                           <span
                                             className={`mt-0.5 h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 tabular-nums transition-colors ${circleIndicatorClass}`}
                                           >
-                                            {!isSelected &&
-                                            stepActiveVer &&
-                                            stepStatus === 'LULUS_REVIEW' ? (
-                                              <Check className="h-3.5 w-3.5" />
-                                            ) : (
-                                              stepNum
-                                            )}
+                                            {stepNum}
                                           </span>
 
                                           <div className="min-w-0 flex-1">

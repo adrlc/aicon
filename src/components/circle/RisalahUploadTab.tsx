@@ -6,7 +6,6 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -940,21 +939,19 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                   }`}
                 >
                   <span
-                    className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 tabular-nums ${
+                    className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 tabular-nums transition-colors ${
                       isActive
-                        ? 'bg-[#8B3FC7] text-white'
-                        : stepEffectiveStatus === 'DISETUJUI'
-                          ? 'bg-[#D1FAE5] text-[#059669]'
-                          : hasDoc
-                            ? 'bg-[#F1EAF8] text-[#4B1C75]'
-                            : 'bg-[#F8F5FD] text-[#756B7D]'
+                        ? 'bg-[#8B3FC7] text-white shadow-2xs'
+                        : stepEffectiveStatus === 'PERLU_REVISI'
+                          ? 'bg-[#FEF5E7] text-[#B45309] border border-[#FDE68A]'
+                          : !hasDoc
+                            ? 'bg-[#F8F5FD] border border-[#E8E1EF] text-[#756B7D]'
+                            : stepEffectiveStatus === 'DISETUJUI'
+                              ? 'bg-[#E6F8EE] text-[#15803D]'
+                              : 'bg-[#F1EAF8] text-[#4B1C75]'
                     }`}
                   >
-                    {stepEffectiveStatus === 'DISETUJUI' && !isActive ? (
-                      <Check className="h-3.5 w-3.5" />
-                    ) : (
-                      s.step
-                    )}
+                    {s.step}
                   </span>
 
                   <div className="min-w-0 flex-1">
@@ -1087,15 +1084,19 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span
-                      className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 tabular-nums ${
+                      className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 tabular-nums transition-colors ${
                         isActive
-                          ? 'bg-[#8B3FC7] text-white'
-                          : hasDoc
-                            ? 'bg-[#E6F8EE] text-[#16A36A]'
-                            : 'bg-[#F8F5FD] text-[#756B7D]'
+                          ? 'bg-[#8B3FC7] text-white shadow-2xs'
+                          : mobileEffectiveStatus === 'PERLU_REVISI'
+                            ? 'bg-[#FEF5E7] text-[#B45309] border border-[#FDE68A]'
+                            : !hasDoc
+                              ? 'bg-[#F8F5FD] border border-[#E8E1EF] text-[#756B7D]'
+                              : mobileEffectiveStatus === 'DISETUJUI'
+                                ? 'bg-[#E6F8EE] text-[#15803D]'
+                                : 'bg-[#F1EAF8] text-[#4B1C75]'
                       }`}
                     >
-                      {hasDoc && !isActive ? <Check className="h-3.5 w-3.5" /> : s.step}
+                      {s.step}
                     </span>
                     <div className="min-w-0">
                       <span className="block text-xs sm:text-sm font-bold text-[#241B2B] truncate">
