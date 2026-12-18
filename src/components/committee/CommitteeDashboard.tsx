@@ -1207,26 +1207,24 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                 </div>
               </section>
 
-              {/* Executive Charts: Monthly Upload Bar, Unit Performance Stacked Bar (HC), 8-Step Distribution */}
-              <HcExecutiveCharts
-                scopedCircles={scopedCircles}
-                allCircles={circles}
-                sla={hcSettings.sla}
-                unitFilter={unitFilter}
-                isCommitteeHc={isCommitteeHc}
-                onSelectUnitFilter={(u) => setUnitFilter(u)}
-                onSelectStepFilter={
-                  isCommitteeHc
-                    ? (bucket) => {
-                        setHcPreselectedStep(bucket);
-                        setHcMonitoringSubView('all');
-                        setDetailPid(null);
-                        setActiveTab('monitoring');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }
-                    : undefined
-                }
-              />
+              {/* Executive Charts: Monthly Upload Bar, Unit Performance Stacked Bar, 8-Step Distribution (Khusus Committee HC) */}
+              {isCommitteeHc && (
+                <HcExecutiveCharts
+                  scopedCircles={scopedCircles}
+                  allCircles={circles}
+                  sla={hcSettings.sla}
+                  unitFilter={unitFilter}
+                  isCommitteeHc={isCommitteeHc}
+                  onSelectUnitFilter={(u) => setUnitFilter(u)}
+                  onSelectStepFilter={(bucket) => {
+                    setHcPreselectedStep(bucket);
+                    setHcMonitoringSubView('all');
+                    setDetailPid(null);
+                    setActiveTab('monitoring');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                />
+              )}
 
               {/* Prioritas Tindak Lanjut (Bottleneck Follow-Up Panel) */}
               <section className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4">
@@ -1324,8 +1322,10 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                 )}
               </section>
 
-              {/* Charts Row 2: Progres per Circle (Diagram Batang Horizontal) */}
-              <section className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4">
+              {!isCommitteeHc && (
+                <>
+                  {/* Charts Row 2: Progres per Circle (Diagram Batang Horizontal — Khusus Komite Unit Usaha) */}
+                  <section className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <Layers className="h-5 w-5 text-[#4B1C75]" />
@@ -1549,6 +1549,8 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                   </div>
                 )}
               </section>
+                </>
+              )}
 
               {/* Bottom Section: Posisi Bottleneck (Diagram Batang Horizontal) */}
               <section className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4">
