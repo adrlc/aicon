@@ -2154,15 +2154,25 @@ function seedDummyCirclesAllUnits() {
     7: 'Evaluasi Hasil',
     8: 'Standarisasi dan Rencana Berikutnya'
   };
-  const stepDates = {
-    1: '2026-07-18T09:15:00+07:00',
-    2: '2026-08-12T10:30:00+07:00',
-    3: '2026-09-09T14:20:00+07:00',
-    4: '2026-10-08T11:05:00+07:00',
-    5: '2026-11-05T15:40:00+07:00',
-    6: '2026-11-24T13:25:00+07:00',
-    7: '2026-12-08T10:12:00+07:00',
-    8: '2026-12-14T16:05:00+07:00'
+  const stepDatesP1 = {
+    1: '2027-02-08T09:15:00+07:00',
+    2: '2027-02-24T10:30:00+07:00',
+    3: '2027-03-12T14:20:00+07:00',
+    4: '2027-03-28T11:05:00+07:00',
+    5: '2027-04-14T15:40:00+07:00',
+    6: '2027-04-28T13:25:00+07:00',
+    7: '2027-05-15T10:12:00+07:00',
+    8: '2027-05-29T16:05:00+07:00'
+  };
+  const stepDatesP2 = {
+    1: '2027-04-08T09:15:00+07:00',
+    2: '2027-04-24T10:30:00+07:00',
+    3: '2027-05-12T14:20:00+07:00',
+    4: '2027-05-28T11:05:00+07:00',
+    5: '2027-06-14T15:40:00+07:00',
+    6: '2027-06-28T13:25:00+07:00',
+    7: '2027-07-15T10:12:00+07:00',
+    8: '2027-07-29T16:05:00+07:00'
   };
   const revComments = [
     'Mohon lengkapi estimasi biaya poka-yoke dan target tanggal selesai pada tabel rencana penanggulangan.',
@@ -2200,9 +2210,15 @@ function seedDummyCirclesAllUnits() {
     });
     const effectiveFacPool = facPool.length > 0 ? facPool : emps;
 
-    // Distribusi 15 Circle per unit: 2 Selesai, 8 On Track, 3 Perlu Perhatian (Revisi), 2 Terlambat (0/8)
+    // Distribusi 15 Circle per unit (Januari–September 2027):
+    // - 8 Circle Periode 1 (i = 0..7): 2 Selesai, 4 On Track, 1 Perlu Perhatian, 1 Terlambat
+    // - 7 Circle Periode 2 (i = 8..14): 1 Selesai, 3 On Track, 2 Perlu Perhatian, 1 Terlambat
     for (let i = 0; i < CIRCLES_PER_UNIT; i++) {
       const numStr = String(globalSeq).padStart(3, '0');
+      const isP1 = (i < 8);
+      const periodeLabel = isP1 ? 'Periode 1' : 'Periode 2';
+      const stepDates = isP1 ? stepDatesP1 : stepDatesP2;
+      const regDateIso = isP1 ? '2027-01-12T08:00:00+07:00' : '2027-03-10T08:00:00+07:00';
       const circleId = 'CD-' + numStr;
       const pid = 'CP-DMY-' + unitCode + '-' + String(i + 1).padStart(2, '0');
       const projectId = 'PRJ-DMY-' + numStr;
@@ -2221,27 +2237,50 @@ function seedDummyCirclesAllUnits() {
       let maxStep = 0;
       let projStatus = 'NOT_STARTED';
       let partStatus = 'ACTIVE';
-      if (i < 2) {
-        // Selesai (8/8)
-        maxStep = 8;
-        projStatus = 'APPROVED';
-        partStatus = 'COMPLETED';
-      } else if (i < 10) {
-        // On Track (Step 3..7)
-        const onTrackSteps = [7, 6, 6, 5, 5, 4, 4, 3];
-        maxStep = onTrackSteps[(i - 2) % onTrackSteps.length];
-        projStatus = 'IN_PROGRESS';
-      } else if (i < 13) {
-        // Perlu Perhatian (Revisi Aktif Step 3..5)
-        maxStep = 5 - ((i - 10) % 3);
-        projStatus = 'IN_PROGRESS';
+      let bucketKind = 'TERLAMBAT'; // SELESAI | ON_TRACK | REVISI | TERLAMBAT
+
+      if (isP1) {
+        if (i < 2) {
+          bucketKind = 'SELESAI';
+          maxStep = 8;
+          projStatus = 'APPROVED';
+          partStatus = 'COMPLETED';
+        } else if (i < 6) {
+          bucketKind = 'ON_TRACK';
+          maxStep = [7, 6, 5, 4][i - 2];
+          projStatus = 'IN_PROGRESS';
+        } else if (i === 6) {
+          bucketKind = 'REVISI';
+          maxStep = 5;
+          projStatus = 'IN_PROGRESS';
+        } else {
+          bucketKind = 'TERLAMBAT';
+          maxStep = 0;
+          projStatus = 'NOT_STARTED';
+        }
       } else {
-        // Terlambat (0/8)
-        maxStep = 0;
-        projStatus = 'NOT_STARTED';
+        const j = i - 8; // 0..6
+        if (j === 0) {
+          bucketKind = 'SELESAI';
+          maxStep = 8;
+          projStatus = 'APPROVED';
+          partStatus = 'COMPLETED';
+        } else if (j < 4) {
+          bucketKind = 'ON_TRACK';
+          maxStep = [6, 5, 3][j - 1];
+          projStatus = 'IN_PROGRESS';
+        } else if (j < 6) {
+          bucketKind = 'REVISI';
+          maxStep = [4, 3][j - 4];
+          projStatus = 'IN_PROGRESS';
+        } else {
+          bucketKind = 'TERLAMBAT';
+          maxStep = 0;
+          projStatus = 'NOT_STARTED';
+        }
       }
 
-      circlesRows.push([circleId, circleName, nowIso, 'DUMMY_SEED']);
+      circlesRows.push([circleId, circleName, regDateIso, 'DUMMY_SEED']);
 
       participationsRows.push([
         pid,
@@ -2258,14 +2297,15 @@ function seedDummyCirclesAllUnits() {
         classification,
         partStatus,
         globalSeq,
-        '2026-07-02T08:00:00+07:00',
+        regDateIso,
         'DUMMY_SEED',
         nowIso,
-        'DUMMY_SEED'
+        'DUMMY_SEED',
+        periodeLabel
       ]);
 
       // Leader + 3 anggota asli dari unit yang sama
-      membersRows.push([pid, leader.employeeId, 'LEADER', '2026-07-02T08:00:00+07:00', 'DUMMY_SEED']);
+      membersRows.push([pid, leader.employeeId, 'LEADER', regDateIso, 'DUMMY_SEED']);
       const addedEmpIds = {};
       addedEmpIds[leader.employeeId] = true;
       let addedCount = 0;
@@ -2273,7 +2313,7 @@ function seedDummyCirclesAllUnits() {
         const candidate = emps[(i * 4 + offset) % emps.length];
         if (!addedEmpIds[candidate.employeeId]) {
           addedEmpIds[candidate.employeeId] = true;
-          membersRows.push([pid, candidate.employeeId, 'MEMBER', '2026-07-03T08:30:00+07:00', 'DUMMY_SEED']);
+          membersRows.push([pid, candidate.employeeId, 'MEMBER', regDateIso, 'DUMMY_SEED']);
           addedCount++;
         }
       }
@@ -2286,7 +2326,7 @@ function seedDummyCirclesAllUnits() {
         curStep,
         stepTitles[curStep] || 'Menentukan Tema',
         projStatus,
-        'Proyek simulasi QCC AICON 2027 unit ' + unitName,
+        'Proyek simulasi QCC AICON 2027 unit ' + unitName + ' (' + periodeLabel + ')',
         'Peningkatan Kualitas & Efisiensi ' + departemen,
         'Rp 45.000.000 / tahun',
         nowIso
@@ -2303,7 +2343,7 @@ function seedDummyCirclesAllUnits() {
         username + '@adr-group.com',
         circleName,
         'TRUE',
-        nowIso
+        regDateIso
       ]);
 
       // Evidence files (Step 1..maxStep)
@@ -2330,7 +2370,7 @@ function seedDummyCirclesAllUnits() {
       }
 
       // Reviews (hanya sampai FACILITATOR_REVIEW)
-      if (i < 2) {
+      if (bucketKind === 'SELESAI') {
         reviewsRows.push([
           'REV-DMY-' + numStr + '-1',
           'FACILITATOR_REVIEW',
@@ -2342,10 +2382,10 @@ function seedDummyCirclesAllUnits() {
           fac.namaLengkap || 'Fasilitator QCC',
           'FACILITATOR',
           '',
-          'Seluruh 8-Step Risalah lengkap dan standar kerja sudah disosialisasikan. Lulus review.',
-          '2026-12-15T14:20:00+07:00'
+          'Seluruh 8-Step Risalah lengkap dan standar kerja sudah disosialisasikan. Lulus review (' + periodeLabel + ').',
+          stepDates[8] || nowIso
         ]);
-      } else if (i < 10 && maxStep > 1) {
+      } else if (bucketKind === 'ON_TRACK' && maxStep > 1) {
         const prevStep = maxStep - 1;
         reviewsRows.push([
           'REV-DMY-' + numStr + '-1',
@@ -2359,9 +2399,9 @@ function seedDummyCirclesAllUnits() {
           'FACILITATOR',
           '',
           'Analisa Step ' + prevStep + ' sudah sesuai metodologi QCC. Dilanjutkan ke Step ' + maxStep + '.',
-          '2026-12-10T10:15:00+07:00'
+          stepDates[prevStep] || nowIso
         ]);
-      } else if (i >= 10 && i < 13 && maxStep > 0) {
+      } else if (bucketKind === 'REVISI' && maxStep > 0) {
         reviewsRows.push([
           'REV-DMY-' + numStr + '-1',
           'FACILITATOR_REVIEW',
@@ -2374,7 +2414,7 @@ function seedDummyCirclesAllUnits() {
           'FACILITATOR',
           '',
           revComments[(i + unitIdx) % revComments.length],
-          '2026-12-14T16:40:00+07:00'
+          stepDates[maxStep] || nowIso
         ]);
       }
 
