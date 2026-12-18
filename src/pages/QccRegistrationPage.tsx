@@ -1173,8 +1173,8 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                                   <div className="text-xs sm:text-sm font-extrabold">{pOpt}</div>
                                   <div className="text-[10.5px] text-[#756B7D]">
                                     {pOpt === 'Periode 1'
-                                      ? 'Gelombang 1 (AICON 2027)'
-                                      : 'Gelombang 2 (AICON 2027)'}
+                                      ? 'Januari – Juni'
+                                      : 'Juli – Desember'}
                                   </div>
                                 </div>
                                 <span

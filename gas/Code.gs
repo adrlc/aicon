@@ -2154,25 +2154,27 @@ function seedDummyCirclesAllUnits() {
     7: 'Evaluasi Hasil',
     8: 'Standarisasi dan Rencana Berikutnya'
   };
+  // Periode 1: Januari – Juni 2026 | Periode 2: Juli – Desember 2026
+  // (Tahun 2026 agar grafik 12 bulan Jan–Des terisi rapi & SLA keterlambatan >30 hari aktif akurat)
   const stepDatesP1 = {
-    1: '2027-02-08T09:15:00+07:00',
-    2: '2027-02-24T10:30:00+07:00',
-    3: '2027-03-12T14:20:00+07:00',
-    4: '2027-03-28T11:05:00+07:00',
-    5: '2027-04-14T15:40:00+07:00',
-    6: '2027-04-28T13:25:00+07:00',
-    7: '2027-05-15T10:12:00+07:00',
-    8: '2027-05-29T16:05:00+07:00'
+    1: '2026-01-22T09:15:00+07:00',
+    2: '2026-02-14T10:30:00+07:00',
+    3: '2026-03-10T14:20:00+07:00',
+    4: '2026-03-26T11:05:00+07:00',
+    5: '2026-04-16T15:40:00+07:00',
+    6: '2026-05-12T13:25:00+07:00',
+    7: '2026-05-28T10:12:00+07:00',
+    8: '2026-06-18T16:05:00+07:00'
   };
   const stepDatesP2 = {
-    1: '2027-04-08T09:15:00+07:00',
-    2: '2027-04-24T10:30:00+07:00',
-    3: '2027-05-12T14:20:00+07:00',
-    4: '2027-05-28T11:05:00+07:00',
-    5: '2027-06-14T15:40:00+07:00',
-    6: '2027-06-28T13:25:00+07:00',
-    7: '2027-07-15T10:12:00+07:00',
-    8: '2027-07-29T16:05:00+07:00'
+    1: '2026-07-20T09:15:00+07:00',
+    2: '2026-08-14T10:30:00+07:00',
+    3: '2026-09-10T14:20:00+07:00',
+    4: '2026-09-25T11:05:00+07:00',
+    5: '2026-10-15T15:40:00+07:00',
+    6: '2026-11-10T13:25:00+07:00',
+    7: '2026-11-26T10:12:00+07:00',
+    8: '2026-12-12T16:05:00+07:00'
   };
   const revComments = [
     'Mohon lengkapi estimasi biaya poka-yoke dan target tanggal selesai pada tabel rencana penanggulangan.',
@@ -2210,15 +2212,15 @@ function seedDummyCirclesAllUnits() {
     });
     const effectiveFacPool = facPool.length > 0 ? facPool : emps;
 
-    // Distribusi 15 Circle per unit (Januari–September 2027):
-    // - 8 Circle Periode 1 (i = 0..7): 2 Selesai, 4 On Track, 1 Perlu Perhatian, 1 Terlambat
-    // - 7 Circle Periode 2 (i = 8..14): 1 Selesai, 3 On Track, 2 Perlu Perhatian, 1 Terlambat
+    // Distribusi 15 Circle per unit:
+    // - 8 Circle Periode 1 (Jan–Jun): 2 Selesai, 4 On Track, 1 Perlu Perhatian, 1 Terlambat
+    // - 7 Circle Periode 2 (Jul–Des): 1 Selesai, 3 On Track, 2 Perlu Perhatian, 1 Terlambat
     for (let i = 0; i < CIRCLES_PER_UNIT; i++) {
       const numStr = String(globalSeq).padStart(3, '0');
       const isP1 = (i < 8);
       const periodeLabel = isP1 ? 'Periode 1' : 'Periode 2';
       const stepDates = isP1 ? stepDatesP1 : stepDatesP2;
-      const regDateIso = isP1 ? '2027-01-12T08:00:00+07:00' : '2027-03-10T08:00:00+07:00';
+      const regDateIso = isP1 ? '2026-01-10T08:00:00+07:00' : '2026-07-08T08:00:00+07:00';
       const circleId = 'CD-' + numStr;
       const pid = 'CP-DMY-' + unitCode + '-' + String(i + 1).padStart(2, '0');
       const projectId = 'PRJ-DMY-' + numStr;
