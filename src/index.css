@@ -390,6 +390,17 @@ label,
   animation: spin-slow 24s linear infinite;
 }
 
+/* Hero Banner — Standardized AICON 2027 Deep Purple Gradient (Circle Workspace Standard) */
+.hero-gradient-surface {
+  background-color: #32114E;
+  background-image: linear-gradient(
+    90deg,
+    #32114E 0%,
+    #4B1C75 52%,
+    #3D155F 100%
+  );
+}
+
 /* Subtle Hero Floating Motion (B2.1) */
 @keyframes subtle-float {
   0%, 100% {

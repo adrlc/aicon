@@ -4,6 +4,7 @@
 
 import type { GasEvidenceFile, GasReviewRecord } from '../services/gasApi';
 import type { WorkspaceMockConfig } from '../data/mockCircleWorkspace';
+import type { BelumApproveSubStatus, CanonicalStepStatus } from '../types/risalahDomain';
 
 export type DocumentVersionStatus = 'ACTIVE' | 'SUPERSEDED';
 
@@ -1260,33 +1261,63 @@ export function buildConsolidatedStepReviews(
 export function getReviewStatusMeta(status: DocumentReviewStatus): {
   label: string;
   badgeClass: string;
+  status: CanonicalStepStatus;
+  subStatus: BelumApproveSubStatus | null;
+  parentLabel: string;
+  subLabel: string | null;
+  subBadgeClass: string | null;
 } {
   switch (status) {
     case 'DISETUJUI':
       return {
-        label: 'Disetujui',
-        badgeClass: 'bg-[#E6F8EE] border-[#C6F0D8] text-[#15803D]'
+        label: 'Approved',
+        badgeClass: 'bg-[#E6F8EE] border-[#C6F0D8] text-[#15803D]',
+        status: 'APPROVED',
+        subStatus: null,
+        parentLabel: 'Approved',
+        subLabel: null,
+        subBadgeClass: null
       };
     case 'PERLU_REVISI':
       return {
-        label: 'Perlu Revisi',
-        badgeClass: 'bg-[#FEF5E7] border-[#FDE68A] text-[#B45309]'
+        label: 'Belum Approve • Revisi',
+        badgeClass: 'bg-[#FEF5E7] border-[#FDE68A] text-[#B45309]',
+        status: 'BELUM_APPROVE',
+        subStatus: 'REVISI',
+        parentLabel: 'Belum Approve',
+        subLabel: 'Revisi',
+        subBadgeClass: 'bg-[#FFFBEB] border-[#FCD34D] text-[#92400E]'
       };
     case 'REVISI_DIUNGGAH':
       return {
-        label: 'Revisi Diunggah',
-        badgeClass: 'bg-[#F1EAF8] border-[#DDC9EB] text-[#4B1C75]'
+        label: 'Belum Approve • Belum Direview',
+        badgeClass: 'bg-[#F1EAF8] border-[#DDC9EB] text-[#4B1C75]',
+        status: 'BELUM_APPROVE',
+        subStatus: 'BELUM_DIREVIEW',
+        parentLabel: 'Belum Approve',
+        subLabel: 'Belum Direview',
+        subBadgeClass: 'bg-[#F8F5FD] border-[#DDC9EB] text-[#4B1C75]'
       };
     case 'MENUNGGU_REVIEW':
       return {
-        label: 'Menunggu Review',
-        badgeClass: 'bg-[#F8F5FD] border-[#E8E1EF] text-[#756B7D]'
+        label: 'Belum Approve • Belum Direview',
+        badgeClass: 'bg-[#F1EAF8] border-[#DDC9EB] text-[#4B1C75]',
+        status: 'BELUM_APPROVE',
+        subStatus: 'BELUM_DIREVIEW',
+        parentLabel: 'Belum Approve',
+        subLabel: 'Belum Direview',
+        subBadgeClass: 'bg-[#F8F5FD] border-[#DDC9EB] text-[#4B1C75]'
       };
     case 'BELUM_DIUNGGAH':
     default:
       return {
-        label: 'Belum Diunggah',
-        badgeClass: 'bg-[#F8F5FD] border-[#E8E1EF] text-[#756B7D]'
+        label: 'Belum Submit',
+        badgeClass: 'bg-[#F8F5FD] border-[#E8E1EF] text-[#756B7D]',
+        status: 'BELUM_SUBMIT',
+        subStatus: null,
+        parentLabel: 'Belum Submit',
+        subLabel: null,
+        subBadgeClass: null
       };
   }
 }
@@ -1408,6 +1439,14 @@ export interface CircleCompletionStatusResult {
   hasPendingRevision: boolean;
   /** True when the program deadline has passed while Circle is not yet SELESAI. */
   isPastDeadline: boolean;
+  /** Standardized 3-status UI model for Role Circle & Role Facilitator. */
+  canonicalStatus: CanonicalStepStatus;
+  canonicalSubStatus: BelumApproveSubStatus | null;
+  canonicalParentLabel: string;
+  canonicalSubLabel: string | null;
+  canonicalLabel: string;
+  canonicalBadgeClass: string;
+  canonicalSubBadgeClass: string | null;
   workflow: FacilitatorEightStepWorkflowResult;
 }
 
@@ -1492,6 +1531,44 @@ export function evaluateCircleCompletionStatus(
 
   const style = CIRCLE_STATUS_STYLE_MAP[status];
 
+  const canonicalStatus: CanonicalStepStatus =
+    approvedCount >= 8 ? 'APPROVED' : uploadedCount === 0 ? 'BELUM_SUBMIT' : 'BELUM_APPROVE';
+  const canonicalSubStatus: BelumApproveSubStatus | null =
+    canonicalStatus !== 'BELUM_APPROVE'
+      ? null
+      : hasPendingRevision && !hasPendingReview
+        ? 'REVISI'
+        : 'BELUM_DIREVIEW';
+  const canonicalParentLabel =
+    canonicalStatus === 'APPROVED'
+      ? 'Approved'
+      : canonicalStatus === 'BELUM_SUBMIT'
+        ? 'Belum Submit'
+        : 'Belum Approve';
+  const canonicalSubLabel =
+    canonicalSubStatus === 'REVISI'
+      ? 'Revisi'
+      : canonicalSubStatus === 'BELUM_DIREVIEW'
+        ? 'Belum Direview'
+        : null;
+  const canonicalLabel = canonicalSubLabel
+    ? `${canonicalParentLabel} • ${canonicalSubLabel}`
+    : canonicalParentLabel;
+  const canonicalBadgeClass =
+    canonicalStatus === 'APPROVED'
+      ? 'bg-[#E6F8EE] border-[#C6F0D8] text-[#15803D]'
+      : canonicalStatus === 'BELUM_SUBMIT'
+        ? 'bg-[#F8F5FD] border-[#E8E1EF] text-[#756B7D]'
+        : canonicalSubStatus === 'REVISI'
+          ? 'bg-[#FEF5E7] border-[#FDE68A] text-[#B45309]'
+          : 'bg-[#F1EAF8] border-[#DDC9EB] text-[#4B1C75]';
+  const canonicalSubBadgeClass =
+    canonicalSubStatus === 'REVISI'
+      ? 'bg-[#FFFBEB] border-[#FCD34D] text-[#92400E]'
+      : canonicalSubStatus === 'BELUM_DIREVIEW'
+        ? 'bg-[#F8F5FD] border-[#DDC9EB] text-[#4B1C75]'
+        : null;
+
   return {
     status,
     priorityRank: CIRCLE_STATUS_PRIORITY_RANK[status],
@@ -1509,6 +1586,13 @@ export function evaluateCircleCompletionStatus(
     hasPendingReview,
     hasPendingRevision,
     isPastDeadline,
+    canonicalStatus,
+    canonicalSubStatus,
+    canonicalParentLabel,
+    canonicalSubLabel,
+    canonicalLabel,
+    canonicalBadgeClass,
+    canonicalSubBadgeClass,
     workflow
   };
 }

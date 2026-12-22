@@ -15,6 +15,7 @@ const LOCAL_REVIEWS_STORAGE_PREFIX = 'aicon:risalah-step-reviews:v1:';
 export type StatusSyncEventType =
   | 'DOCUMENT_UPLOADED'
   | 'REVIEW_SUBMITTED'
+  | 'FACILITATOR_REASSIGNED'
   | 'WORKSPACE_REFRESH_REQUESTED';
 
 export interface StatusSyncEvent {
@@ -27,6 +28,11 @@ export interface StatusSyncEvent {
   evidence?: GasEvidenceFile | RawDocumentRecord;
   records?: GasReviewRecord[];
   actorRole?: string;
+  previousFacilitatorId?: string;
+  previousFacilitatorName?: string;
+  newFacilitatorId?: string;
+  newFacilitatorName?: string;
+  circleName?: string;
 }
 
 const TAB_INSTANCE_ID = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -406,3 +412,6 @@ export function startResilientBackgroundSync(
     }
   };
 }
+
+export { resolveCanonicalStepStatus } from './risalahWorkflowEngine';
+

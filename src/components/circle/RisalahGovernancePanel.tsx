@@ -44,12 +44,12 @@ interface RisalahGovernancePanelProps {
 }
 
 const STATUS_BADGE: Record<RisalahWorkflowState['status'], { label: string; cls: string }> = {
-  DRAFT: { label: 'Draft Aktif', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
-  SUBMITTED: { label: 'Diajukan (Snapshot Terkunci)', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
-  LULUS_REVIEW: { label: 'Lulus Review Fasilitator', cls: 'bg-[#E8F8F0] text-[#15803D] border-[#C6F0D8]' },
-  PERLU_REVISI: { label: 'Perlu Revisi', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
-  APPROVED: { label: 'Disetujui (Approved)', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  PERLU_REAPPROVAL: { label: 'Perlu Re-Approval', cls: 'bg-rose-50 text-rose-800 border-rose-200' }
+  DRAFT: { label: 'Belum Submit', cls: 'bg-[#F8F5FD] text-[#756B7D] border-[#E8E1EF]' },
+  SUBMITTED: { label: 'Belum Approve • Belum Direview', cls: 'bg-[#F1EAF8] text-[#4B1C75] border-[#DDC9EB]' },
+  LULUS_REVIEW: { label: 'Approved', cls: 'bg-[#E6F8EE] text-[#15803D] border-[#C6F0D8]' },
+  PERLU_REVISI: { label: 'Belum Approve • Revisi', cls: 'bg-[#FEF5E7] text-[#B45309] border-[#FDE68A]' },
+  APPROVED: { label: 'Approved', cls: 'bg-[#E6F8EE] text-[#15803D] border-[#C6F0D8]' },
+  PERLU_REAPPROVAL: { label: 'Belum Approve • Belum Direview', cls: 'bg-[#F1EAF8] text-[#4B1C75] border-[#DDC9EB]' }
 };
 
 const SEVERITY_STYLE: Record<FindingSeverity, { label: string; badge: string; border: string }> = {
@@ -273,7 +273,7 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                 <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-2.5">
                   <div className="text-[10px] font-bold uppercase text-[#756B7D]">Submitted Snapshot</div>
                   <div className="font-bold text-[#241B2B] mt-0.5">
-                    {submittedVersion ? `v${submittedVersion.versionNumber} (Frozen)` : 'Belum diajukan'}
+                    {submittedVersion ? `v${submittedVersion.versionNumber} (Frozen)` : 'Belum Submit'}
                   </div>
                   <div className="text-[10px] text-[#756B7D] truncate">{workflowState.submittedVersionId ?? '—'}</div>
                 </div>
@@ -285,13 +285,13 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                   </div>
                   <div className="text-[10px] text-[#756B7D] truncate">
                     {workflowState.status === 'PERLU_REAPPROVAL'
-                      ? 'Dinonaktifkan (Perlu Re-Approval)'
+                      ? 'Dinonaktifkan (Belum Approve • Belum Direview)'
                       : workflowState.approvedVersionId ?? '—'}
                   </div>
                 </div>
 
                 <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-2.5">
-                  <div className="text-[10px] font-bold uppercase text-[#756B7D]">Arsip Disetujui</div>
+                  <div className="text-[10px] font-bold uppercase text-[#756B7D]">Arsip Approved</div>
                   <div className="font-bold text-[#241B2B] mt-0.5">
                     {workflowState.historicalApprovedVersionIds.length} versi historis
                   </div>
@@ -341,8 +341,11 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-[#241B2B]">Review &amp; Approval Fasilitator</span>
                       {latestFacReview && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                          Terbaru: {latestFacReview.decision}
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#F1EAF8] text-[#4B1C75]">
+                          Terbaru:{' '}
+                          {latestFacReview.decision === 'LULUS_REVIEW'
+                            ? 'Approved'
+                            : 'Belum Approve • Revisi'}
                         </span>
                       )}
                     </div>
@@ -356,7 +359,7 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                         }}
                         className="rounded-lg bg-[#8B3FC7] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#762EAA] disabled:opacity-40"
                       >
-                        Lulus Review
+                        Approve
                       </button>
                       <button
                         type="button"
@@ -367,7 +370,7 @@ export const RisalahGovernancePanel: React.FC<RisalahGovernancePanelProps> = ({
                         }}
                         className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-40"
                       >
-                        Perlu Revisi
+                        Minta Revisi
                       </button>
                     </div>
                   </div>

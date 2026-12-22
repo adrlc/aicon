@@ -21,8 +21,13 @@ import {
   gasSearchEmployees,
   gasUpdateProfile,
   isGasBackendConfigured,
+  type GasReassignFacilitatorResponse,
   type GasReviewRecord
 } from '../../services/gasApi';
+import {
+  normalizeFacilitatorEmpKey,
+  readLocalFacilitatorOverride
+} from '../../services/facilitatorReassignmentService';
 import { CloudConnectionModal } from '../common/CloudConnectionModal';
 import { UbeLoadingState } from '../common/UbeLoadingState';
 import {
@@ -119,6 +124,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
     }
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [notFoundId, setNotFoundId] = useState<string | null>(null);
   const [prototypeNotice, setPrototypeNotice] = useState<string | null>(null);
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
@@ -223,6 +229,30 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
             }
             setParticipation(live.participation);
             setMembers(live.members || []);
+            // Keep Facilitator synced across silent refreshes if reassigned
+            const liveFacId = String(live.participation.facilitatorEmployeeId || '').trim();
+            const cachedFacId = String(facilitatorCacheRef.current?.employeeId || '').trim();
+            if (live.facilitatorEmployee) {
+              facilitatorCacheRef.current = live.facilitatorEmployee;
+              setFacilitatorEmployee(live.facilitatorEmployee);
+            } else if (
+              liveFacId &&
+              normalizeFacilitatorEmpKey(liveFacId) !== normalizeFacilitatorEmpKey(cachedFacId)
+            ) {
+              const cleanFacNip = liveFacId.replace(/^EMP-/i, '');
+              const facSearchRes = await gasSearchEmployees({ query: cleanFacNip, limit: 20 });
+              if (reqSeq === syncRequestSeqRef.current && facSearchRes.ok && facSearchRes.data?.employees) {
+                const found = facSearchRes.data.employees.find(
+                  (e) =>
+                    normalizeFacilitatorEmpKey(e.employeeId) === normalizeFacilitatorEmpKey(liveFacId) ||
+                    normalizeFacilitatorEmpKey(e.nip) === normalizeFacilitatorEmpKey(liveFacId)
+                );
+                if (found) {
+                  facilitatorCacheRef.current = found;
+                  setFacilitatorEmployee(found);
+                }
+              }
+            }
             return true;
           }
 
@@ -367,10 +397,22 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
         })
       };
 
+      const localFacOverride = readLocalFacilitatorOverride(record.participation.participationId);
+      const effectiveParticipation = localFacOverride
+        ? {
+            ...record.participation,
+            facilitatorEmployeeId: localFacOverride.facilitatorEmployeeId,
+            updatedAt: localFacOverride.updatedAt
+          }
+        : record.participation;
+      const effectiveFacilitator = localFacOverride
+        ? localFacOverride.facilitatorEmployee
+        : record.facilitatorEmployee;
+
       lastStatusFingerprintRef.current = nextFingerprint;
-      setParticipation(record.participation);
+      setParticipation(effectiveParticipation);
       setLeaderEmployee(record.leaderEmployee);
-      setFacilitatorEmployee(record.facilitatorEmployee);
+      setFacilitatorEmployee(effectiveFacilitator);
       setMembers(record.members);
       setProject(record.project);
       setEvidenceFiles(localEvidenceFiles);
@@ -387,6 +429,16 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
     lastStatusFingerprintRef.current = '';
     void loadCircleData(activeIdentifier, { silent: false });
   }, [loadCircleData, activeIdentifier]);
+
+  const handleRefreshWorkspace = useCallback(async () => {
+    if (!activeIdentifier || isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await loadCircleData(activeIdentifier, { silent: true });
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [activeIdentifier, isRefreshing, loadCircleData]);
 
   // Real-time synchronization: cross-workspace BroadcastChannel/storage events + resilient background sync
   const activeParticipationId = participation?.participationId || null;
@@ -448,6 +500,19 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
           rawReviewsRef.current
         );
         setEvidenceFiles(mergedFiles);
+      } else if (event.type === 'FACILITATOR_REASSIGNED') {
+        facilitatorCacheRef.current = null;
+        if (event.newFacilitatorId) {
+          setParticipation(prev =>
+            prev
+              ? {
+                  ...prev,
+                  facilitatorEmployeeId: event.newFacilitatorId!,
+                  updatedAt: event.emittedAt
+                }
+              : prev
+          );
+        }
       }
 
       if (isGasBackendConfigured()) {
@@ -486,7 +551,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
     return {
       ...mockConfig,
       state,
-      stateLabel: reactiveCircleStatus.label
+      stateLabel: reactiveCircleStatus.canonicalLabel
     };
   }, [mockConfig, reactiveCircleStatus]);
 
@@ -596,6 +661,22 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
       });
     }
   };
+
+  // Progress-preserving Facilitator reassignment handler:
+  // Updates ONLY facilitatorEmployeeId & facilitatorEmployee; NEVER resets evidence, reviews, progress, or Full Versions.
+  const handleFacilitatorReassigned = useCallback((result: GasReassignFacilitatorResponse) => {
+    facilitatorCacheRef.current = result.newFacilitatorEmployee;
+    setFacilitatorEmployee(result.newFacilitatorEmployee);
+    setParticipation(prev =>
+      prev
+        ? {
+            ...prev,
+            facilitatorEmployeeId: result.newFacilitatorId,
+            updatedAt: result.changedAt
+          }
+        : prev
+    );
+  }, []);
 
   const handleShowNotice = (msg: string) => {
     setPrototypeNotice(msg);
@@ -724,6 +805,9 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
           onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
           isSidebarCollapsed={isSidebarCollapsed}
           onToggleSidebarCollapse={handleToggleSidebarCollapse}
+          onRefresh={() => void handleRefreshWorkspace()}
+          isRefreshing={isRefreshing}
+          onSignOut={onSignOut}
         />
 
 
@@ -749,7 +833,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
         )}
 
         {/* Main Tab Viewport (with bottom padding on mobile for Bottom Navigation) */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-7 pb-24 lg:pb-8 max-w-[1520px] w-full mx-auto">
+        <main className="flex-1 px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-24 lg:pb-8 max-w-[1520px] w-full mx-auto">
           {/* TAB 1: OVERVIEW (Default) */}
           {currentTab === 'overview' && (
             <OverviewTab
@@ -776,10 +860,13 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
           {currentTab === 'profile' && (
             <CircleProfileTab
               participation={participation}
+              user={user}
               leaderEmployee={leaderEmployee}
               facilitatorEmployee={facilitatorEmployee}
+              memberEmployeeIds={members.map(m => m.employee.employeeId)}
               mockConfig={liveMockConfig}
               onUpdateProfile={handleUpdateProfile}
+              onFacilitatorReassigned={handleFacilitatorReassigned}
               onShowNotice={handleShowNotice}
             />
           )}

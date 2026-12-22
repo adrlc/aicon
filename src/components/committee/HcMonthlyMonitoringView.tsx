@@ -48,7 +48,6 @@ interface MonthlyBucketRow {
   uploadedCount: number;
   selesai: number;
   onTrack: number;
-  perluPerhatian: number;
   terlambat: number;
 }
 
@@ -92,7 +91,6 @@ export const HcMonthlyMonitoringView: React.FC<HcMonthlyMonitoringViewProps> = (
       uploadedCount: 0,
       selesai: 0,
       onTrack: 0,
-      perluPerhatian: 0,
       terlambat: 0
     }));
 
@@ -102,18 +100,17 @@ export const HcMonthlyMonitoringView: React.FC<HcMonthlyMonitoringViewProps> = (
       const bucket = rows[d.getMonth()];
       if (!bucket) return;
 
-      const health = evaluateCircleHealth(c, settings.sla);
+      const health = evaluateCircleHealth(c, settings);
       bucket.total += 1;
-      if (health.stepsDone > 0) bucket.uploadedCount += 1;
+      if (health.uploadedSteps > 0 || health.approvedSteps > 0) bucket.uploadedCount += 1;
 
       if (health.status === 'SELESAI') bucket.selesai += 1;
       else if (health.status === 'ON_TRACK') bucket.onTrack += 1;
-      else if (health.status === 'PERLU_PERHATIAN') bucket.perluPerhatian += 1;
       else bucket.terlambat += 1;
     });
 
     return rows;
-  }, [yearScopedCircles, dateMode, settings.sla]);
+  }, [yearScopedCircles, dateMode, settings]);
 
   const maxMonthTotal = useMemo(
     () => Math.max(1, ...monthlyTrend.map(m => m.total)),
@@ -133,15 +130,13 @@ export const HcMonthlyMonitoringView: React.FC<HcMonthlyMonitoringViewProps> = (
     let uploaded = 0;
     let selesai = 0;
     let onTrack = 0;
-    let perluPerhatian = 0;
     let terlambat = 0;
 
     filteredCircles.forEach(c => {
-      const h = evaluateCircleHealth(c, settings.sla);
-      if (h.stepsDone > 0) uploaded += 1;
+      const h = evaluateCircleHealth(c, settings);
+      if (h.uploadedSteps > 0 || h.approvedSteps > 0) uploaded += 1;
       if (h.status === 'SELESAI') selesai += 1;
       else if (h.status === 'ON_TRACK') onTrack += 1;
-      else if (h.status === 'PERLU_PERHATIAN') perluPerhatian += 1;
       else terlambat += 1;
     });
 
@@ -150,10 +145,9 @@ export const HcMonthlyMonitoringView: React.FC<HcMonthlyMonitoringViewProps> = (
       uploaded,
       selesai,
       onTrack,
-      perluPerhatian,
       terlambat
     };
-  }, [filteredCircles, settings.sla]);
+  }, [filteredCircles, settings]);
 
   const activeMonthLabel =
     selectedMonth === 'ALL'
@@ -164,7 +158,7 @@ export const HcMonthlyMonitoringView: React.FC<HcMonthlyMonitoringViewProps> = (
     const scope = `per-bulan-${dateMode}-${
       selectedMonth === 'ALL' ? 'all' : activeMonthLabel.toLowerCase()
     }`;
-    exportCirclesToCsv(filteredCircles, settings.sla, scope);
+    exportCirclesToCsv(filteredCircles, settings, scope);
     onNotice?.(
       `Berhasil mengekspor ${filteredCircles.length} data Circle (${activeMonthLabel}) ke CSV.`
     );
@@ -304,24 +298,7 @@ export const HcMonthlyMonitoringView: React.FC<HcMonthlyMonitoringViewProps> = (
           <div>
             <div className="text-[11px] font-bold text-[#241B2B]">On Track</div>
             <div className="text-[10.5px] text-[#756B7D]">
-              Berprogres / &lt; {settings.sla.warningDaysThreshold} hr
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 flex flex-col justify-between gap-1.5">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-[#FEF5E7] text-[#D9820B] flex items-center justify-center shrink-0">
-              <Clock className="h-4 w-4" />
-            </div>
-            <span className="text-2xl font-extrabold text-[#D9820B] leading-none tabular-nums">
-              {summary.perluPerhatian}
-            </span>
-          </div>
-          <div>
-            <div className="text-[11px] font-bold text-[#241B2B]">Perlu Perhatian</div>
-            <div className="text-[10.5px] text-[#756B7D]">
-              Revisi / &ge; {settings.sla.warningDaysThreshold} hr
+              Sesuai jadwal Pendampingan
             </div>
           </div>
         </div>
@@ -338,7 +315,7 @@ export const HcMonthlyMonitoringView: React.FC<HcMonthlyMonitoringViewProps> = (
           <div>
             <div className="text-[11px] font-bold text-[#241B2B]">Terlambat</div>
             <div className="text-[10.5px] text-[#756B7D]">
-              &gt; {settings.sla.lateDaysThreshold} hr (0/8)
+              Lewat tenggat Pendampingan
             </div>
           </div>
         </div>
@@ -380,7 +357,6 @@ export const HcMonthlyMonitoringView: React.FC<HcMonthlyMonitoringViewProps> = (
                 <th className="py-3 px-3 min-w-[180px]">Distribusi Tren</th>
                 <th className="py-3 px-3 text-right w-20 text-[#15803D]">Selesai</th>
                 <th className="py-3 px-3 text-right w-20 text-[#4B1C75]">On Track</th>
-                <th className="py-3 px-3 text-right w-24 text-[#B45309]">Perhatian</th>
                 <th className="py-3 pl-3 pr-5 text-right w-24 text-[#BE123C]">Terlambat</th>
               </tr>
             </thead>
@@ -390,7 +366,6 @@ export const HcMonthlyMonitoringView: React.FC<HcMonthlyMonitoringViewProps> = (
                 const totalWidth = row.total > 0 ? Math.max(8, (row.total / maxMonthTotal) * 100) : 0;
                 const selesaiPct = row.total > 0 ? (row.selesai / row.total) * 100 : 0;
                 const onTrackPct = row.total > 0 ? (row.onTrack / row.total) * 100 : 0;
-                const warnPct = row.total > 0 ? (row.perluPerhatian / row.total) * 100 : 0;
                 const latePct = row.total > 0 ? (row.terlambat / row.total) * 100 : 0;
 
                 return (
@@ -434,9 +409,6 @@ export const HcMonthlyMonitoringView: React.FC<HcMonthlyMonitoringViewProps> = (
                             {onTrackPct > 0 && (
                               <div style={{ width: `${onTrackPct}%` }} className="bg-[#8B3FC7]" />
                             )}
-                            {warnPct > 0 && (
-                              <div style={{ width: `${warnPct}%` }} className="bg-[#D9820B]" />
-                            )}
                             {latePct > 0 && (
                               <div style={{ width: `${latePct}%` }} className="bg-[#DC4C5A]" />
                             )}
@@ -449,9 +421,6 @@ export const HcMonthlyMonitoringView: React.FC<HcMonthlyMonitoringViewProps> = (
                     </td>
                     <td className="py-2.5 px-3 text-right font-bold text-[#4B1C75] tabular-nums">
                       {row.onTrack}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-bold text-[#B45309] tabular-nums">
-                      {row.perluPerhatian}
                     </td>
                     <td className="py-2.5 pl-3 pr-5 text-right font-bold text-[#BE123C] tabular-nums">
                       {row.terlambat}
@@ -505,7 +474,7 @@ export const HcMonthlyMonitoringView: React.FC<HcMonthlyMonitoringViewProps> = (
               </thead>
               <tbody className="divide-y divide-[#E8E1EF] text-xs">
                 {filteredCircles.map((item, idx) => {
-                  const h = evaluateCircleHealth(item, settings.sla);
+                  const h = evaluateCircleHealth(item, settings);
                   const d = getCircleRelevantDate(item, dateMode);
                   const isCopied = copiedPid === item.participation.participationId;
                   return (

@@ -86,12 +86,12 @@ export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
         return false;
       }
 
-      const health = evaluateCircleHealth(item, settings.sla);
+      const health = evaluateCircleHealth(item, settings);
       if (statusFilter !== 'ALL' && health.status !== statusFilter) {
         return false;
       }
 
-      if (stepFilter !== 'ALL' && getCircleStepBucket(item, settings.sla) !== stepFilter) {
+      if (stepFilter !== 'ALL' && getCircleStepBucket(item, settings) !== stepFilter) {
         return false;
       }
 
@@ -118,7 +118,7 @@ export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
         facName.includes(q)
       );
     });
-  }, [circles, searchQuery, unitFilter, statusFilter, stepFilter, monthFilter, settings.sla]);
+  }, [circles, searchQuery, unitFilter, statusFilter, stepFilter, monthFilter, settings]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -134,17 +134,15 @@ export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
   const filteredStats = useMemo(() => {
     let selesai = 0;
     let onTrack = 0;
-    let perluPerhatian = 0;
     let terlambat = 0;
     filteredCircles.forEach(c => {
-      const h = evaluateCircleHealth(c, settings.sla);
+      const h = evaluateCircleHealth(c, settings);
       if (h.status === 'SELESAI') selesai += 1;
       else if (h.status === 'ON_TRACK') onTrack += 1;
-      else if (h.status === 'PERLU_PERHATIAN') perluPerhatian += 1;
       else terlambat += 1;
     });
-    return { total: filteredCircles.length, selesai, onTrack, perluPerhatian, terlambat };
-  }, [filteredCircles, settings.sla]);
+    return { total: filteredCircles.length, selesai, onTrack, terlambat };
+  }, [filteredCircles, settings]);
 
   const resetAllFilters = () => {
     setSearchQuery('');
@@ -157,7 +155,7 @@ export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
 
   const handleExportCsv = () => {
     const scope = unitFilter !== 'ALL' ? `all-circle-${unitFilter}` : 'all-circle-semua-unit';
-    exportCirclesToCsv(filteredCircles, settings.sla, scope);
+    exportCirclesToCsv(filteredCircles, settings, scope);
     onNotice?.(
       `Berhasil mengekspor ${filteredCircles.length} data All Circle ke file CSV.`
     );
@@ -200,10 +198,9 @@ export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
             className="w-full"
             options={[
               { value: 'ALL', label: 'Semua Status' },
+              { value: 'SELESAI', label: 'Selesai (8/8 Approved)' },
               { value: 'ON_TRACK', label: 'On Track' },
-              { value: 'PERLU_PERHATIAN', label: 'Perlu Perhatian' },
-              { value: 'TERLAMBAT', label: 'Terlambat' },
-              { value: 'SELESAI', label: 'Selesai (8/8)' }
+              { value: 'TERLAMBAT', label: 'Terlambat' }
             ]}
           />
 
@@ -252,10 +249,6 @@ export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
             <span className="text-[#15803D] font-semibold">{filteredStats.selesai} Selesai</span>
             <span aria-hidden="true">·</span>
             <span className="text-[#4B1C75] font-semibold">{filteredStats.onTrack} On Track</span>
-            <span aria-hidden="true">·</span>
-            <span className="text-[#B45309] font-semibold">
-              {filteredStats.perluPerhatian} Perlu Perhatian
-            </span>
             <span aria-hidden="true">·</span>
             <span className="text-[#BE123C] font-semibold">
               {filteredStats.terlambat} Terlambat
@@ -324,8 +317,8 @@ export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
                 <tbody className="divide-y divide-[#E8E1EF] text-xs">
                   {paginatedCircles.map((item, idx) => {
                     const rowNo = (safePage - 1) * PAGE_SIZE + idx + 1;
-                    const h = evaluateCircleHealth(item, settings.sla);
-                    const bn = evaluateCircleBottleneck(item, settings.sla);
+                    const h = evaluateCircleHealth(item, settings);
+                    const bn = evaluateCircleBottleneck(item, settings);
                     const theme = getCircleSearchTheme(item);
                     const unit = getCirclePicUnit(item);
                     const isCopied = copiedPid === item.participation.participationId;
@@ -400,8 +393,6 @@ export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
                                       ? '#16A36A'
                                       : h.status === 'ON_TRACK'
                                       ? '#8B3FC7'
-                                      : h.status === 'PERLU_PERHATIAN'
-                                      ? '#D9820B'
                                       : '#DC4C5A'
                                 }}
                               />

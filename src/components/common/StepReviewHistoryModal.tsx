@@ -164,9 +164,9 @@ export const StepReviewHistoryModal: React.FC<StepReviewHistoryModalProps> = ({
                           {isApprovedEvent && <CheckCircle2 className="h-3 w-3 shrink-0" />}
                           <span>
                             {isRevisionEvent
-                              ? 'Riwayat: Perlu Revisi'
+                              ? 'Riwayat: Belum Approve • Revisi'
                               : isApprovedEvent
-                                ? 'Riwayat: Disetujui'
+                                ? 'Riwayat: Approved'
                                 : 'Riwayat: Catatan'}
                           </span>
                         </span>

@@ -11,9 +11,11 @@ import { computeStableFingerprint, deepClone, deepFreeze, generateStableId } fro
 import {
   FacilitatorDecision,
   FacilitatorReviewRecord,
+  NormalizedStepStatusDisplay,
   RisalahRawPayload,
   RisalahVersionRecord,
   RisalahWorkflowState,
+  RisalahWorkflowStatus,
   WorkflowActor
 } from '../types/risalahDomain';
 import { normalizeRisalahToDomain } from './risalahDomainAdapter';
@@ -528,3 +530,91 @@ export function loadWorkflowStateFromStorage(
     return null;
   }
 }
+
+/**
+ * Memetakan status mentah backend/Google Sheets (termasuk istilah lama Indonesia & Inggris)
+ * ke standar 3 status utama UI secara backward-compatible:
+ * - Belum Submit
+ * - Belum Approve (Belum Direview | Revisi)
+ * - Approved
+ */
+export function resolveCanonicalStepStatus(
+  rawStatus: string | null | undefined
+): NormalizedStepStatusDisplay {
+  const normalized = String(rawStatus ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+
+  if (
+    normalized === 'approved' ||
+    normalized === 'disetujui' ||
+    normalized === 'lulus_review' ||
+    normalized === 'selesai'
+  ) {
+    return {
+      status: 'APPROVED',
+      subStatus: null,
+      label: 'Approved',
+      subLabel: null,
+      combinedLabel: 'Approved',
+      badgeClass: 'bg-[#E6F8EE] border-[#C6F0D8] text-[#15803D]',
+      subBadgeClass: null
+    };
+  }
+
+  if (
+    normalized === 'revision' ||
+    normalized === 'needs_revision' ||
+    normalized === 'revisi' ||
+    normalized === 'perlu_revisi'
+  ) {
+    return {
+      status: 'BELUM_APPROVE',
+      subStatus: 'REVISI',
+      label: 'Belum Approve',
+      subLabel: 'Revisi',
+      combinedLabel: 'Belum Approve • Revisi',
+      badgeClass: 'bg-[#FEF5E7] border-[#FDE68A] text-[#B45309]',
+      subBadgeClass: 'bg-[#FFFBEB] border-[#FCD34D] text-[#92400E]'
+    };
+  }
+
+  if (
+    normalized === 'submitted' ||
+    normalized === 'pending_review' ||
+    normalized === 'menunggu_review' ||
+    normalized === 'revisi_diunggah' ||
+    normalized === 'belum_direview' ||
+    normalized === 'perlu_review' ||
+    normalized === 'perlu_reapproval' ||
+    normalized === 'belum_approve'
+  ) {
+    return {
+      status: 'BELUM_APPROVE',
+      subStatus: 'BELUM_DIREVIEW',
+      label: 'Belum Approve',
+      subLabel: 'Belum Direview',
+      combinedLabel: 'Belum Approve • Belum Direview',
+      badgeClass: 'bg-[#F1EAF8] border-[#DDC9EB] text-[#4B1C75]',
+      subBadgeClass: 'bg-[#F8F5FD] border-[#DDC9EB] text-[#4B1C75]'
+    };
+  }
+
+  return {
+    status: 'BELUM_SUBMIT',
+    subStatus: null,
+    label: 'Belum Submit',
+    subLabel: null,
+    combinedLabel: 'Belum Submit',
+    badgeClass: 'bg-[#F8F5FD] border-[#E8E1EF] text-[#756B7D]',
+    subBadgeClass: null
+  };
+}
+
+export function getWorkflowStatusDisplay(
+  status: RisalahWorkflowStatus
+): NormalizedStepStatusDisplay {
+  return resolveCanonicalStepStatus(status);
+}
+

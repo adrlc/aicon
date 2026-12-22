@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  Award,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -22,7 +23,6 @@ import {
   EyeOff,
   FileText,
   FolderOpen,
-  Globe,
   History,
   Home,
   Info,
@@ -34,7 +34,6 @@ import {
   Lock,
   LogOut,
   Mail,
-  Menu,
   MessageSquare,
   Presentation,
   RefreshCw,
@@ -49,6 +48,14 @@ import { AiconLogo } from '../AiconLogo';
 import { UbeLoadingState } from '../common/UbeLoadingState';
 import { UbeSelect } from '../common/UbeSelect';
 import { DocumentVersionHistoryModal } from '../common/DocumentVersionHistoryModal';
+import { WorkspaceCompactHero } from '../common/WorkspaceCompactHero';
+import { SidebarToggleButton } from '../common/SidebarToggleButton';
+import {
+  RisalahStepProgress,
+  computeStepProgressMetrics,
+  type RisalahStepProgressItem,
+  type StepProgressMetrics
+} from '../common/RisalahStepProgress';
 import {
   type CircleCompletionStatus,
   type CircleCompletionStatusResult,
@@ -61,6 +68,7 @@ import {
   normalizeGasReviews
 } from '../../utils/risalahDocumentVersioning';
 import { CircleUser } from '../../types/circle';
+import { type CanonicalStepFilter } from '../../types/risalahDomain';
 import {
   gasChangePassword,
   gasGetReviewerCircles,
@@ -78,6 +86,10 @@ import {
   startResilientBackgroundSync,
   subscribeStatusSync
 } from '../../services/realtimeStatusSync';
+import { normalizeFacilitatorEmpKey } from '../../services/facilitatorReassignmentService';
+import type { RisalahFullVersionRecord } from '../../types/risalahFullVersion';
+import { loadFullVersionsReadOnlyForCircle } from '../../services/risalahFullVersionStore';
+import { RisalahFullVersionPanel } from '../circle/RisalahFullVersionPanel';
 
 interface ReviewerDashboardProps {
   user: CircleUser;
@@ -289,7 +301,26 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     initialUrlState.tab === 'data-circle'
   );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('aicon_facilitator_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+
+  const handleToggleSidebarCollapse = () => {
+    setIsSidebarCollapsed(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('aicon_facilitator_sidebar_collapsed', String(next));
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  };
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [focusStepTarget, setFocusStepTarget] = useState<number | null>(null);
   const [activeFacStep, setActiveFacStep] = useState<number>(initialUrlState.step);
@@ -376,7 +407,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const [detailPid, setDetailPid] = useState<string | null>(initialUrlState.circlePid);
   const [searchQuery, setSearchQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | CircleCompletionStatus>('ALL');
+  const [statusFilter, setStatusFilter] = useState<CanonicalStepFilter>('ALL');
   const [sortBy, setSortBy] = useState<'progress_desc' | 'progress_asc' | 'name_asc' | 'id_asc'>('progress_desc');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -388,6 +419,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
   // Real-time synchronization guards (monotonic sequence + fingerprint diffing to avoid flicker)
   const syncSeqRef = useRef(0);
+  const foregroundLoadInFlightRef = useRef(false);
   const circlesFingerprintRef = useRef('');
   const syncControllerRef = useRef<{ triggerNow: () => void; stop: () => void } | null>(null);
   const detailPidRef = useRef<string | null>(initialUrlState.circlePid);
@@ -411,58 +443,75 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const loadCircles = useCallback(
     async (options?: { silent?: boolean }): Promise<boolean> => {
       const silent = Boolean(options?.silent);
+      // Never let background polling supersede an active foreground/initial load
+      if (silent && foregroundLoadInFlightRef.current) {
+        return true;
+      }
+
       const reqSeq = ++syncSeqRef.current;
 
       if (!silent) {
+        foregroundLoadInFlightRef.current = true;
         setLoading(true);
         setErrorMsg(null);
       }
 
-      const empId = user.leaderEmployeeId || user.username;
-      const res = await gasGetReviewerCircles({ employeeId: empId, role });
+      try {
+        const empId = user.leaderEmployeeId || user.username;
+        const res = await gasGetReviewerCircles({ employeeId: empId, role });
 
-      // Ignore out-of-order stale responses
-      if (reqSeq !== syncSeqRef.current) {
+        // Ignore out-of-order stale responses
+        if (reqSeq !== syncSeqRef.current) {
+          return true;
+        }
+
+        if (!res.ok || !res.data) {
+          if (!silent) {
+            setErrorMsg(res.error || 'Gagal memuat daftar Circle dari Google Sheets.');
+          }
+          return false;
+        }
+
+        const incomingCircles = res.data.circles;
+        const nextFingerprint = computeReviewerCirclesFingerprint(incomingCircles);
+
+        if (!silent || nextFingerprint !== circlesFingerprintRef.current) {
+          circlesFingerprintRef.current = nextFingerprint;
+          setCircles(incomingCircles);
+          if (incomingCircles.length > 0) {
+            setSelectedPid(prev =>
+              prev && incomingCircles.some(c => c.participation.participationId === prev)
+                ? prev
+                : incomingCircles[0].participation.participationId
+            );
+          } else {
+            setSelectedPid(null);
+          }
+          const activeDetail = detailPidRef.current;
+          if (
+            activeDetail &&
+            !incomingCircles.some(c => c.participation.participationId === activeDetail)
+          ) {
+            setDetailPid(null);
+            setNotice('Circle tidak ditemukan atau tidak lagi berada dalam daftar pendampingan Anda.');
+          }
+        }
+
         return true;
-      }
-
-      if (!silent) {
-        setLoading(false);
-      }
-
-      if (!res.ok || !res.data) {
-        if (!silent) {
-          setErrorMsg(res.error || 'Gagal memuat daftar Circle dari Google Sheets.');
+      } catch {
+        if (reqSeq === syncSeqRef.current && !silent) {
+          setErrorMsg('Terjadi kendala saat memuat data Circle. Silakan coba lagi.');
         }
         return false;
-      }
-
-      const incomingCircles = res.data.circles;
-      const nextFingerprint = computeReviewerCirclesFingerprint(incomingCircles);
-
-      if (!silent || nextFingerprint !== circlesFingerprintRef.current) {
-        circlesFingerprintRef.current = nextFingerprint;
-        setCircles(incomingCircles);
-        if (incomingCircles.length > 0) {
-          setSelectedPid(prev =>
-            prev && incomingCircles.some(c => c.participation.participationId === prev)
-              ? prev
-              : incomingCircles[0].participation.participationId
-          );
-        } else {
-          setSelectedPid(null);
-        }
-        const activeDetail = detailPidRef.current;
-        if (
-          activeDetail &&
-          !incomingCircles.some(c => c.participation.participationId === activeDetail)
-        ) {
-          setDetailPid(null);
-          setNotice('Circle tidak ditemukan atau tidak lagi berada dalam daftar pendampingan Anda.');
+      } finally {
+        if (reqSeq === syncSeqRef.current) {
+          if (!silent) {
+            foregroundLoadInFlightRef.current = false;
+          }
+          // Always clear loading overlay when the latest request completes
+          setLoading(false);
         }
       }
-
-      return true;
     },
     [user.leaderEmployeeId, user.username, role]
   );
@@ -488,7 +537,8 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   // 2. Resilient adaptive background re-sync (visibility, focus, reconnect, 8s visible polling)
   useEffect(() => {
     const controller = startResilientBackgroundSync({
-      baseIntervalMs: 8000,
+      baseIntervalMs: 10000,
+      minGapMs: 3000,
       maxBackoffMs: 60000,
       enabled: isGasBackendConfigured(),
       onSync: () => loadCircles({ silent: true })
@@ -527,6 +577,34 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         return;
       }
 
+      if (event.type === 'FACILITATOR_REASSIGNED') {
+        circlesFingerprintRef.current = '';
+        if (role === 'FACILITATOR') {
+          const myEmpKey = normalizeFacilitatorEmpKey(user.leaderEmployeeId || user.username);
+          const prevFacKey = normalizeFacilitatorEmpKey(event.previousFacilitatorId);
+          const nextFacKey = normalizeFacilitatorEmpKey(event.newFacilitatorId);
+
+          if (myEmpKey && prevFacKey && myEmpKey === prevFacKey) {
+            setCircles(prev =>
+              prev.filter(c => c.participation.participationId !== event.participationId)
+            );
+            setSelectedPid(prev => (prev === event.participationId ? null : prev));
+            if (detailPidRef.current === event.participationId) {
+              setDetailPid(null);
+            }
+            setNotice(
+              `Pendampingan Circle "${event.circleName || event.participationId}" telah dialihkan ke Facilitator ${event.newFacilitatorName || event.newFacilitatorId || 'baru'}.`
+            );
+          } else if (myEmpKey && nextFacKey && myEmpKey === nextFacKey) {
+            setNotice(
+              `Circle "${event.circleName || event.participationId}" kini ditugaskan kepada Anda sebagai Facilitator. Memuat data terbaru...`
+            );
+          }
+        }
+        controller.triggerNow();
+        return;
+      }
+
       if (event.type === 'WORKSPACE_REFRESH_REQUESTED') {
         controller.triggerNow();
       }
@@ -537,7 +615,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       controller.stop();
       syncControllerRef.current = null;
     };
-  }, [loadCircles]);
+  }, [loadCircles, role, user.leaderEmployeeId, user.username]);
 
   // Live relative clock tick for Facilitator Overview "Update Terakhir"
   useEffect(() => {
@@ -569,6 +647,81 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     () => circles.find(c => c.participation.participationId === selectedPid) || null,
     [circles, selectedPid]
   );
+
+  // Facilitator Read-Only Risalah Full Version state (strictly isolated per assigned Circle)
+  const [facFullVersions, setFacFullVersions] = useState<RisalahFullVersionRecord[]>([]);
+  const [facFullVersionsLoading, setFacFullVersionsLoading] = useState(false);
+  const [facFullVersionsAccessError, setFacFullVersionsAccessError] = useState<string | null>(null);
+
+  const selectedCircleFilesSignature = useMemo(() => {
+    if (!selectedCircle) return '';
+    return selectedCircle.files.map(f => `${f.evidenceId || f.fileId || f.fileName}:${f.step}:${f.uploadedAt}`).join('|');
+  }, [selectedCircle]);
+
+  useEffect(() => {
+    if (role !== 'FACILITATOR' || !detailPid || !selectedCircle) {
+      setFacFullVersions([]);
+      setFacFullVersionsLoading(false);
+      setFacFullVersionsAccessError(null);
+      return;
+    }
+
+    // Strict client-side authority verification: Circle must belong to this Facilitator's assigned list
+    const pid = selectedCircle.participation.participationId;
+    const isAssignedToFacilitator = circles.some(c => c.participation.participationId === pid);
+    if (!isAssignedToFacilitator) {
+      setFacFullVersions([]);
+      setFacFullVersionsLoading(false);
+      setFacFullVersionsAccessError(
+        'Akses ditolak: Circle ini berada di luar kewenangan pendampingan Anda.'
+      );
+      return;
+    }
+
+    let cancelled = false;
+    setFacFullVersions([]);
+    setFacFullVersionsAccessError(null);
+    setFacFullVersionsLoading(true);
+
+    void loadFullVersionsReadOnlyForCircle({
+      participationId: pid,
+      circleId: selectedCircle.participation.circleId,
+      circleName: selectedCircle.participation.circleNameSnapshot,
+      allFiles: selectedCircle.files,
+      actorRole: 'FACILITATOR',
+      actorEmployeeId: user.leaderEmployeeId || user.username
+    })
+      .then(result => {
+        if (cancelled) return;
+        if (!result.ok && result.accessDenied) {
+          setFacFullVersions([]);
+          setFacFullVersionsAccessError(
+            result.error || 'Akses ditolak: Circle ini berada di luar kewenangan pendampingan Anda.'
+          );
+          return;
+        }
+        setFacFullVersions(result.snapshots);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setFacFullVersionsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    role,
+    detailPid,
+    selectedCircle?.participation.participationId,
+    selectedCircle?.participation.circleId,
+    selectedCircle?.participation.circleNameSnapshot,
+    selectedCircleFilesSignature,
+    circles,
+    user.leaderEmployeeId,
+    user.username
+  ]);
 
   const availableDepartments = useMemo(() => {
     const set = new Set<string>();
@@ -611,7 +764,33 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       }
       if (statusFilter !== 'ALL') {
         const evalRes = getCircleEval(item);
-        if (evalRes.status !== statusFilter) return false;
+        if (statusFilter === 'BELUM_SUBMIT' && evalRes.canonicalStatus !== 'BELUM_SUBMIT') {
+          return false;
+        }
+        if (statusFilter === 'BELUM_APPROVE' && evalRes.canonicalStatus !== 'BELUM_APPROVE') {
+          return false;
+        }
+        if (
+          statusFilter === 'BELUM_DIREVIEW' &&
+          !(
+            evalRes.canonicalStatus === 'BELUM_APPROVE' &&
+            evalRes.canonicalSubStatus === 'BELUM_DIREVIEW'
+          )
+        ) {
+          return false;
+        }
+        if (
+          statusFilter === 'REVISI' &&
+          !(
+            evalRes.canonicalStatus === 'BELUM_APPROVE' &&
+            evalRes.canonicalSubStatus === 'REVISI'
+          )
+        ) {
+          return false;
+        }
+        if (statusFilter === 'APPROVED' && evalRes.canonicalStatus !== 'APPROVED') {
+          return false;
+        }
       }
       if (!q) return true;
       return (
@@ -651,6 +830,16 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     return filteredCircles.slice(start, start + PAGE_SIZE);
   }, [filteredCircles, safePage]);
 
+  const getCircleStepItems = useCallback(
+    (evalRes: CircleCompletionStatusResult): RisalahStepProgressItem[] =>
+      evalRes.workflow.steps.map(stepItem => ({
+        step: stepItem.step,
+        title: STEP_TITLES[stepItem.step] || `Step ${stepItem.step}`,
+        rawStatus: stepItem.facState.status
+      })),
+    []
+  );
+
   // Facilitator Overview model: consumes the exact same authoritative circleEvaluationsByPid as Data Circle
   const facilitatorOverviewData = useMemo(() => {
     type FacOverviewItem = {
@@ -658,7 +847,11 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       category: CircleCompletionStatus;
       priorityRank: number;
       stepsDone: number;
+      currentStepLabel: string;
       progressPct: number;
+      approvedPct: number;
+      stepItems: RisalahStepProgressItem[];
+      stepMetrics: StepProgressMetrics;
       badgeLabel: string;
       badgeCls: string;
       statusTitle: string;
@@ -684,19 +877,59 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     let perluReview = 0;
     let perluRevisi = 0;
     let terlambat = 0;
+    let belumSubmitCount = 0;
+    let belumApproveCount = 0;
+    let belumDireviewCount = 0;
+    let revisiCount = 0;
+    let approvedCircleCount = 0;
+    let perluDireviewSteps = 0;
+    let perluDireviewCircles = 0;
+    let sedangRevisiSteps = 0;
+    let sedangRevisiCircles = 0;
+    let totalSubmittedSteps = 0;
+    let totalApprovedSteps = 0;
     let totalPct = 0;
+    let totalApprovedPct = 0;
 
     const priorityActionItems: FacPriorityActionItem[] = [];
 
     const items: FacOverviewItem[] = circles.map(circle => {
       const evalRes = getCircleEval(circle);
-      const stepsDone = evalRes.approvedCount;
+      const stepItems = getCircleStepItems(evalRes);
+      const stepMetrics = computeStepProgressMetrics(stepItems);
+      const stepsDone = stepMetrics.approvedCount;
       const progressPct = evalRes.progressPct;
+      const approvedPct = Math.round((stepMetrics.approvedCount / 8) * 100);
       totalPct += progressPct;
+      totalApprovedPct += approvedPct;
+      totalSubmittedSteps += stepMetrics.submittedCount;
+      totalApprovedSteps += stepMetrics.approvedCount;
 
-      // Classify each Circle into exactly one Overview status category:
-      // Total === Selesai + On-Track + Perlu Review + Terlambat.
-      // Internal PERLU_REVISI (within schedule, awaiting participant re-upload) is never mixed into Perlu Review.
+      if (stepMetrics.awaitingReviewCount > 0) {
+        perluDireviewCircles += 1;
+        perluDireviewSteps += stepMetrics.awaitingReviewCount;
+      }
+      if (stepMetrics.revisionCount > 0) {
+        sedangRevisiCircles += 1;
+        sedangRevisiSteps += stepMetrics.revisionCount;
+      }
+
+      // Standardized mutually-exclusive counts: Total === Belum Submit + Belum Approve + Approved
+      // and Belum Approve === Belum Direview + Revisi.
+      if (stepMetrics.isAllApproved) {
+        approvedCircleCount += 1;
+      } else if (stepMetrics.isAllBelumSubmit) {
+        belumSubmitCount += 1;
+      } else {
+        belumApproveCount += 1;
+        if (stepMetrics.awaitingReviewCount > 0) {
+          belumDireviewCount += 1;
+        } else {
+          revisiCount += 1;
+        }
+      }
+
+      // Preserve underlying workflow counters
       if (evalRes.status === 'SELESAI') {
         selesai += 1;
       } else if (evalRes.status === 'TERLAMBAT') {
@@ -713,7 +946,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       const awaitingSteps = evalRes.actionableAwaitingReviewSteps;
       const latestActivityMs = getLatestCircleActivityMs(circle);
 
-      // 1. Terlambat: Step yang belum memiliki unggahan dokumen sesuai jadwal / tenggat waktu
+      // 1. Belum Submit: Step yang belum memiliki submit dokumen
       if (evalRes.status === 'TERLAMBAT' && evalRes.notUploadedSteps.length > 0) {
         const targetMissingStep = evalRes.notUploadedSteps[0];
         priorityActionItems.push({
@@ -732,7 +965,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         });
       }
 
-      // 2. Perlu Review: Step dengan unggahan terbaru atau unggahan ulang revisi yang menunggu keputusan Fasilitator
+      // 2. Perlu Review: Step yang menunggu pemeriksaan Facilitator
       awaitingSteps.forEach(stepNum => {
         const active = evalRes.workflow.steps[stepNum - 1]?.activeVersion || null;
         const isRevisionUpload = Boolean(
@@ -754,12 +987,23 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         });
       });
 
+      const firstIncompleteStep = evalRes.workflow.steps.find(
+        stepItem => stepItem.facState.status !== 'LULUS_REVIEW'
+      );
+      const currentStepLabel = firstIncompleteStep
+        ? `Step ${firstIncompleteStep.step} dari 8`
+        : 'Selesai (8 dari 8)';
+
       return {
         circle,
         category: evalRes.status,
         priorityRank: evalRes.priorityRank,
         stepsDone,
+        currentStepLabel,
         progressPct,
+        approvedPct,
+        stepItems,
+        stepMetrics,
         badgeLabel: evalRes.label,
         badgeCls: evalRes.badgeClass,
         statusTitle: evalRes.statusTitle,
@@ -768,7 +1012,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       };
     });
 
-    // Dynamic urgency sorting: Terlambat (1) -> Perlu Review (2) -> Perlu Revisi (3) -> On-Track (4) -> Selesai (5)
+    // Dynamic urgency sorting: Belum Submit / Terlambat (1) -> Belum Direview (2) -> Revisi (3) -> On-Track (4) -> Approved (5)
     items.sort((a, b) => {
       if (a.priorityRank !== b.priorityRank) {
         return a.priorityRank - b.priorityRank;
@@ -784,9 +1028,6 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       );
     });
 
-    // Urgency sorting for Prioritas Tindak Lanjut:
-    // 1. Terlambat (rank 1) before Perlu Review (rank 2)
-    // 2. Within Perlu Review, longest-waiting upload first (FIFO), then Step ascending, then Circle name
     priorityActionItems.sort((a, b) => {
       if (a.priorityRank !== b.priorityRank) return a.priorityRank - b.priorityRank;
       if (a.uploadedAtMs !== null && b.uploadedAtMs !== null && a.uploadedAtMs !== b.uploadedAtMs) {
@@ -798,6 +1039,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
     const total = circles.length;
     const avgProgress = total > 0 ? Math.round(totalPct / total) : 0;
+    const avgApprovedProgress = total > 0 ? Math.round(totalApprovedPct / total) : 0;
 
     return {
       stats: {
@@ -807,12 +1049,24 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         perluReview,
         perluRevisi,
         terlambat,
-        avgProgress
+        belumSubmit: belumSubmitCount,
+        belumApprove: belumApproveCount,
+        belumDireview: belumDireviewCount,
+        revisi: revisiCount,
+        approved: approvedCircleCount,
+        perluDireviewSteps,
+        perluDireviewCircles,
+        sedangRevisiSteps,
+        sedangRevisiCircles,
+        totalSubmittedSteps,
+        totalApprovedSteps,
+        avgProgress,
+        avgApprovedProgress
       },
       items,
       priorityActionItems
     };
-  }, [circles, getCircleEval]);
+  }, [circles, getCircleEval, getCircleStepItems]);
 
   const openOverview = () => {
     setActiveTab('overview');
@@ -894,20 +1148,20 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     //   and automatically returns subsequent approved Steps (stepNum+1..8) to MENUNGGU_REVIEW.
     // - LULUS_REVIEW remains strictly sequential from Step 1 -> Step 8.
     if (!activeVersion) {
-      setNotice(`Dokumen untuk Step ${stepNum} belum diunggah.`);
+      setNotice(`Step ${stepNum} berstatus Belum Submit.`);
       return;
     }
     if (decision === 'LULUS_REVIEW') {
       if (facStepEntry.facState.status === 'LULUS_REVIEW') {
         setNotice(
-          `Step ${stepNum} (${activeVersion.versionTag}) sudah berstatus Lulus Review untuk versi ini.`
+          `Step ${stepNum} (${activeVersion.versionTag}) sudah berstatus Approved untuk versi ini.`
         );
         return;
       }
       if (!facStepEntry.seqGate.isPriorSequenceApproved) {
         setNotice(
           facStepEntry.seqGate.lockReason ||
-            `Persetujuan Lulus Review harus dilakukan secara berurutan. Step ${facStepEntry.seqGate.firstBlockingStep} belum dinyatakan Lulus Review.`
+            `Approve harus dilakukan secara berurutan. Step ${facStepEntry.seqGate.firstBlockingStep} belum berstatus Approved.`
         );
         return;
       }
@@ -922,7 +1176,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       const msg = `Harap isi catatan revisi pada Step ${stepNum} agar Circle mengetahui bagian yang perlu diperbaiki.`;
       setStepCommentErrors(prev => ({
         ...prev,
-        [stepNum]: 'Catatan feedback wajib diisi saat memilih Perlu Revisi.'
+        [stepNum]: 'Catatan feedback wajib diisi saat memilih Minta Revisi.'
       }));
       setNotice(msg);
       return;
@@ -945,7 +1199,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       participationId: selectedCircle.participation.participationId,
       role,
       decision,
-      comment: note || `Step ${stepNum} lulus review Fasilitator.`,
+      comment: note || `Step ${stepNum} berstatus Approved oleh Facilitator.`,
       actorId: user.leaderEmployeeId || user.username,
       actorName: displayName,
       stepLabel
@@ -984,13 +1238,13 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     setStepComments(prev => ({ ...prev, [stepNum]: '' }));
     if (decision === 'LULUS_REVIEW') {
       setNotice(
-        `Step ${stepNum}${activeVersionTag ? ` (${activeVersionTag})` : ''} untuk ${selectedCircle.participation.circleNameSnapshot} telah berstatus Lulus Review.`
+        `Step ${stepNum}${activeVersionTag ? ` (${activeVersionTag})` : ''} untuk ${selectedCircle.participation.circleNameSnapshot} telah berstatus Approved.`
       );
     } else {
       setNotice(
         cascadedStepNumbers.length > 0
-          ? `Step ${stepNum}${activeVersionTag ? ` (${activeVersionTag})` : ''} untuk ${selectedCircle.participation.circleNameSnapshot} diubah menjadi Perlu Revisi. Status Step ${cascadedStepNumbers.join(', ')} otomatis dikembalikan menjadi Menunggu Review.`
-          : `Step ${stepNum}${activeVersionTag ? ` (${activeVersionTag})` : ''} untuk ${selectedCircle.participation.circleNameSnapshot} ditandai Perlu Revisi.`
+          ? `Step ${stepNum}${activeVersionTag ? ` (${activeVersionTag})` : ''} untuk ${selectedCircle.participation.circleNameSnapshot} diubah menjadi Belum Approve • Revisi. Status Step ${cascadedStepNumbers.join(', ')} otomatis dikembalikan menjadi Belum Approve • Belum Direview.`
+          : `Step ${stepNum}${activeVersionTag ? ` (${activeVersionTag})` : ''} untuk ${selectedCircle.participation.circleNameSnapshot} ditandai Belum Approve • Revisi.`
       );
     }
   };
@@ -1280,9 +1534,11 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   return (
     <div className="min-h-screen flex bg-[#F8F5FC] text-[#241B2B]">
       {/* Desktop Fixed Left Sidebar */}
-      <aside className="hidden lg:block w-[236px] shrink-0 sticky top-0 h-screen z-30 shadow-lg shadow-[#4B1C75]/15">
-        {renderSidebarContent(false)}
-      </aside>
+      {!isSidebarCollapsed && (
+        <aside className="hidden lg:block w-[236px] shrink-0 sticky top-0 h-screen z-30 shadow-lg shadow-[#4B1C75]/15">
+          {renderSidebarContent(false)}
+        </aside>
+      )}
 
       {/* Mobile Drawer Sidebar */}
       {mobileMenuOpen && (
@@ -1304,34 +1560,35 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       {/* Right Main Area */}
       <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-0">
         {/* Topbar */}
-        <header className="sticky top-0 z-20 h-[68px] bg-white/95 backdrop-blur-xs border-b border-[#E8E1EF] px-3.5 sm:px-6 lg:px-8 flex items-center justify-between gap-2.5 sm:gap-3">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E8E1EF] bg-[#F8F5FC] text-[#4B1C75] hover:bg-[#F1EAF8] shrink-0 transition-colors"
-              aria-label="Buka menu navigasi"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
+        <header className="sticky top-0 z-20 min-h-[64px] sm:min-h-[70px] bg-white/95 backdrop-blur-xs border-b border-[#E8E1EF] px-4 sm:px-6 lg:px-7 py-2 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {/* Mobile & Tablet Sidebar Toggle */}
+            <SidebarToggleButton
+              isCollapsed={!mobileMenuOpen}
+              onClick={() => setMobileMenuOpen(prev => !prev)}
+              className="lg:hidden inline-flex h-11 w-11 sm:h-9 sm:w-9"
+              labelCollapsed="Buka menu navigasi"
+              labelExpanded="Tutup menu navigasi"
+            />
 
-            <div className="hidden sm:flex h-10 w-10 rounded-xl bg-[#F1EAF8] text-[#4B1C75] items-center justify-center shrink-0">
-              {activeTab === 'overview' ? (
-                <LayoutGrid className="h-5 w-5" />
-              ) : (
-                <Layers className="h-5 w-5" />
-              )}
-            </div>
+            {/* Desktop Sidebar Toggle (Circle Workspace Standard) */}
+            <SidebarToggleButton
+              isCollapsed={isSidebarCollapsed}
+              onClick={handleToggleSidebarCollapse}
+              className="hidden lg:inline-flex h-9 w-9"
+              labelCollapsed="Buka sidebar"
+              labelExpanded="Tutup sidebar"
+            />
 
-            <div className="min-w-0">
-              <h1 className="text-[15px] sm:text-lg font-extrabold text-[#241B2B] leading-tight truncate">
+            <div className="min-w-0 flex flex-col justify-center">
+              <h1 className="text-[14px] sm:text-[15px] font-bold text-[#241B2B] leading-[1.25] tracking-[-0.01em] truncate">
                 {activeTab === 'overview'
                   ? `Overview ${roleTitle}`
                   : detailPid && selectedCircle
                   ? `Data Circle · ${selectedCircle.participation.circleNameSnapshot}`
                   : 'Data Circle'}
               </h1>
-              <p className="text-[11px] sm:text-xs text-[#756B7D] truncate">
+              <p className="mt-0.5 text-[11.5px] sm:text-xs font-normal text-[#756B7D] leading-[1.35] truncate">
                 {activeTab === 'overview'
                   ? 'Monitoring dan pendampingan Circle ADR Innovation Convention 2027'
                   : 'Daftar Circle pendampingan dan akses workspace'}
@@ -1350,17 +1607,6 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
               <span className="hidden md:inline">Refresh</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onGoToPublic}
-              title="Kembali ke Website AICON 2027"
-              aria-label="Website AICON 2027"
-              className="h-11 w-11 sm:h-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
-            >
-              <Globe className="h-4 w-4" />
-              <span className="hidden md:inline">Website</span>
             </button>
 
             <button
@@ -1403,7 +1649,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         )}
 
         {/* Main Workspace Container */}
-        <main className="flex-1 w-full max-w-[1440px] mx-auto p-4 sm:p-6 lg:p-7 space-y-5">
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-6 lg:pb-7 space-y-4">
           {errorMsg ? (
             <div className="max-w-lg mx-auto rounded-2xl border border-[#FECDD3] bg-white p-8 text-center space-y-3 shadow-2xs">
               <div className="h-12 w-12 rounded-2xl bg-[#FDECEF] text-[#DC4C5A] flex items-center justify-center mx-auto">
@@ -1420,101 +1666,126 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
             </div>
           ) : activeTab === 'overview' ? (
             /* ======================== TAB 1: FACILITATOR OVERVIEW (RELAYOUT) ======================== */
-            <div className="space-y-6">
-              {/* A. Welcome Banner */}
-              <section className="relative rounded-2xl overflow-hidden shadow-md shadow-[#4B1C75]/15 min-h-[160px] sm:min-h-[192px] flex items-center bg-[#4B1C75]">
-                <img
-                  src="/assets/hero-aicon-2027-desktop.jpg"
-                  alt="ADR Innovation Convention 2027 Team"
-                  className="absolute inset-0 w-full h-full object-cover object-right-top"
-                />
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0"
-                  style={{
-                    background:
-                      'linear-gradient(108deg, #3D155F 0%, #4B1C75 44%, rgba(75, 28, 117, 0.90) 56%, rgba(75, 28, 117, 0.32) 70%, rgba(75, 28, 117, 0.0) 84%)'
-                  }}
-                />
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-[#3D155F]/75 sm:bg-transparent"
-                />
-                <div className="relative z-10 px-5 sm:px-8 py-5 sm:py-7 max-w-xl space-y-2">
-                  <div className="inline-flex items-center gap-2.5 text-[11px] font-bold tracking-[0.16em] text-white/85 uppercase">
-                    <span className="h-[2px] w-6 bg-white/80 rounded-full" />
-                    <span>ADR INNOVATION CONVENTION 2027</span>
-                  </div>
-                  <h2 className="text-2xl sm:text-[32px] font-extrabold text-white tracking-tight leading-tight">
-                    Dashboard Fasilitator
-                  </h2>
-                  <p className="text-xs sm:text-sm text-white/90 leading-relaxed max-w-md">
-                    Monitor progres, lakukan review, dan berikan pendampingan untuk memastikan
-                    setiap Circle mencapai hasil terbaik.
-                  </p>
-                </div>
-              </section>
+            <div className="space-y-4 sm:space-y-5">
+              {/* A. Compact Welcome Banner — Shared AICON 2027 Workspace Identity */}
+              <WorkspaceCompactHero
+                eyebrow="ADR INNOVATION CONVENTION 2027"
+                headingAs="h2"
+                title="Dashboard Fasilitator"
+                description="Monitor progres, lakukan review, dan berikan pendampingan untuk memastikan setiap Circle mencapai hasil terbaik."
+              />
 
-              {/* B. Four Summary Cards (No percentages) */}
+              {/* B. Four Summary Overview Cards (Real-Time Connected, Clean Numbers Only) */}
               <section
-                aria-label="Ringkasan Statistik Circle Pendampingan"
-                className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4"
+                aria-label="Ringkasan Statistik Circle Bimbingan"
+                className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5"
               >
-                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 min-h-[88px]">
-                  <div className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0">
-                    <Users className="h-5 w-5 sm:h-6 sm:w-6" />
+                {/* Card 1: Total Circle Bimbingan */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('ALL');
+                    openDataCircleDirectory();
+                  }}
+                  className="text-left rounded-2xl border border-[#E8E1EF] bg-white hover:border-[#DDC9EB] hover:bg-[#F8F5FD]/60 px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
+                >
+                  <div
+                    className="h-10 w-10 rounded-xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0"
+                    aria-hidden="true"
+                  >
+                    <Users className="h-5 w-5" />
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-[11.5px] sm:text-xs font-semibold text-[#756B7D] leading-snug">
-                      Total Circle Pendampingan
-                    </div>
-                    <div className="text-2xl sm:text-[28px] font-extrabold text-[#241B2B] mt-1 leading-none tabular-nums">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[24px] xl:text-[28px] font-bold text-[#241B2B] leading-none tabular-nums">
                       {facilitatorOverviewData.stats.total}
                     </div>
+                    <div className="mt-1.5 text-[12px] font-semibold text-[#241B2B] leading-[1.3]">
+                      Total Circle Bimbingan
+                    </div>
                   </div>
-                </div>
+                </button>
 
-                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 min-h-[88px]">
-                  <div className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-[#F3E8FF] text-[#9333EA] flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="h-5 w-5 sm:h-6 sm:w-6" />
+                {/* Card 2: Perlu Direview (Ungu — Real-Time Awaiting Review Steps) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const firstReview = facilitatorOverviewData.priorityActionItems.find(
+                      item => item.actionType === 'PERLU_REVIEW'
+                    );
+                    if (firstReview) {
+                      openCircleDetail(firstReview.participationId, firstReview.step);
+                    } else {
+                      setStatusFilter('BELUM_DIREVIEW');
+                      openDataCircleDirectory();
+                    }
+                  }}
+                  className="text-left rounded-2xl border border-[#D8B4FE] bg-[#F3E8FF]/65 hover:border-[#8B3FC7] hover:bg-[#F3E8FF] px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
+                >
+                  <div
+                    className="h-10 w-10 rounded-xl bg-[#8B3FC7] text-white flex items-center justify-center shrink-0"
+                    aria-hidden="true"
+                  >
+                    <Clock className="h-5 w-5" />
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-[11.5px] sm:text-xs font-semibold text-[#756B7D] leading-snug">
-                      On-Track
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[24px] xl:text-[28px] font-bold text-[#6B21A8] leading-none tabular-nums">
+                      {facilitatorOverviewData.stats.perluDireviewSteps}
                     </div>
-                    <div className="text-2xl sm:text-[28px] font-extrabold text-[#241B2B] mt-1 leading-none tabular-nums">
-                      {facilitatorOverviewData.stats.onTrack}
+                    <div className="mt-1.5 text-[12px] font-bold text-[#32114E] leading-[1.3]">
+                      Perlu Direview
                     </div>
                   </div>
-                </div>
+                </button>
 
-                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 min-h-[88px]">
-                  <div className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-[#FEF3C7] text-[#D97706] flex items-center justify-center shrink-0">
-                    <Clock className="h-5 w-5 sm:h-6 sm:w-6" />
+                {/* Card 3: Sedang Revisi (Kuning/Amber — Real-Time Revision Steps) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('REVISI');
+                    openDataCircleDirectory();
+                  }}
+                  className="text-left rounded-2xl border border-amber-200 bg-amber-50/60 hover:border-amber-300 hover:bg-amber-50 px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
+                >
+                  <div
+                    className="h-10 w-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0"
+                    aria-hidden="true"
+                  >
+                    <AlertCircle className="h-5 w-5" />
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-[11.5px] sm:text-xs font-semibold text-[#756B7D] leading-snug">
-                      Perlu Review
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[24px] xl:text-[28px] font-bold text-amber-700 leading-none tabular-nums">
+                      {facilitatorOverviewData.stats.sedangRevisiSteps}
                     </div>
-                    <div className="text-2xl sm:text-[28px] font-extrabold text-[#241B2B] mt-1 leading-none tabular-nums">
-                      {facilitatorOverviewData.stats.perluReview}
+                    <div className="mt-1.5 text-[12px] font-semibold text-[#241B2B] leading-[1.3]">
+                      Sedang Revisi
                     </div>
                   </div>
-                </div>
+                </button>
 
-                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 min-h-[88px]">
-                  <div className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center shrink-0">
-                    <AlertTriangle className="h-5 w-5 sm:h-6 sm:w-6" />
+                {/* Card 4: Tuntas / Approved (Hijau — Real-Time Approved Steps) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('ALL');
+                    openDataCircleDirectory();
+                  }}
+                  className="text-left rounded-2xl border border-emerald-200 bg-emerald-50/60 hover:border-emerald-300 hover:bg-emerald-50 px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
+                >
+                  <div
+                    className="h-10 w-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0"
+                    aria-hidden="true"
+                  >
+                    <Award className="h-5 w-5" />
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-[11.5px] sm:text-xs font-semibold text-[#756B7D] leading-snug">
-                      Terlambat
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[24px] xl:text-[28px] font-bold text-emerald-700 leading-none tabular-nums">
+                      {facilitatorOverviewData.stats.totalApprovedSteps}
                     </div>
-                    <div className="text-2xl sm:text-[28px] font-extrabold text-[#241B2B] mt-1 leading-none tabular-nums">
-                      {facilitatorOverviewData.stats.terlambat}
+                    <div className="mt-1.5 text-[12px] font-semibold text-[#241B2B] leading-[1.3]">
+                      Tuntas / Approved
                     </div>
                   </div>
-                </div>
+                </button>
               </section>
 
               {/* Main Full-Width Vertical Sections: 1. Prioritas Tindak Lanjut -> 2. Daftar Circle Pendampingan -> 3. Progres Keseluruhan Pendampingan */}
@@ -1684,6 +1955,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                           {
                             circle,
                             category,
+                            currentStepLabel,
                             progressPct,
                             badgeLabel,
                             badgeCls,
@@ -1692,6 +1964,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                           },
                           idx
                         ) => {
+                          const pid = circle.participation.participationId;
                           const relativeTime = formatRelativeActivityTime(
                             latestActivityMs,
                             nowTick
@@ -1699,11 +1972,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
                           return (
                             <button
-                              key={circle.participation.participationId}
+                              key={pid}
                               type="button"
-                              onClick={() =>
-                                openCircleDetail(circle.participation.participationId)
-                              }
+                              onClick={() => openCircleDetail(pid)}
                               className="w-full text-left p-4 hover:bg-[#F8F5FC] active:bg-[#F1EAF8]/60 transition-colors space-y-3"
                             >
                               <div className="flex items-start justify-between gap-2.5">
@@ -1749,7 +2020,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                               <div className="space-y-1.5">
                                 <div className="flex items-center justify-between text-[11px]">
                                   <span className="font-semibold text-[#756B7D]">
-                                    Progres 8-Step
+                                    Progres 8-Step · <strong className="text-[#241B2B]">{currentStepLabel}</strong>
                                   </span>
                                   <span className="font-extrabold text-[#241B2B] tabular-nums">
                                     {progressPct}%
@@ -1788,12 +2059,15 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className="bg-[#F8F5FC] text-[11px] font-bold text-[#4B1C75] border-b border-[#E8E1EF]">
-                            <th className="py-3.5 pl-6 pr-3 w-14">No.</th>
-                            <th className="py-3.5 px-4 min-w-[200px]">Nama Circle</th>
-                            <th className="py-3.5 px-4 min-w-[160px]">Departemen</th>
-                            <th className="py-3.5 px-4 min-w-[220px] w-[28%]">Progres 8-Step</th>
-                            <th className="py-3.5 px-4 text-center min-w-[144px]">Status</th>
-                            <th className="py-3.5 pl-4 pr-6 text-right whitespace-nowrap min-w-[160px]">
+                            <th className="py-3.5 pl-6 pr-2 w-12">No.</th>
+                            <th className="py-3.5 px-3 min-w-[160px]">Nama Circle</th>
+                            <th className="py-3.5 px-3 min-w-[120px]">Departemen</th>
+                            <th className="py-3.5 px-3 min-w-[190px] w-[24%]">Progres 8-Step</th>
+                            <th className="py-3.5 px-3 whitespace-nowrap min-w-[115px]">
+                              Tahapan Saat Ini
+                            </th>
+                            <th className="py-3.5 px-3 text-center min-w-[120px]">Status</th>
+                            <th className="py-3.5 pl-3 pr-6 text-right whitespace-nowrap min-w-[135px]">
                               <span
                                 className="inline-flex items-center justify-end gap-1.5"
                                 title="Menampilkan waktu aktivitas unggah risalah atau review terakhir dari database"
@@ -1810,6 +2084,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                               {
                                 circle,
                                 category,
+                                currentStepLabel,
                                 progressPct,
                                 badgeLabel,
                                 badgeCls,
@@ -1818,6 +2093,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                               },
                               idx
                             ) => {
+                              const pid = circle.participation.participationId;
                               const relativeTime = formatRelativeActivityTime(
                                 latestActivityMs,
                                 nowTick
@@ -1828,16 +2104,14 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
                               return (
                                 <tr
-                                  key={circle.participation.participationId}
-                                  onClick={() =>
-                                    openCircleDetail(circle.participation.participationId)
-                                  }
+                                  key={pid}
+                                  onClick={() => openCircleDetail(pid)}
                                   className="hover:bg-[#F8F5FC] cursor-pointer transition-colors group"
                                 >
-                                  <td className="py-4 pl-6 pr-3 font-semibold text-[#756B7D] tabular-nums align-middle">
+                                  <td className="py-4 pl-6 pr-2 font-semibold text-[#756B7D] tabular-nums align-middle">
                                     {idx + 1}
                                   </td>
-                                  <td className="py-4 px-4 align-middle">
+                                  <td className="py-4 px-3 align-middle">
                                     <div className="text-[13px] font-bold text-[#241B2B] group-hover:text-[#32114E] leading-snug transition-colors">
                                       {circle.participation.circleNameSnapshot}
                                     </div>
@@ -1845,12 +2119,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                       {circle.participation.circleId}
                                     </div>
                                   </td>
-                                  <td className="py-4 px-4 text-xs font-medium text-[#5B5263] whitespace-nowrap align-middle">
+                                  <td className="py-4 px-3 text-xs font-medium text-[#5B5263] whitespace-nowrap align-middle">
                                     {circle.participation.departemen || '-'}
                                   </td>
-                                  <td className="py-4 px-4 align-middle">
+                                  <td className="py-4 px-3 align-middle">
                                     <div className="flex items-center gap-3">
-                                      <div className="flex-1 h-2.5 rounded-full bg-[#E8E1EF] overflow-hidden min-w-[128px]">
+                                      <div className="flex-1 h-2.5 rounded-full bg-[#E8E1EF] overflow-hidden min-w-[110px]">
                                         <div
                                           className="h-full rounded-full bg-[#8B3FC7] transition-all duration-500"
                                           style={{
@@ -1866,7 +2140,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                       </span>
                                     </div>
                                   </td>
-                                  <td className="py-4 px-4 text-center align-middle">
+                                  <td className="py-4 px-3 text-xs font-bold text-[#241B2B] whitespace-nowrap align-middle">
+                                    {currentStepLabel}
+                                  </td>
+                                  <td className="py-4 px-3 text-center align-middle">
                                     <span
                                       title={statusTitle}
                                       className={`inline-flex items-center justify-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold whitespace-nowrap ${badgeCls}`}
@@ -1890,7 +2167,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                     </span>
                                   </td>
                                   <td
-                                    className="py-4 pl-4 pr-6 text-right whitespace-nowrap align-middle"
+                                    className="py-4 pl-3 pr-6 text-right whitespace-nowrap align-middle"
                                     title={exactTimeTooltip}
                                   >
                                     <span className="inline-flex items-center justify-end gap-1.5 text-xs font-medium text-[#756B7D] tabular-nums">
@@ -1907,7 +2184,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                     </div>
                   </section>
 
-                  {/* SECTION 3: PROGRES KESELURUHAN PENDAMPINGAN (Horizontal Summary Dashboard) */}
+                  {/* SECTION 3: PROGRES KESELURUHAN PENDAMPINGAN */}
                   <section
                     aria-labelledby="facilitator-overall-progress-heading"
                     className="rounded-2xl border border-[#E8E1EF] bg-white shadow-2xs overflow-hidden"
@@ -1922,83 +2199,38 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                       </h3>
                     </div>
 
-                    <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-center">
-                      {/* Bagian Kiri: Rata-rata Progres */}
-                      <div className="lg:col-span-5 space-y-3">
-                        <div className="flex items-baseline justify-between gap-3">
-                          <span className="text-4xl sm:text-[42px] font-extrabold text-[#241B2B] leading-none tabular-nums">
-                            {facilitatorOverviewData.stats.avgProgress}%
-                          </span>
-                          <span className="text-xs font-semibold text-[#756B7D] tabular-nums">
-                            {facilitatorOverviewData.stats.total} Circle
-                          </span>
-                        </div>
-
-                        <div className="w-full h-3 rounded-full bg-[#E8E1EF] overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[#8B3FC7] transition-all duration-700"
-                            style={{
-                              width: `${Math.max(
-                                facilitatorOverviewData.stats.avgProgress,
-                                facilitatorOverviewData.stats.avgProgress > 0 ? 4 : 0
-                              )}%`
-                            }}
-                          />
-                        </div>
-
-                        <p className="text-xs font-medium text-[#756B7D] leading-relaxed">
-                          Rata-rata Progres 8-Step seluruh Circle pendampingan
-                        </p>
+                    <div className="p-4 sm:p-6 space-y-3">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="text-4xl sm:text-[42px] font-extrabold text-[#241B2B] leading-none tabular-nums">
+                          {facilitatorOverviewData.stats.avgProgress}%
+                        </span>
+                        <span className="text-xs sm:text-sm font-semibold text-[#756B7D] tabular-nums">
+                          {facilitatorOverviewData.stats.total} Circle
+                        </span>
                       </div>
 
-                      {/* Bagian Kanan: Distribusi Status Circle */}
-                      <div className="lg:col-span-7 lg:border-l lg:border-[#E8E1EF] lg:pl-6 space-y-3">
-                        <div className="text-xs font-bold text-[#4B1C75] uppercase tracking-wider">
-                          Distribusi Status Circle
-                        </div>
-
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-                          <div className="rounded-xl border border-[#A7F3D0] bg-[#D1FAE5]/45 px-3 py-3 sm:px-4 sm:py-3.5 space-y-1.5">
-                            <div className="flex items-center gap-2 text-xs font-semibold text-[#065F46]">
-                              <span className="h-2.5 w-2.5 rounded-full bg-[#059669] shrink-0" />
-                              <span>Selesai</span>
-                            </div>
-                            <div className="text-sm sm:text-base font-extrabold text-[#241B2B] tabular-nums">
-                              {facilitatorOverviewData.stats.selesai} Circle
-                            </div>
-                          </div>
-
-                          <div className="rounded-xl border border-[#E9D5FF] bg-[#F3E8FF]/55 px-3 py-3 sm:px-4 sm:py-3.5 space-y-1.5">
-                            <div className="flex items-center gap-2 text-xs font-semibold text-[#6B21A8]">
-                              <span className="h-2.5 w-2.5 rounded-full bg-[#9333EA] shrink-0" />
-                              <span>On-Track</span>
-                            </div>
-                            <div className="text-sm sm:text-base font-extrabold text-[#241B2B] tabular-nums">
-                              {facilitatorOverviewData.stats.onTrack} Circle
-                            </div>
-                          </div>
-
-                          <div className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7]/55 px-3 py-3 sm:px-4 sm:py-3.5 space-y-1.5">
-                            <div className="flex items-center gap-2 text-xs font-semibold text-[#92400E]">
-                              <span className="h-2.5 w-2.5 rounded-full bg-[#D97706] shrink-0" />
-                              <span>Perlu Review</span>
-                            </div>
-                            <div className="text-sm sm:text-base font-extrabold text-[#241B2B] tabular-nums">
-                              {facilitatorOverviewData.stats.perluReview} Circle
-                            </div>
-                          </div>
-
-                          <div className="rounded-xl border border-[#FECACA] bg-[#FEE2E2]/55 px-3 py-3 sm:px-4 sm:py-3.5 space-y-1.5">
-                            <div className="flex items-center gap-2 text-xs font-semibold text-[#991B1B]">
-                              <span className="h-2.5 w-2.5 rounded-full bg-[#DC2626] shrink-0" />
-                              <span>Terlambat</span>
-                            </div>
-                            <div className="text-sm sm:text-base font-extrabold text-[#241B2B] tabular-nums">
-                              {facilitatorOverviewData.stats.terlambat} Circle
-                            </div>
-                          </div>
-                        </div>
+                      <div
+                        className="w-full h-3 rounded-full bg-[#E8E1EF] overflow-hidden"
+                        role="progressbar"
+                        aria-valuenow={facilitatorOverviewData.stats.avgProgress}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label={`Rata-rata progres 8-Step ${facilitatorOverviewData.stats.avgProgress}%`}
+                      >
+                        <div
+                          className="h-full rounded-full bg-[#8B3FC7] transition-all duration-700"
+                          style={{
+                            width: `${Math.max(
+                              facilitatorOverviewData.stats.avgProgress,
+                              facilitatorOverviewData.stats.avgProgress > 0 ? 4 : 0
+                            )}%`
+                          }}
+                        />
                       </div>
+
+                      <p className="text-xs sm:text-[13px] font-medium text-[#756B7D]">
+                        Rata-rata Progres 8-Step seluruh Circle pendampingan.
+                      </p>
                     </div>
                   </section>
                 </div>
@@ -2009,39 +2241,6 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
             <div className="space-y-5">
               {!detailPid ? (
                 <>
-                  {/* Hero Banner — Data Circle Pendampingan */}
-                  <section className="relative rounded-2xl overflow-hidden shadow-md shadow-[#1B092C]/15 min-h-[160px] sm:min-h-[188px] flex items-center bg-[#4B1C75]">
-                    <img
-                      src="/assets/hero-aicon-2027-desktop.jpg"
-                      alt="Data Circle Pendampingan AICON 2027"
-                      className="absolute inset-0 w-full h-full object-cover object-right-top"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-0"
-                      style={{
-                        background:
-                          'linear-gradient(108deg, #3D155F 0%, #4B1C75 44%, rgba(75, 28, 117, 0.90) 56%, rgba(75, 28, 117, 0.32) 70%, rgba(75, 28, 117, 0.0) 84%)'
-                      }}
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-0 bg-[#3D155F]/75 sm:bg-transparent"
-                    />
-                    <div className="relative z-10 px-5 sm:px-8 py-5 sm:py-7 max-w-xl space-y-2">
-                      <div className="inline-flex items-center gap-2.5 text-[11px] font-bold tracking-[0.16em] text-white/85 uppercase">
-                        <span className="h-[2px] w-6 bg-white/80 rounded-full" />
-                        <span>ADR INNOVATION CONVENTION 2027</span>
-                      </div>
-                      <h2 className="text-2xl sm:text-[32px] font-extrabold text-white tracking-tight leading-tight">
-                        Data Circle Pendampingan
-                      </h2>
-                      <p className="text-xs sm:text-sm text-white/90 leading-relaxed max-w-md">
-                        Pilih Circle untuk melihat detail, memonitor progres 8-Step, melakukan review, dan memberikan feedback.
-                      </p>
-                    </div>
-                  </section>
-
                   {/* Filter, Sort & View Mode Controls Bar */}
                   <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(190px,1.35fr)_minmax(145px,1fr)_minmax(130px,0.85fr)_minmax(180px,1.15fr)_auto] gap-2.5 sm:gap-3 items-center">
                     {/* Search Input */}
@@ -2071,16 +2270,16 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                     {/* Status Filter */}
                     <UbeSelect
                       value={statusFilter}
-                      onChange={val => setStatusFilter(val as 'ALL' | CircleCompletionStatus)}
+                      onChange={val => setStatusFilter(val as CanonicalStepFilter)}
                       ariaLabel="Filter Status"
                       className="w-full"
                       options={[
                         { value: 'ALL', label: 'Semua Status' },
-                        { value: 'TERLAMBAT', label: 'Terlambat' },
-                        { value: 'PERLU_REVIEW', label: 'Perlu Review' },
-                        { value: 'PERLU_REVISI', label: 'Perlu Revisi' },
-                        { value: 'ON_TRACK', label: 'On-Track' },
-                        { value: 'SELESAI', label: 'Selesai' }
+                        { value: 'BELUM_SUBMIT', label: 'Belum Submit' },
+                        { value: 'BELUM_APPROVE', label: 'Belum Approve (Semua)' },
+                        { value: 'BELUM_DIREVIEW', label: 'Belum Approve • Belum Direview' },
+                        { value: 'REVISI', label: 'Belum Approve • Revisi' },
+                        { value: 'APPROVED', label: 'Approved' }
                       ]}
                     />
 
@@ -2167,10 +2366,13 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                       </button>
                     </div>
                   ) : viewMode === 'grid' ? (
-                    /* 4-Column Card Grid Matching Mockup */
-                    <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                    /* 4-Column Card Grid */
+                    <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
                       {paginatedCircles.map(item => {
                         const evalRes = getCircleEval(item);
+                        const pid = item.participation.participationId;
+                        const stepItems = getCircleStepItems(evalRes);
+                        const stepMetrics = computeStepProgressMetrics(stepItems);
                         const leaderName =
                           item.leaderEmployee?.namaLengkap ||
                           item.participation.leaderEmployeeId ||
@@ -2178,43 +2380,48 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
                         return (
                           <div
-                            key={item.participation.participationId}
+                            key={pid}
                             role="button"
                             tabIndex={0}
-                            onClick={() => openCircleDetail(item.participation.participationId)}
+                            onClick={() => openCircleDetail(pid)}
                             onKeyDown={e => {
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault();
-                                openCircleDetail(item.participation.participationId);
+                                openCircleDetail(pid);
                               }
                             }}
                             className="group rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-2xs hover:border-[#8B3FC7] hover:shadow-md hover:shadow-[#4B1C75]/10 transition-all cursor-pointer flex flex-col justify-between gap-4"
                           >
                             {/* Top Row: Circle Name + Status Pill */}
                             <div className="flex items-start justify-between gap-2">
-                              <h3 className="text-[15px] font-extrabold text-[#32114E] group-hover:text-[#32114E] transition-colors truncate">
+                              <h3 className="text-[15px] font-extrabold text-[#32114E] transition-colors truncate">
                                 {item.participation.circleNameSnapshot}
                               </h3>
                               <span
                                 title={evalRes.statusTitle}
-                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold shrink-0 ${evalRes.badgeClass}`}
+                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold shrink-0 ${evalRes.canonicalBadgeClass}`}
                               >
-                                {evalRes.status === 'SELESAI' && (
-                                  <Check className="h-3 w-3 text-[#059669]" />
+                                {stepMetrics.isAllApproved && (
+                                  <Check className="h-3 w-3 text-[#15803D]" />
                                 )}
-                                {evalRes.status === 'ON_TRACK' && (
-                                  <CheckCircle2 className="h-3 w-3 text-[#9333EA]" />
+                                {!stepMetrics.isAllApproved &&
+                                  evalRes.canonicalStatus === 'BELUM_APPROVE' &&
+                                  evalRes.canonicalSubStatus === 'BELUM_DIREVIEW' && (
+                                    <Clock className="h-3 w-3 text-[#4B1C75]" />
+                                  )}
+                                {!stepMetrics.isAllApproved &&
+                                  evalRes.canonicalStatus === 'BELUM_APPROVE' &&
+                                  evalRes.canonicalSubStatus === 'REVISI' && (
+                                    <AlertCircle className="h-3 w-3 text-[#B45309]" />
+                                  )}
+                                {stepMetrics.isAllBelumSubmit && (
+                                  <FileText className="h-3 w-3 text-[#756B7D]" />
                                 )}
-                                {evalRes.status === 'PERLU_REVIEW' && (
-                                  <Clock className="h-3 w-3 text-[#D97706]" />
-                                )}
-                                {evalRes.status === 'PERLU_REVISI' && (
-                                  <AlertCircle className="h-3 w-3 text-[#D97706]" />
-                                )}
-                                {evalRes.status === 'TERLAMBAT' && (
-                                  <AlertTriangle className="h-3 w-3 text-[#DC2626]" />
-                                )}
-                                <span>{evalRes.label}</span>
+                                <span>
+                                  {stepMetrics.isAllApproved
+                                    ? '8/8 Approved (Selesai)'
+                                    : evalRes.canonicalLabel}
+                                </span>
                               </span>
                             </div>
 
@@ -2255,29 +2462,59 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                               </div>
                             </div>
 
-                            {/* Bottom Row: Progres 8-Step Bar + % + Arrow Button */}
-                            <div className="pt-1">
-                              <div className="text-[11px] font-medium text-[#756B7D] mb-1.5">
-                                Progres 8-Step
-                              </div>
-                              <div className="flex items-center gap-2.5">
-                                <div className="flex-1 h-2.5 rounded-full bg-[#E8E1EF] overflow-hidden">
-                                  <div
-                                    className="h-full rounded-full bg-[#8B3FC7] transition-all duration-500"
-                                    style={{
-                                      width: `${Math.max(
-                                        evalRes.progressPct,
-                                        evalRes.progressPct > 0 ? 8 : 0
-                                      )}%`
+                            {/* Bottom Row: Shared RisalahStepProgress + Dynamic Quick Action */}
+                            <div className="space-y-3 pt-1">
+                              <RisalahStepProgress
+                                steps={stepItems}
+                                variant="compact"
+                                onSelectStep={stepNum => openCircleDetail(pid, stepNum)}
+                              />
+
+                              <div className="flex items-center justify-between gap-2">
+                                {stepMetrics.firstAwaitingStep !== null ? (
+                                  <button
+                                    type="button"
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      openCircleDetail(pid, stepMetrics.firstAwaitingStep!);
                                     }}
-                                  />
-                                </div>
-                                <span className="text-xs font-extrabold text-[#241B2B] tabular-nums shrink-0">
-                                  {evalRes.progressPct}%
-                                </span>
-                                <span className="h-7 w-7 rounded-full border border-[#241B2B] text-[#241B2B] group-hover:bg-[#762EAA] group-hover:border-[#8B3FC7] group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
-                                  <ArrowUpRight className="h-3.5 w-3.5" />
-                                </span>
+                                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 text-[11.5px] font-bold transition-colors whitespace-nowrap"
+                                  >
+                                    <span>Review Step {stepMetrics.firstAwaitingStep}</span>
+                                    <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                                  </button>
+                                ) : stepMetrics.firstRevisionStep !== null ? (
+                                  <button
+                                    type="button"
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      openCircleDetail(pid, stepMetrics.firstRevisionStep!);
+                                    }}
+                                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 px-3 py-2 text-[11.5px] font-bold transition-colors whitespace-nowrap"
+                                  >
+                                    <span>Menunggu Revisi Step {stepMetrics.firstRevisionStep}</span>
+                                  </button>
+                                ) : stepMetrics.isAllApproved ? (
+                                  <button
+                                    type="button"
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      openCircleDetail(pid, 8);
+                                    }}
+                                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-2 text-[11.5px] font-bold transition-colors whitespace-nowrap"
+                                  >
+                                    <span>Lihat Risalah Full Version</span>
+                                    <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled
+                                    className="flex-1 inline-flex items-center justify-center gap-1 rounded-full border border-slate-200 bg-slate-50 text-slate-400 px-3 py-2 text-[11.5px] font-semibold cursor-not-allowed whitespace-nowrap"
+                                  >
+                                    <span>Belum Submit</span>
+                                  </button>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -2291,16 +2528,26 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                       <div className="md:hidden divide-y divide-[#E8E1EF]">
                         {paginatedCircles.map(item => {
                           const evalRes = getCircleEval(item);
+                          const pid = item.participation.participationId;
+                          const stepItems = getCircleStepItems(evalRes);
+                          const stepMetrics = computeStepProgressMetrics(stepItems);
                           const leaderName =
                             item.leaderEmployee?.namaLengkap ||
                             item.participation.leaderEmployeeId ||
                             '-';
                           return (
-                            <button
-                              key={item.participation.participationId}
-                              type="button"
-                              onClick={() => openCircleDetail(item.participation.participationId)}
-                              className="w-full text-left p-4 hover:bg-[#F8F5FC] active:bg-[#F1EAF8]/60 transition-colors space-y-2.5"
+                            <div
+                              key={pid}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => openCircleDetail(pid)}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  openCircleDetail(pid);
+                                }
+                              }}
+                              className="w-full text-left p-4 hover:bg-[#F8F5FC] active:bg-[#F1EAF8]/60 transition-colors cursor-pointer space-y-2.5"
                             >
                               <div className="flex items-start justify-between gap-2.5">
                                 <div className="min-w-0 flex-1">
@@ -2313,24 +2560,29 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                 </div>
                                 <span
                                   title={evalRes.statusTitle}
-                                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap shrink-0 ${evalRes.badgeClass}`}
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap shrink-0 ${evalRes.canonicalBadgeClass}`}
                                 >
-                                  {evalRes.status === 'SELESAI' && (
-                                    <Check className="h-3 w-3 text-[#059669]" />
+                                  {stepMetrics.isAllApproved && (
+                                    <Check className="h-3 w-3 text-[#15803D]" />
                                   )}
-                                  {evalRes.status === 'ON_TRACK' && (
-                                    <CheckCircle2 className="h-3 w-3 text-[#9333EA]" />
+                                  {!stepMetrics.isAllApproved &&
+                                    evalRes.canonicalStatus === 'BELUM_APPROVE' &&
+                                    evalRes.canonicalSubStatus === 'BELUM_DIREVIEW' && (
+                                      <Clock className="h-3 w-3 text-[#4B1C75]" />
+                                    )}
+                                  {!stepMetrics.isAllApproved &&
+                                    evalRes.canonicalStatus === 'BELUM_APPROVE' &&
+                                    evalRes.canonicalSubStatus === 'REVISI' && (
+                                      <AlertCircle className="h-3 w-3 text-[#B45309]" />
+                                    )}
+                                  {stepMetrics.isAllBelumSubmit && (
+                                    <FileText className="h-3 w-3 text-[#756B7D]" />
                                   )}
-                                  {evalRes.status === 'PERLU_REVIEW' && (
-                                    <Clock className="h-3 w-3 text-[#D97706]" />
-                                  )}
-                                  {evalRes.status === 'PERLU_REVISI' && (
-                                    <AlertCircle className="h-3 w-3 text-[#D97706]" />
-                                  )}
-                                  {evalRes.status === 'TERLAMBAT' && (
-                                    <AlertTriangle className="h-3 w-3 text-[#DC2626]" />
-                                  )}
-                                  <span>{evalRes.label}</span>
+                                  <span>
+                                    {stepMetrics.isAllApproved
+                                      ? '8/8 Approved (Selesai)'
+                                      : evalRes.canonicalLabel}
+                                  </span>
                                 </span>
                               </div>
 
@@ -2343,26 +2595,59 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                 </span>
                               </div>
 
-                              <div className="flex items-center gap-2.5 pt-0.5">
-                                <div className="flex-1 h-2 rounded-full bg-[#E8E1EF] overflow-hidden">
-                                  <div
-                                    className="h-full rounded-full bg-[#8B3FC7]"
-                                    style={{
-                                      width: `${Math.max(
-                                        evalRes.progressPct,
-                                        evalRes.progressPct > 0 ? 8 : 0
-                                      )}%`
+                              <RisalahStepProgress
+                                steps={stepItems}
+                                variant="compact"
+                                onSelectStep={stepNum => openCircleDetail(pid, stepNum)}
+                              />
+
+                              <div className="flex justify-end pt-0.5">
+                                {stepMetrics.firstAwaitingStep !== null ? (
+                                  <button
+                                    type="button"
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      openCircleDetail(pid, stepMetrics.firstAwaitingStep!);
                                     }}
-                                  />
-                                </div>
-                                <span className="text-xs font-extrabold text-[#241B2B] tabular-nums shrink-0">
-                                  {evalRes.progressPct}%
-                                </span>
-                                <span className="inline-flex h-7 w-7 rounded-full border border-[#241B2B] text-[#241B2B] items-center justify-center shrink-0">
-                                  <ArrowUpRight className="h-3.5 w-3.5" />
-                                </span>
+                                    className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
+                                  >
+                                    <span>Review Step {stepMetrics.firstAwaitingStep}</span>
+                                    <ArrowRight className="h-3 w-3 shrink-0" />
+                                  </button>
+                                ) : stepMetrics.firstRevisionStep !== null ? (
+                                  <button
+                                    type="button"
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      openCircleDetail(pid, stepMetrics.firstRevisionStep!);
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 px-3 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
+                                  >
+                                    <span>Menunggu Revisi Step {stepMetrics.firstRevisionStep}</span>
+                                  </button>
+                                ) : stepMetrics.isAllApproved ? (
+                                  <button
+                                    type="button"
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      openCircleDetail(pid, 8);
+                                    }}
+                                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
+                                  >
+                                    <span>Lihat Risalah Full Version</span>
+                                    <ArrowRight className="h-3 w-3 shrink-0" />
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled
+                                    className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 text-slate-400 px-3 py-1.5 text-[11px] font-semibold cursor-not-allowed whitespace-nowrap"
+                                  >
+                                    <span>Belum Submit</span>
+                                  </button>
+                                )}
                               </div>
-                            </button>
+                            </div>
                           );
                         })}
                       </div>
@@ -2375,25 +2660,28 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                               <th className="py-3 px-3">ID Circle</th>
                               <th className="py-3 px-3">Departemen</th>
                               <th className="py-3 px-3">Circle Leader</th>
-                              <th className="py-3 px-3">Anggota</th>
-                              <th className="py-3 px-3 min-w-[155px]">Progres 8-Step</th>
+                              <th className="py-3 px-3 min-w-[255px]">Progres 8-Step</th>
                               <th className="py-3 px-3">Status</th>
-                              <th className="py-3 pl-3 pr-5 text-right">Aksi</th>
+                              <th className="py-3 pl-3 pr-5 text-right min-w-[185px]">Aksi Cepat</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[#E8E1EF] text-xs">
                             {paginatedCircles.map(item => {
                               const evalRes = getCircleEval(item);
+                              const pid = item.participation.participationId;
+                              const stepItems = getCircleStepItems(evalRes);
+                              const stepMetrics = computeStepProgressMetrics(stepItems);
                               return (
                                 <tr
-                                  key={item.participation.participationId}
-                                  onClick={() =>
-                                    openCircleDetail(item.participation.participationId)
-                                  }
+                                  key={pid}
+                                  onClick={() => openCircleDetail(pid)}
                                   className="hover:bg-[#F8F5FC] cursor-pointer transition-colors group"
                                 >
-                                  <td className="py-3.5 pl-5 pr-3 font-extrabold text-[#32114E] group-hover:text-[#32114E]">
-                                    {item.participation.circleNameSnapshot}
+                                  <td className="py-3.5 pl-5 pr-3 font-extrabold text-[#32114E]">
+                                    <div>{item.participation.circleNameSnapshot}</div>
+                                    <div className="text-[11px] font-medium text-[#756B7D] mt-0.5">
+                                      {item.members.length} Anggota
+                                    </div>
                                   </td>
                                   <td className="py-3.5 px-3 font-mono font-bold text-[#4B1C75]">
                                     {item.participation.circleId}
@@ -2406,54 +2694,86 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                       item.participation.leaderEmployeeId ||
                                       '-'}
                                   </td>
-                                  <td className="py-3.5 px-3 text-[#756B7D] font-semibold">
-                                    {item.members.length} Anggota
-                                  </td>
-                                  <td className="py-3.5 px-3">
-                                    <div className="flex items-center gap-2.5">
-                                      <div className="flex-1 h-2 rounded-full bg-[#E8E1EF] overflow-hidden">
-                                        <div
-                                          className="h-full rounded-full bg-[#8B3FC7]"
-                                          style={{
-                                            width: `${Math.max(
-                                              evalRes.progressPct,
-                                              evalRes.progressPct > 0 ? 8 : 0
-                                            )}%`
-                                          }}
-                                        />
-                                      </div>
-                                      <span className="font-bold text-[#241B2B] tabular-nums w-9 text-right">
-                                        {evalRes.progressPct}%
-                                      </span>
-                                    </div>
+                                  <td className="py-3 px-3">
+                                    <RisalahStepProgress
+                                      steps={stepItems}
+                                      variant="compact"
+                                      onSelectStep={stepNum => openCircleDetail(pid, stepNum)}
+                                    />
                                   </td>
                                   <td className="py-3.5 px-3">
                                     <span
                                       title={evalRes.statusTitle}
-                                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${evalRes.badgeClass}`}
+                                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${evalRes.canonicalBadgeClass}`}
                                     >
-                                      {evalRes.status === 'SELESAI' && (
-                                        <Check className="h-3 w-3 text-[#059669]" />
+                                      {stepMetrics.isAllApproved && (
+                                        <Check className="h-3 w-3 text-[#15803D]" />
                                       )}
-                                      {evalRes.status === 'ON_TRACK' && (
-                                        <CheckCircle2 className="h-3 w-3 text-[#9333EA]" />
+                                      {!stepMetrics.isAllApproved &&
+                                        evalRes.canonicalStatus === 'BELUM_APPROVE' &&
+                                        evalRes.canonicalSubStatus === 'BELUM_DIREVIEW' && (
+                                          <Clock className="h-3 w-3 text-[#4B1C75]" />
+                                        )}
+                                      {!stepMetrics.isAllApproved &&
+                                        evalRes.canonicalStatus === 'BELUM_APPROVE' &&
+                                        evalRes.canonicalSubStatus === 'REVISI' && (
+                                          <AlertCircle className="h-3 w-3 text-[#B45309]" />
+                                        )}
+                                      {stepMetrics.isAllBelumSubmit && (
+                                        <FileText className="h-3 w-3 text-[#756B7D]" />
                                       )}
-                                      {evalRes.status === 'PERLU_REVIEW' && (
-                                        <Clock className="h-3 w-3 text-[#D97706]" />
-                                      )}
-                                      {evalRes.status === 'PERLU_REVISI' && (
-                                        <AlertCircle className="h-3 w-3 text-[#D97706]" />
-                                      )}
-                                      {evalRes.status === 'TERLAMBAT' && (
-                                        <AlertTriangle className="h-3 w-3 text-[#DC2626]" />
-                                      )}
-                                      <span>{evalRes.label}</span>
+                                      <span>
+                                        {stepMetrics.isAllApproved
+                                          ? '8/8 Approved (Selesai)'
+                                          : evalRes.canonicalLabel}
+                                      </span>
                                     </span>
                                   </td>
-                                  <td className="py-3.5 pl-3 pr-5 text-right">
-                                    <span className="inline-flex h-7 w-7 rounded-full border border-[#241B2B] text-[#241B2B] group-hover:bg-[#762EAA] group-hover:border-[#8B3FC7] group-hover:text-white items-center justify-center transition-colors">
-                                      <ArrowUpRight className="h-3.5 w-3.5" />
-                                    </span>
+                                  <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
+                                    {stepMetrics.firstAwaitingStep !== null ? (
+                                      <button
+                                        type="button"
+                                        onClick={e => {
+                                          e.stopPropagation();
+                                          openCircleDetail(pid, stepMetrics.firstAwaitingStep!);
+                                        }}
+                                        className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
+                                      >
+                                        <span>Review Step {stepMetrics.firstAwaitingStep}</span>
+                                        <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                                      </button>
+                                    ) : stepMetrics.firstRevisionStep !== null ? (
+                                      <button
+                                        type="button"
+                                        onClick={e => {
+                                          e.stopPropagation();
+                                          openCircleDetail(pid, stepMetrics.firstRevisionStep!);
+                                        }}
+                                        className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 px-3 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
+                                      >
+                                        <span>Menunggu Revisi Step {stepMetrics.firstRevisionStep}</span>
+                                      </button>
+                                    ) : stepMetrics.isAllApproved ? (
+                                      <button
+                                        type="button"
+                                        onClick={e => {
+                                          e.stopPropagation();
+                                          openCircleDetail(pid, 8);
+                                        }}
+                                        className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
+                                      >
+                                        <span>Lihat Risalah Full Version</span>
+                                        <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        disabled
+                                        className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 text-slate-400 px-3 py-1.5 text-[11px] font-semibold cursor-not-allowed whitespace-nowrap"
+                                      >
+                                        <span>Belum Submit</span>
+                                      </button>
+                                    )}
                                   </td>
                                 </tr>
                               );
@@ -2575,24 +2895,23 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                             return (
                               <span
                                 title={selectedEval.statusTitle}
-                                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${selectedEval.badgeClass}`}
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${selectedEval.canonicalBadgeClass}`}
                               >
-                                {selectedEval.status === 'SELESAI' && (
-                                  <Check className="h-3.5 w-3.5 text-[#059669]" />
+                                {selectedEval.canonicalStatus === 'APPROVED' && (
+                                  <Check className="h-3.5 w-3.5 text-[#15803D]" />
                                 )}
-                                {selectedEval.status === 'ON_TRACK' && (
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-[#9333EA]" />
+                                {selectedEval.canonicalStatus === 'BELUM_APPROVE' &&
+                                  selectedEval.canonicalSubStatus === 'BELUM_DIREVIEW' && (
+                                    <Clock className="h-3.5 w-3.5 text-[#4B1C75]" />
+                                  )}
+                                {selectedEval.canonicalStatus === 'BELUM_APPROVE' &&
+                                  selectedEval.canonicalSubStatus === 'REVISI' && (
+                                    <AlertCircle className="h-3.5 w-3.5 text-[#B45309]" />
+                                  )}
+                                {selectedEval.canonicalStatus === 'BELUM_SUBMIT' && (
+                                  <FileText className="h-3.5 w-3.5 text-[#756B7D]" />
                                 )}
-                                {selectedEval.status === 'PERLU_REVIEW' && (
-                                  <Clock className="h-3.5 w-3.5 text-[#D97706]" />
-                                )}
-                                {selectedEval.status === 'PERLU_REVISI' && (
-                                  <AlertCircle className="h-3.5 w-3.5 text-[#D97706]" />
-                                )}
-                                {selectedEval.status === 'TERLAMBAT' && (
-                                  <AlertTriangle className="h-3.5 w-3.5 text-[#DC2626]" />
-                                )}
-                                <span>{selectedEval.label}</span>
+                                <span>{selectedEval.canonicalLabel}</span>
                               </span>
                             );
                           })()}
@@ -2642,6 +2961,20 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                         </div>
                       </div>
 
+                      {/* Risalah Full Version (Shared Latest Circle Workspace Component — Read-Only RBAC for Facilitator) */}
+                      {role === 'FACILITATOR' && (
+                        <RisalahFullVersionPanel
+                          key={selectedCircle.participation.participationId}
+                          snapshots={facFullVersions}
+                          loading={facFullVersionsLoading}
+                          readOnly
+                          actorRole="FACILITATOR"
+                          actorEmployeeId={user.leaderEmployeeId || user.username}
+                          accessDeniedMessage={facFullVersionsAccessError}
+                          onShowNotice={msg => setNotice(msg)}
+                        />
+                      )}
+
                       {/* Detached Freeze Overlay while submitting Review */}
                       {submitting && (
                         <UbeLoadingState
@@ -2681,25 +3014,25 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
                           const activeHeaderStatus = !latest
                             ? {
-                                label: 'Belum Diunggah',
+                                label: 'Belum Submit',
                                 badgeClass: 'bg-[#F8F5FD] border-[#E8E1EF] text-[#756B7D]',
                                 icon: 'none' as const
                               }
                             : facState.status === 'LULUS_REVIEW'
                               ? {
-                                  label: 'Lulus Review',
+                                  label: 'Approved',
                                   badgeClass: 'bg-[#E6F8EE] border-[#C6F0D8] text-[#15803D]',
                                   icon: 'approved' as const
                                 }
                               : facState.status === 'PERLU_REVISI'
                                 ? {
-                                    label: 'Perlu Revisi',
+                                    label: 'Belum Approve • Revisi',
                                     badgeClass: 'bg-[#FEF5E7] border-[#FDE68A] text-[#B45309]',
                                     icon: 'revision' as const
                                   }
                                 : {
-                                    label: 'Menunggu Review',
-                                    badgeClass: 'bg-[#F8F5FD] border-[#E8E1EF] text-[#756B7D]',
+                                    label: 'Belum Approve • Belum Direview',
+                                    badgeClass: 'bg-[#F1EAF8] border-[#DDC9EB] text-[#4B1C75]',
                                     icon: 'pending' as const
                                   };
 
@@ -2799,12 +3132,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                         const stepStatus = entry.facState.status;
                                         const isSelected = stepNum === currentStepNum;
                                         const navStatusLabel = !stepActiveVer
-                                          ? 'Belum Diunggah'
+                                          ? 'Belum Submit'
                                           : stepStatus === 'LULUS_REVIEW'
-                                            ? 'Lulus Review'
+                                            ? 'Approved'
                                             : stepStatus === 'PERLU_REVISI'
-                                              ? 'Perlu Revisi'
-                                              : 'Menunggu Review';
+                                              ? 'Belum Approve • Revisi'
+                                              : 'Belum Approve • Belum Direview';
                                         const navStatusTextClass = !stepActiveVer
                                           ? 'text-[#756B7D]'
                                           : stepStatus === 'LULUS_REVIEW'
@@ -2876,12 +3209,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                       const isSelected = stepNum === currentStepNum;
 
                                       const navStatusLabel = !stepActiveVer
-                                        ? 'Belum Diunggah'
+                                        ? 'Belum Submit'
                                         : stepStatus === 'LULUS_REVIEW'
-                                          ? 'Lulus Review'
+                                          ? 'Approved'
                                           : stepStatus === 'PERLU_REVISI'
-                                            ? 'Perlu Revisi'
-                                            : 'Menunggu Review';
+                                            ? 'Belum Approve • Revisi'
+                                            : 'Belum Approve • Belum Direview';
 
                                       const navStatusTextClass = !stepActiveVer
                                         ? isSelected
@@ -3073,7 +3406,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                                       <>
                                                         <span aria-hidden="true">·</span>
                                                         <span>
-                                                          Disetujui{' '}
+                                                          Approved{' '}
                                                           {formatDateTimeId(approvalTimestamp)}
                                                         </span>
                                                       </>
@@ -3135,16 +3468,35 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                           <FileText className="h-5 w-5" />
                                         </div>
                                         <div className="text-sm font-bold text-[#241B2B]">
-                                          Belum Ada Dokumen Diunggah
+                                          Belum Submit
                                         </div>
                                         <p className="text-xs text-[#756B7D] max-w-md mx-auto leading-relaxed">
-                                          Peserta belum mengunggah dokumen Risalah (PDF / PPT) untuk{' '}
+                                          Circle belum mensubmit dokumen Risalah (PDF / PPT) untuk{' '}
                                           <strong className="font-semibold text-[#241B2B]">
                                             Step {currentStepNum} — {activeStepMeta.title}
                                           </strong>
-                                          . Panel Review &amp; Feedback akan muncul secara otomatis
-                                          setelah dokumen tersedia.
+                                          . Tombol review dinonaktifkan hingga dokumen disubmit.
                                         </p>
+                                        <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+                                          <button
+                                            type="button"
+                                            disabled
+                                            aria-disabled="true"
+                                            className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white text-[#756B7D] px-4 py-2 text-xs font-bold opacity-60 cursor-not-allowed"
+                                          >
+                                            <Clock className="h-3.5 w-3.5" />
+                                            <span>Minta Revisi</span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled
+                                            aria-disabled="true"
+                                            className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white text-[#756B7D] px-4 py-2 text-xs font-bold opacity-60 cursor-not-allowed"
+                                          >
+                                            <Send className="h-3.5 w-3.5" />
+                                            <span>Approve</span>
+                                          </button>
+                                        </div>
                                       </div>
                                     )}
                                   </div>
@@ -3176,7 +3528,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                               <div className="rounded-lg border border-[#FDE68A] bg-[#FEF5E7]/70 px-3.5 py-2.5 space-y-1.5">
                                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                                   <span className="text-[11.5px] font-bold text-[#B45309]">
-                                                    Keputusan Review Sebelumnya: Perlu Revisi (
+                                                    Keputusan Review Sebelumnya: Belum Approve • Revisi (
                                                     {facState.latestRevisionRecord.reviewerName ||
                                                       displayName}
                                                     )
@@ -3207,7 +3559,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                           <span>
                                             Status dikembalikan ke{' '}
                                             <strong className="font-semibold text-[#241B2B]">
-                                              Menunggu Review
+                                              Belum Approve • Belum Direview
                                             </strong>{' '}
                                             karena revisi pada{' '}
                                             <strong className="font-semibold text-[#241B2B]">
@@ -3215,7 +3567,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                                 ? `Step ${facState.resetByStep}`
                                                 : 'Step sebelumnya'}
                                             </strong>
-                                            . Review ulang setelah Step sebelumnya lulus review.
+                                            . Review ulang setelah Step sebelumnya berstatus Approved.
                                           </span>
                                         </div>
                                       )}
@@ -3249,8 +3601,8 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                           }}
                                           placeholder={
                                             isFacApproved
-                                              ? `Tuliskan catatan revisi jika ingin mengubah status Step ${currentStepNum} menjadi Perlu Revisi...`
-                                              : `Tuliskan catatan evaluasi Step ${currentStepNum} (wajib diisi untuk Perlu Revisi)...`
+                                              ? `Tuliskan catatan revisi jika ingin mengubah status Step ${currentStepNum} menjadi Belum Approve • Revisi...`
+                                              : `Tuliskan catatan evaluasi Step ${currentStepNum} (wajib diisi untuk Minta Revisi)...`
                                           }
                                           className={`w-full min-h-[96px] rounded-lg border px-3 py-2.5 text-sm sm:text-[13px] text-[#241B2B] placeholder:text-[#756B7D] focus:bg-white focus:outline-hidden disabled:opacity-60 ${
                                             stepCommentErrors[currentStepNum]
@@ -3271,12 +3623,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                           <AlertCircle className="h-3.5 w-3.5 text-[#D97706] shrink-0 mt-0.5" />
                                           <span>
                                             Memilih{' '}
-                                            <strong className="font-semibold">Perlu Revisi</strong>{' '}
+                                            <strong className="font-semibold">Minta Revisi</strong>{' '}
                                             pada Step {currentStepNum} akan mengembalikan status{' '}
                                             <strong className="font-semibold">
                                               Step {subsequentApprovedSteps.join(', ')}
                                             </strong>{' '}
-                                            menjadi Menunggu Review.
+                                            menjadi Belum Approve • Belum Direview.
                                           </span>
                                         </div>
                                       )}
@@ -3286,15 +3638,15 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                         <div className="flex items-start gap-2 rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-[11.5px] text-[#756B7D] leading-snug">
                                           <Lock className="h-3.5 w-3.5 text-[#4B1C75] shrink-0 mt-0.5" />
                                           <span>
-                                            Lulus Review terkunci hingga{' '}
+                                            Approve terkunci hingga{' '}
                                             <strong className="font-semibold text-[#241B2B]">
                                               Step {seqGate.firstBlockingStep}
                                             </strong>{' '}
                                             {seqGate.blockingSteps.length > 1
                                               ? `(dan ${seqGate.blockingSteps.length - 1} step sebelumnya) `
                                               : ''}
-                                            dinyatakan Lulus Review. Anda tetap dapat memberikan
-                                            catatan Perlu Revisi.
+                                            berstatus Approved. Anda tetap dapat memilih
+                                            Minta Revisi.
                                           </span>
                                         </div>
                                       )}
@@ -3314,7 +3666,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                           ) : (
                                             <Clock className="h-3.5 w-3.5" />
                                           )}
-                                          <span>Perlu Revisi</span>
+                                          <span>Minta Revisi</span>
                                         </button>
 
                                         {isFacApproved ? (
@@ -3322,11 +3674,11 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                             type="button"
                                             disabled
                                             aria-disabled="true"
-                                            title="Step ini sudah berstatus Lulus Review untuk versi dokumen ini"
+                                            title="Step ini sudah berstatus Approved untuk versi dokumen ini"
                                             className="min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#C6F0D8] bg-[#E6F8EE] text-[#15803D] px-4 py-2 text-xs font-bold cursor-not-allowed"
                                           >
                                             <CheckCircle2 className="h-3.5 w-3.5" />
-                                            <span>Lulus Review</span>
+                                            <span>Approved</span>
                                           </button>
                                         ) : (
                                           <button
@@ -3356,7 +3708,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                             ) : (
                                               <Send className="h-3.5 w-3.5" />
                                             )}
-                                            <span>Lulus Review</span>
+                                            <span>Approve</span>
                                           </button>
                                         )}
                                       </div>

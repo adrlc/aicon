@@ -26,6 +26,8 @@ import {
   normalizeMockReviews,
   type RawDocumentRecord
 } from '../../utils/risalahDocumentVersioning';
+import { WorkspaceCompactHero } from '../common/WorkspaceCompactHero';
+import { RisalahStepProgress } from '../common/RisalahStepProgress';
 
 interface OverviewTabProps {
   participation: CircleParticipation;
@@ -318,7 +320,7 @@ const ReviewFeedbackOverviewCard: React.FC<ReviewFeedbackOverviewCardProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-[14px] font-semibold text-[#B91C1C] leading-[1.4] min-w-0">
                 <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Step yang perlu direvisi:</span>
+                <span>Belum Approve • Revisi:</span>
               </div>
               {remainingRevisionCount > 0 && (
                 <span className="text-[12px] font-semibold text-[#991B1B] whitespace-nowrap shrink-0 tabular-nums">
@@ -352,23 +354,23 @@ const ReviewFeedbackOverviewCard: React.FC<ReviewFeedbackOverviewCardProps> = ({
             </div>
           </div>
         ) : awaitingReviewCount > 0 ? (
-          <div className="min-h-[144px] rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-5 flex flex-col justify-center space-y-1.5">
-            <div className="flex items-center gap-2 text-[14px] font-semibold text-[#92400E] leading-[1.4]">
-              <Clock className="h-4 w-4 shrink-0 text-[#D97706]" aria-hidden="true" />
-              <span>{awaitingReviewCount} Step menunggu review.</span>
+          <div className="min-h-[144px] rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] px-4 py-5 flex flex-col justify-center space-y-1.5">
+            <div className="flex items-center gap-2 text-[14px] font-semibold text-[#4B1C75] leading-[1.4]">
+              <Clock className="h-4 w-4 shrink-0 text-[#4B1C75]" aria-hidden="true" />
+              <span>{awaitingReviewCount} Step Belum Approve • Belum Direview.</span>
             </div>
             <p className="text-[13px] sm:text-[14px] text-[#241B2B] leading-[1.45]">
-              Dokumen sedang menunggu proses evaluasi reviewer.
+              Dokumen sudah disubmit dan menunggu pemeriksaan Facilitator.
             </p>
           </div>
         ) : approvedCount > 0 ? (
           <div className="min-h-[144px] rounded-xl border border-[#A7F3D0] bg-[#D1FAE5] px-3.5 py-5 flex flex-col justify-center space-y-1.5">
             <div className="flex items-center gap-2 text-[14px] font-semibold text-[#065F46] leading-[1.4]">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
-              <span>{approvedCount} Step telah disetujui.</span>
+              <span>{approvedCount} Step berstatus Approved.</span>
             </div>
             <p className="text-[13px] xl:text-[12px] 2xl:text-[13px] text-[#065F46] leading-[1.45] xl:whitespace-nowrap">
-              Seluruh dokumen yang diunggah telah menyelesaikan proses review
+              Seluruh dokumen yang disubmit telah disetujui Facilitator.
             </p>
           </div>
         ) : totalAllowedReviews > 0 ? (
@@ -422,7 +424,6 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     };
   }, [evidenceFiles, reviews, mockConfig.reviewFeedbacks]);
 
-  // Progres Risalah 8-Step strictly follows the count of Steps currently berstatus Lulus Review (DISETUJUI)
   const approvedStepSet = useMemo(() => {
     const set = new Set<number>();
     reviewState.consolidated.steps.forEach((s) => {
@@ -455,9 +456,6 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     return set;
   }, [reviewState.consolidated.steps, completedSteps, completedStepsCount]);
 
-  const clampedCompleted = approvedStepSet.size;
-  const progressPercent = Math.round((clampedCompleted / 8) * 100);
-
   // Active stage determination for Timeline Program (consistent with existing 5-stage program flow)
   const activeTimelineStageIndex = useMemo(() => {
     const { approvedCount, revisionRequiredCount, awaitingReviewCount } =
@@ -481,7 +479,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     // 1. Prioritize earliest Step requiring revision (highest urgency)
     if (earliestRevisionStep) {
       return {
-        statusText: `Step ${earliestRevisionStep.step} - ${earliestRevisionStep.stepTitle} dinyatakan perlu revisi oleh Fasilitator.`,
+        statusText: `Step ${earliestRevisionStep.step} - ${earliestRevisionStep.stepTitle} berstatus Belum Approve • Revisi dari Facilitator.`,
         ctaLabel: `Perbaiki Step ${earliestRevisionStep.step} - ${earliestRevisionStep.stepTitle}`,
         targetStep: earliestRevisionStep.step
       };
@@ -491,7 +489,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     if (awaitingSteps.length > 0) {
       const firstAwaiting = awaitingSteps[0];
       return {
-        statusText: `Step ${firstAwaiting.step} - ${firstAwaiting.stepTitle} masih menunggu review oleh Fasilitator.`,
+        statusText: `Step ${firstAwaiting.step} - ${firstAwaiting.stepTitle} berstatus Belum Approve • Belum Direview.`,
         ctaLabel: `Lihat Status Review Step ${firstAwaiting.step}`,
         targetStep: firstAwaiting.step
       };
@@ -505,10 +503,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           ? RISALAH_STEPS.find((s) => s.step === highestApproved.step + 1) || null
           : null;
       return {
-        statusText: `Step ${highestApproved.step} - ${highestApproved.stepTitle} telah lulus review oleh Fasilitator.`,
+        statusText: `Step ${highestApproved.step} - ${highestApproved.stepTitle} berstatus Approved oleh Facilitator.`,
         ctaLabel: nextStep
           ? `Lanjut ke Step ${nextStep.step} - ${nextStep.title}`
-          : 'Semua 8 Langkah Selesai - Buka Risalah',
+          : 'Semua 8 Langkah Approved - Buka Risalah',
         targetStep: nextStep ? nextStep.step : 8
       };
     }
@@ -519,7 +517,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       const highestMeta =
         RISALAH_STEPS.find((s) => s.step === highestStepNum) || RISALAH_STEPS[0];
       return {
-        statusText: `Step ${highestMeta.step} - ${highestMeta.title} masih menunggu review oleh Fasilitator.`,
+        statusText: `Step ${highestMeta.step} - ${highestMeta.title} berstatus Belum Approve • Belum Direview.`,
         ctaLabel: `Lihat Status Review Step ${highestMeta.step}`,
         targetStep: highestMeta.step
       };
@@ -528,7 +526,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     // 5. Initial empty state: no steps uploaded yet
     const firstStep = RISALAH_STEPS[0];
     return {
-      statusText: 'Belum ada tahapan Risalah 8-Step yang diunggah.',
+      statusText: 'Belum ada tahapan Risalah 8-Step yang disubmit (Belum Submit).',
       ctaLabel: `Mulai Step ${firstStep.step} - ${firstStep.title}`,
       targetStep: firstStep.step
     };
@@ -553,71 +551,27 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   };
 
   return (
-    <div className="box-border w-full max-w-[1200px] mx-auto px-2 sm:px-0 space-y-6 text-[#241B2B]">
-      {/* ROW 1: Full-Width Controlled Primary Purple Welcome Hero Banner */}
-      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#32114E] via-[#4B1C75] to-[#3D155F] text-white p-6 sm:p-8">
-        {/* Soft restrained ambient glow on right side */}
-        <div
-          className="pointer-events-none absolute -right-10 top-1/2 -translate-y-1/2 h-64 w-64 rounded-full bg-[#A77BCB]/15 blur-3xl"
-          aria-hidden="true"
-        />
-
-        {/* Restrained Primary Geometric Parallelograms */}
-        <svg
-          className="pointer-events-none absolute inset-0 h-full w-full"
-          viewBox="0 0 1120 260"
-          fill="none"
-          preserveAspectRatio="xMaxYMid slice"
-          aria-hidden="true"
-        >
-          <path
-            d="M880 268L982 14H1082L980 268Z"
-            fill="#A77BCB"
-            fillOpacity="0.10"
-            stroke="#DDC9EB"
-            strokeOpacity="0.32"
-            strokeWidth="1.5"
-          />
-
-          <path
-            d="M982 268L1054 88H1134L1062 268Z"
-            fill="#C5A4DD"
-            fillOpacity="0.12"
-            stroke="#F1EAF8"
-            strokeOpacity="0.38"
-            strokeWidth="1.5"
-          />
-        </svg>
-
-        <div className="relative z-10 max-w-2xl">
-          <div className="inline-flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-[#F1EAF8]/85 mb-2">
-            <span className="h-[1.5px] w-4 rounded-full bg-white/80" aria-hidden="true" />
-            <span>AICON 2027 – CIRCLE WORKSPACE</span>
-          </div>
-
-          <h1 className="text-[26px] sm:text-[32px] lg:text-[36px] font-bold tracking-tight text-white font-heading leading-[1.2] [text-wrap:balance]">
-            Selamat datang, Tim {participation.circleNameSnapshot}
-          </h1>
-
-          <p className="mt-4 text-[14px] sm:text-[16px] font-normal leading-[1.5] text-[#F1EAF8]/90 max-w-xl">
-            Pantau progres risalah, tindak lanjuti revisi, dan pastikan seluruh tahapan program AICON 2027 terselesaikan tepat waktu.
-          </p>
-
-          <div className="mt-6 flex flex-wrap items-center gap-4">
-            <button
-              type="button"
-              onClick={() => setGuideModalOpen(true)}
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-white hover:bg-[#F8F5FC] text-[#32114E] px-6 py-2.5 text-[14px] font-semibold transition-colors min-h-[44px] whitespace-nowrap shrink-0"
-            >
-              <span>Panduan AICON</span>
-              <ArrowRight className="h-4 w-4 text-[#4B1C75]" />
-            </button>
-          </div>
-        </div>
-      </section>
+    <div className="box-border w-full max-w-[1200px] mx-auto px-2 sm:px-0 space-y-4 sm:space-y-5 text-[#241B2B]">
+      {/* ROW 1: Compact Primary Purple Welcome Hero Banner */}
+      <WorkspaceCompactHero
+        eyebrow="AICON 2027 – CIRCLE WORKSPACE"
+        headingAs="h1"
+        title={`Selamat datang, Tim ${participation.circleNameSnapshot}`}
+        description="Pantau progres risalah, tindak lanjuti revisi, dan pastikan seluruh tahapan program AICON 2027 terselesaikan tepat waktu."
+        action={
+          <button
+            type="button"
+            onClick={() => setGuideModalOpen(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-full bg-white hover:bg-[#F8F5FC] text-[#32114E] px-5 py-2.5 text-[13.5px] font-semibold transition-colors min-h-[40px] whitespace-nowrap shrink-0 shadow-xs"
+          >
+            <span>Panduan AICON</span>
+            <ArrowRight className="h-4 w-4 text-[#4B1C75]" />
+          </button>
+        }
+      />
 
       {/* ROW 2: Main Dashboard Area */}
-      <section className="space-y-6">
+      <section className="space-y-5">
         {/* Top Row: Compact Ringkasan Circle (Left) + Compact Fasilitator (Right) */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] items-stretch">
           <CircleSummaryCard
@@ -638,65 +592,26 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           {/* Left Card: Progres Risalah 8-Step */}
           <article className="rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(36,27,43,0.03)] flex flex-col">
             <div>
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Layers className="h-6 w-6 text-[#4B1C75] shrink-0" aria-hidden="true" />
-                  <h2 className="text-[18px] font-semibold text-[#241B2B] font-heading leading-[1.4]">
-                    Progres Risalah 8-Step
-                  </h2>
-                </div>
-
-                <div className="text-right shrink-0">
-                  <div
-                    className={`text-[24px] sm:text-[28px] font-bold leading-[1.15] tabular-nums ${
-                      clampedCompleted === 8 ? 'text-[#059669]' : 'text-[#6B21A8]'
-                    }`}
-                  >
-                    {progressPercent}%
+              <RisalahStepProgress
+                steps={RISALAH_STEPS.map(s => ({
+                  step: s.step,
+                  title: s.title,
+                  rawStatus: reviewState.consolidated.steps.find(
+                    item => item.step === s.step
+                  )?.aggregateStatus
+                }))}
+                variant="default"
+                colorMode="circle-3state"
+                headerLeft={
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Layers className="h-6 w-6 text-[#4B1C75] shrink-0" aria-hidden="true" />
+                    <h2 className="text-[18px] font-semibold text-[#241B2B] font-heading leading-[1.4]">
+                      Progres Risalah 8-Step
+                    </h2>
                   </div>
-                  <p className="mt-1 text-[12px] sm:text-[14px] font-normal text-[#756B7D] leading-[1.4] tabular-nums">
-                    {clampedCompleted} dari 8 langkah selesai
-                  </p>
-                </div>
-              </div>
-
-              {/* 8-Segment Progress Indicator */}
-              <div
-                className="mt-5 grid grid-cols-8 gap-2"
-                role="progressbar"
-                aria-valuenow={progressPercent}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label={`Progres Risalah ${clampedCompleted} dari 8 langkah selesai`}
-              >
-                {RISALAH_STEPS.map((s) => {
-                  const stepStatus = reviewState.consolidated.steps.find(
-                    (item) => item.step === s.step
-                  )?.aggregateStatus;
-                  const isApproved = approvedStepSet.has(s.step);
-                  const statusLabel =
-                    stepStatus === 'DISETUJUI'
-                      ? 'Lulus Review'
-                      : stepStatus === 'PERLU_REVISI'
-                        ? 'Perlu Revisi'
-                        : stepStatus === 'MENUNGGU_REVIEW'
-                          ? 'Menunggu Review'
-                          : 'Belum diunggah';
-                  return (
-                    <div
-                      key={s.step}
-                      title={`Step ${s.step} - ${s.title}: ${statusLabel}`}
-                      className={`h-2.5 rounded-full transition-colors ${
-                        isApproved
-                          ? clampedCompleted === 8
-                            ? 'bg-[#059669]'
-                            : 'bg-[#9333EA]'
-                          : 'bg-[#E8E1EF]'
-                      }`}
-                    />
-                  );
-                })}
-              </div>
+                }
+                onSelectStep={handleOpenStep}
+              />
             </div>
 
             {/* Dynamic Last Step Progress Status */}

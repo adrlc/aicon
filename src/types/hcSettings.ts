@@ -1,5 +1,6 @@
 // src/types/hcSettings.ts
-// Centralized configuration schema for Committee HC (Pusat) SLA rules and global QCC schedules.
+// Centralized configuration schema for Committee HC (Pusat) Jadwal Pendampingan (Periode 1 & 2),
+// global QCC event milestones, and Weekly WhatsApp Digest contacts for PIC Komite Unit Usaha.
 
 export interface StepScheduleRule {
   step: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -25,21 +26,101 @@ export interface MainEventMilestone {
   note?: string;
 }
 
+export interface PendampinganWindow {
+  startDate: string; // ISO YYYY-MM-DD
+  endDate: string; // ISO YYYY-MM-DD
+  /** Minimum approved steps required by endDate (Pendampingan 1 = 4, Pendampingan 2 = 8). */
+  requiredApprovedStep: 4 | 8;
+}
+
+export interface PeriodPendampinganSchedule {
+  periode: 'Periode 1' | 'Periode 2';
+  pendampingan1: PendampinganWindow;
+  pendampingan2: PendampinganWindow;
+}
+
+export interface UnitPicWaContact {
+  unit: string;
+  picName: string;
+  phone: string;
+}
+
+export interface WeeklyWaConfig {
+  enabled: boolean;
+  dayOfWeek: 'MONDAY';
+  sendHourWib: number;
+  /** WhatsApp number of the HC sender PIC (used for reference and gateway sender info). */
+  senderPhone?: string;
+}
+
+/**
+ * Legacy optional SLA interface retained strictly for backward compatibility
+ * with any previously persisted settings JSON in GAS/Supabase/localStorage.
+ */
 export interface HcSlaRules {
-  /** Default: 30 days. Circle is marked Terlambat if (today - createdAt) > lateDaysThreshold AND stepsDone === 0 */
   lateDaysThreshold: number;
-  /** Default: 21 days. Circle is marked Perlu Perhatian if (today - createdAt) >= warningDaysThreshold AND stepsDone === 0 (or has active revision) */
   warningDaysThreshold: number;
 }
 
 export interface HcQccSettings {
   conventionYear: number;
-  sla: HcSlaRules;
+  pendampinganSchedules: {
+    periode1: PeriodPendampinganSchedule;
+    periode2: PeriodPendampinganSchedule;
+  };
+  unitPicContacts: UnitPicWaContact[];
+  weeklyWa: WeeklyWaConfig;
+  /** @deprecated Replaced by pendampinganSchedules. Kept optional for legacy payloads. */
+  sla?: HcSlaRules;
   mainEvents: MainEventMilestone[];
   stepSchedules: StepScheduleRule[];
   updatedAt: string;
   updatedBy: string;
 }
+
+export const DEFAULT_PENDAMPINGAN_SCHEDULES: HcQccSettings['pendampinganSchedules'] = {
+  periode1: {
+    periode: 'Periode 1',
+    pendampingan1: {
+      startDate: '2026-12-01',
+      endDate: '2027-01-31',
+      requiredApprovedStep: 4
+    },
+    pendampingan2: {
+      startDate: '2027-01-01',
+      endDate: '2027-03-31',
+      requiredApprovedStep: 8
+    }
+  },
+  periode2: {
+    periode: 'Periode 2',
+    pendampingan1: {
+      startDate: '2027-07-01',
+      endDate: '2027-09-30',
+      requiredApprovedStep: 4
+    },
+    pendampingan2: {
+      startDate: '2027-10-01',
+      endDate: '2027-12-31',
+      requiredApprovedStep: 8
+    }
+  }
+};
+
+export const DEFAULT_UNIT_PIC_CONTACTS: UnitPicWaContact[] = [
+  {
+    unit: 'SSF SPIN ON',
+    picName: 'Joko Supriyanto',
+    phone: '085157521311'
+  }
+];
+
+export const DEFAULT_WEEKLY_WA_CONFIG: WeeklyWaConfig = {
+  enabled: true,
+  dayOfWeek: 'MONDAY',
+  sendHourWib: 8,
+  senderPhone: '+62 851-7849-5411'
+};
 
 export const DEFAULT_STEP_SCHEDULES: StepScheduleRule[] = [
   { step: 1, title: 'Menentukan Tema', startDate: '2026-07-01', deadlineDate: '2026-07-31' },
@@ -81,9 +162,9 @@ export const DEFAULT_MAIN_EVENTS: MainEventMilestone[] = [
     index: 3,
     label: 'Pendampingan',
     subtitle: 'Review & Bimbingan',
-    startDate: '2027-02-15',
-    endDate: '2027-03-05',
-    note: 'Sesi pendampingan dan review kesiapan dokumen oleh Komite QCC HC.'
+    startDate: '2026-12-01',
+    endDate: '2027-03-31',
+    note: 'Sesi Pendampingan 1 (Step 1–4 Approved) dan Pendampingan 2 (Step 5–8 Approved).'
   },
   {
     key: 'penyisihan',
@@ -107,12 +188,15 @@ export const DEFAULT_MAIN_EVENTS: MainEventMilestone[] = [
 
 export const DEFAULT_HC_QCC_SETTINGS: HcQccSettings = {
   conventionYear: 2027,
+  pendampinganSchedules: DEFAULT_PENDAMPINGAN_SCHEDULES,
+  unitPicContacts: DEFAULT_UNIT_PIC_CONTACTS,
+  weeklyWa: DEFAULT_WEEKLY_WA_CONFIG,
   sla: {
     lateDaysThreshold: 30,
     warningDaysThreshold: 21
   },
   mainEvents: DEFAULT_MAIN_EVENTS,
   stepSchedules: DEFAULT_STEP_SCHEDULES,
-  updatedAt: '2026-07-01T08:00:00+07:00',
+  updatedAt: '2026-12-01T08:00:00+07:00',
   updatedBy: 'Committee HC (Default)'
 };

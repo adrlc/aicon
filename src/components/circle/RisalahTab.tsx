@@ -838,13 +838,13 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
     setWorkflowState(result.state);
     saveWorkflowStateToStorage(result.state);
     void syncWorkflowToCloud(result.state, true);
-    onShowNotice(`Snapshot Risalah v${result.submittedVersion?.versionNumber} berhasil diajukan dan dikunci untuk review Fasilitator.`);
+    onShowNotice(`Snapshot Risalah v${result.submittedVersion?.versionNumber} berhasil disubmit (Belum Approve • Belum Direview) untuk pemeriksaan Facilitator.`);
   };
 
   const handleFacilitatorWorkflowDecision = (decision: 'LULUS_REVIEW' | 'PERLU_REVISI', comment: string) => {
     const targetVersionId = workflowState.submittedVersionId;
     if (!targetVersionId) {
-      onShowNotice('Belum ada snapshot versi yang diajukan untuk direview.');
+      onShowNotice('Status Belum Submit: belum ada snapshot versi yang diajukan untuk direview.');
       return;
     }
     const result = recordFacilitatorReview(workflowState, {
@@ -858,12 +858,13 @@ export const RisalahTab: React.FC<RisalahTabProps> = ({
       comment
     });
     if (!result.ok) {
-      onShowNotice(result.error || 'Keputusan review Fasilitator ditolak.');
+      onShowNotice(result.error || 'Keputusan review Facilitator ditolak.');
       return;
     }
     setWorkflowState(result.state);
     saveWorkflowStateToStorage(result.state);
-    onShowNotice(`Review Fasilitator (${decision}) tersimpan untuk versi ${targetVersionId}.`);
+    const statusLabel = decision === 'LULUS_REVIEW' ? 'Approved' : 'Belum Approve • Revisi';
+    onShowNotice(`Keputusan Facilitator (${statusLabel}) tersimpan untuk versi ${targetVersionId}.`);
   };
 
   const handleResolveWorkflowDependency = (

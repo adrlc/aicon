@@ -1,5 +1,4 @@
 import React from 'react';
-import { LayoutDashboard } from 'lucide-react';
 import { CircleUser } from '../types/circle';
 import { AiconLogo } from './AiconLogo';
 
@@ -11,16 +10,28 @@ interface NavbarProps {
   onNavigateSection?: (sectionId: string) => void;
   onSelectQcc?: () => void;
   onSelectQcp?: () => void;
+  isLanding?: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
-  currentCircleUser,
-  onGoToDashboard,
   onNavigateSection,
+  isLanding = false,
 }) => {
   return (
-    <header className="sticky top-0 z-40 w-full bg-[#F8F5FD]/95 backdrop-blur-xs">
-      <div className="mx-auto flex h-16 max-w-[1100px] items-center justify-between px-4 sm:px-6 lg:px-8">
+    <header
+      className={
+        isLanding
+          ? 'relative z-20 w-full bg-white/90 backdrop-blur-xs border-b border-[#E8E1EF]'
+          : 'sticky top-0 z-40 w-full bg-[#F8F5FD]/95 backdrop-blur-xs border-b border-[#E8E1EF]/60'
+      }
+    >
+      <div
+        className={
+          isLanding
+            ? 'mx-auto flex h-14 sm:h-16 max-w-[1200px] items-center justify-between px-4 sm:px-6 lg:px-8'
+            : 'mx-auto flex h-14 sm:h-16 max-w-[1040px] items-center justify-between px-4 sm:px-6 lg:px-8'
+        }
+      >
         {/* Brand Anchor: AICON [2027] | ADR Innovation Convention */}
         <a
           href="#top"
@@ -32,17 +43,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }
           }}
-          className="flex items-center gap-3 hover:opacity-95 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] rounded-lg"
-          aria-label="AICON 2027 Beranda"
+          className="inline-flex items-center gap-2.5 sm:gap-3.5 hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] rounded-lg min-w-0"
+          aria-label="AICON 2027 — ADR Innovation Convention"
         >
-          <AiconLogo variant="purple" height={22} showYear />
-          <span className="hidden md:block h-5 w-px bg-[#E8E1EF]" aria-hidden="true" />
-          <span className="hidden md:inline text-sm font-medium text-[#241B2B]">
+          <AiconLogo variant="purple" height={20} showYear className="shrink-0" />
+          <span className="h-4 sm:h-5 w-px bg-[#D8C9E6] shrink-0" aria-hidden="true" />
+          <span className="text-xs sm:text-[14px] font-medium text-[#241B2B] truncate whitespace-nowrap">
             ADR Innovation Convention
           </span>
         </a>
-
-
       </div>
     </header>
   );

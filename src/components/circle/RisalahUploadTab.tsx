@@ -1,7 +1,7 @@
 // src/components/circle/RisalahUploadTab.tsx
 // AICON 2027 — Risalah 8-Step Upload Workspace (Single Active File + Version History).
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -57,6 +57,14 @@ import {
   emitStatusSyncEvent,
   mergeEvidenceFilesIdempotent
 } from '../../services/realtimeStatusSync';
+import type { RisalahFullVersionRecord } from '../../types/risalahFullVersion';
+import {
+  loadFullVersionsForCircle,
+  recordFullVersionAfterUpload,
+  updateFullVersionCompilationMetadata
+} from '../../services/risalahFullVersionStore';
+import { saveEvidenceBlob } from '../../services/risalahBlobStore';
+import { RisalahFullVersionPanel } from './RisalahFullVersionPanel';
 
 interface RisalahUploadTabProps {
   participation: CircleParticipation;
@@ -224,6 +232,15 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
   );
   const hasLoadedFilesRef = useRef(Array.isArray(externalFiles) && externalFiles.length > 0);
 
+  // Immutable Risalah Full Version snapshots (isolated per participationId)
+  const [fullVersions, setFullVersions] = useState<RisalahFullVersionRecord[]>([]);
+  const fullVersionsRef = useRef<RisalahFullVersionRecord[]>([]);
+  const [loadingFullVersions, setLoadingFullVersions] = useState(false);
+
+  useEffect(() => {
+    fullVersionsRef.current = fullVersions;
+  }, [fullVersions]);
+
   // Version History Drawer & Drive Preview Modal
   const [historyGroupKey, setHistoryGroupKey] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<RisalahDocumentVersion | null>(null);
@@ -360,6 +377,66 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
     void loadFiles(false);
   }, [participation.participationId]);
 
+  // Synchronize & reconcile Circle-isolated Full Version snapshots whenever Circle or uploaded files settle
+  const filesSignature = useMemo(
+    () => allFiles.map((f) => `${f.id}:${f.step}:${f.uploadedAt}`).join('|'),
+    [allFiles]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!hasLoadedFilesRef.current && allFiles.length === 0) return;
+
+    setLoadingFullVersions(true);
+    void loadFullVersionsForCircle({
+      participationId: participation.participationId,
+      circleId: participation.circleId,
+      circleName: participation.circleNameSnapshot,
+      allFiles
+    })
+      .then((records) => {
+        if (!cancelled) {
+          setFullVersions(records);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingFullVersions(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    participation.participationId,
+    participation.circleId,
+    participation.circleNameSnapshot,
+    filesSignature
+  ]);
+
+  const handleUpdateFullVersionCompilation = useCallback(
+    async (params: {
+      fullVersionId: string;
+      compilationStatus: RisalahFullVersionRecord['compilationStatus'];
+      compiledFormat: RisalahFullVersionRecord['compiledFormat'];
+      compiledFileName?: string;
+      compiledAt?: string;
+      compiledPageCount?: number | null;
+      compilationError?: string;
+      compilationNote?: string;
+    }) => {
+      const updated = await updateFullVersionCompilationMetadata({
+        participationId: participation.participationId,
+        existingSnapshots: fullVersionsRef.current,
+        ...params
+      });
+      fullVersionsRef.current = updated;
+      setFullVersions(updated);
+    },
+    [participation.participationId]
+  );
+
   const handleSelectStep = (stepNumber: number) => {
     setActiveStep(stepNumber);
     setSelectedFile(null);
@@ -430,6 +507,9 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
     isReplacement: boolean;
     nextVersionNumber: number;
   }): Promise<boolean> => {
+    // Prevent duplicate uploads / duplicate Full Versions from rapid double-clicks
+    if (uploading) return false;
+
     const { file, documentTypeLabel, isReplacement, nextVersionNumber } = params;
     setErrorMsg(null);
     setUploading(true);
@@ -464,10 +544,36 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
           uploadedBy: participation.circleNameSnapshot
         });
 
+        // Cache real file bytes in Circle-isolated IndexedDB for fast Full Version compilation & preview
+        try {
+          await saveEvidenceBlob({
+            participationId: participation.participationId,
+            evidenceId: newItem.id,
+            file,
+            fileName: newItem.fileName,
+            mimeType: newItem.mimeType || file.type
+          });
+        } catch {
+          // Non-fatal: Cloud mode can always retrieve bytes from Google Drive
+        }
+
         hasLoadedFilesRef.current = true;
         const mergedRemote = mergeEvidenceFilesIdempotent(allFiles, [newItem]);
         setAllFiles(mergedRemote);
         onFilesChange?.(mergedRemote);
+
+        // Atomically record immutable Full Version snapshot ONLY after upload succeeds
+        const fvResult = await recordFullVersionAfterUpload({
+          participationId: participation.participationId,
+          circleId: participation.circleId,
+          circleName: participation.circleNameSnapshot,
+          existingSnapshots: fullVersions,
+          allFilesIncludingNew: mergedRemote,
+          triggeringEvidenceId: newItem.id,
+          createdBy: participation.circleNameSnapshot
+        });
+        setFullVersions(fvResult.allSnapshotsDesc);
+
         emitStatusSyncEvent({
           type: 'DOCUMENT_UPLOADED',
           participationId: participation.participationId,
@@ -490,16 +596,17 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
         });
         onShowNotice(
           isReplacement
-            ? `Dokumen berhasil diganti ke V${nextVersionNumber} ("${newItem.fileName}"). Versi sebelumnya tersimpan di Riwayat Versi.`
-            : `Step ${activeStep}: "${newItem.fileName}" berhasil diunggah (V1).`
+            ? `Dokumen berhasil diganti ke V${nextVersionNumber} ("${newItem.fileName}"). Risalah Full Version diperbarui ke ${fvResult.snapshot.versionTag}.`
+            : `Step ${activeStep}: "${newItem.fileName}" berhasil diunggah (V1). Risalah Full Version ${fvResult.snapshot.versionTag} terbentuk.`
         );
         return true;
       }
 
       // Local mode persistence (appends immutable version record without overwriting previous versions)
       const nowIso = new Date().toISOString();
+      const localEvidenceId = `LOCAL-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const localItem: StoredStepFile = {
-        id: `LOCAL-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: localEvidenceId,
         step: activeStep,
         label: uploadLabel,
         documentType: documentTypeLabel,
@@ -512,6 +619,19 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
         uploadedAt: nowIso
       };
 
+      // Persist actual uploaded binary bytes in Circle-isolated IndexedDB so compilation & preview survive refresh
+      try {
+        await saveEvidenceBlob({
+          participationId: participation.participationId,
+          evidenceId: localEvidenceId,
+          file,
+          fileName: file.name,
+          mimeType: file.type
+        });
+      } catch {
+        // Fallback safely if IndexedDB is restricted
+      }
+
       const next = mergeEvidenceFilesIdempotent(allFiles, [localItem]);
       try {
         localStorage.setItem(getLocalStorageKey(participation.participationId), JSON.stringify(next));
@@ -521,6 +641,19 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
       hasLoadedFilesRef.current = true;
       setAllFiles(next);
       onFilesChange?.(next);
+
+      // Atomically create immutable Full Version snapshot ONLY after successful local persistence
+      const fvResult = await recordFullVersionAfterUpload({
+        participationId: participation.participationId,
+        circleId: participation.circleId,
+        circleName: participation.circleNameSnapshot,
+        existingSnapshots: fullVersions,
+        allFilesIncludingNew: next,
+        triggeringEvidenceId: localItem.id,
+        createdBy: participation.circleNameSnapshot
+      });
+      setFullVersions(fvResult.allSnapshotsDesc);
+
       emitStatusSyncEvent({
         type: 'DOCUMENT_UPLOADED',
         participationId: participation.participationId,
@@ -532,8 +665,8 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
 
       onShowNotice(
         isReplacement
-          ? `Dokumen berhasil diganti ke V${nextVersionNumber} ("${localItem.fileName}"). Versi sebelumnya tersimpan di Riwayat Versi.`
-          : `Step ${activeStep}: "${localItem.fileName}" berhasil disimpan (V1).`
+          ? `Dokumen berhasil diganti ke V${nextVersionNumber} ("${localItem.fileName}"). Risalah Full Version diperbarui ke ${fvResult.snapshot.versionTag}.`
+          : `Step ${activeStep}: "${localItem.fileName}" berhasil disimpan (V1). Risalah Full Version ${fvResult.snapshot.versionTag} terbentuk.`
       );
       return true;
     } catch (err) {
@@ -632,11 +765,20 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
             </span>
           </div>
 
-          <span
-            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${reviewMeta.badgeClass}`}
-          >
-            {reviewMeta.label}
-          </span>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span
+              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${reviewMeta.badgeClass}`}
+            >
+              {reviewMeta.parentLabel}
+            </span>
+            {reviewMeta.subLabel && reviewMeta.subBadgeClass && (
+              <span
+                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${reviewMeta.subBadgeClass}`}
+              >
+                {reviewMeta.subLabel}
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Main Active File Row */}
@@ -883,7 +1025,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
   );
 
   return (
-    <div className="text-[#241B2B]">
+    <div className="text-[#241B2B] space-y-6">
       {/* Hidden File Inputs */}
       <input
         ref={initialFileInputRef}
@@ -898,6 +1040,14 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
         accept=".pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
         onChange={(e) => handleReplaceFileSelected(e.target.files?.[0])}
         className="hidden"
+      />
+
+      {/* COMPACT INTEGRATED RISALAH FULL VERSION CARD */}
+      <RisalahFullVersionPanel
+        snapshots={fullVersions}
+        loading={loadingFullVersions || loadingList}
+        onUpdateCompilationState={handleUpdateFullVersionCompilation}
+        onShowNotice={onShowNotice}
       />
 
       {/* DESKTOP & TABLET (lg+): 2-Column Sidebar + Active Step Card */}
@@ -925,7 +1075,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
               );
               const statusLabel = primary
                 ? getReviewStatusMeta(stepEffectiveStatus).label
-                : 'Belum diunggah';
+                : 'Belum Submit';
 
               return (
                 <button
@@ -978,7 +1128,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                           </span>
                         </>
                       ) : (
-                        <span>Belum diunggah</span>
+                        <span>Belum Submit</span>
                       )}
                     </div>
                   </div>
@@ -1004,14 +1154,23 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
               </p>
             </div>
 
-            <span
-              className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border ${activeStepHeaderStatus.badgeClass}`}
-            >
-              {activeEffectiveReviewStatus === 'DISETUJUI' && (
-                <CheckCircle2 className="h-3.5 w-3.5" />
+            <div className="shrink-0 flex items-center gap-1.5 flex-wrap justify-end">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border ${activeStepHeaderStatus.badgeClass}`}
+              >
+                {activeEffectiveReviewStatus === 'DISETUJUI' && (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                )}
+                <span>{activeStepHeaderStatus.parentLabel}</span>
+              </span>
+              {activeStepHeaderStatus.subLabel && activeStepHeaderStatus.subBadgeClass && (
+                <span
+                  className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold border ${activeStepHeaderStatus.subBadgeClass}`}
+                >
+                  {activeStepHeaderStatus.subLabel}
+                </span>
               )}
-              <span>{activeStepHeaderStatus.label}</span>
-            </span>
+            </div>
           </div>
 
           {renderStepDocumentBody()}

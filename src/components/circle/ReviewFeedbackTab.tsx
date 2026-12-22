@@ -166,7 +166,7 @@ export const ReviewFeedbackTab: React.FC<ReviewFeedbackTabProps> = ({
           <div className="flex items-center justify-between gap-2">
             <span className={`text-xs font-medium ${
               summary.revisionRequiredCount > 0 ? 'text-[#B91C1C]' : 'text-[#756B7D]'
-            }`}>Perlu Revisi</span>
+            }`}>Belum Approve • Revisi</span>
             <AlertCircle
               className={`h-4 w-4 shrink-0 ${
                 summary.revisionRequiredCount > 0 ? 'text-[#DC2626]' : 'text-[#E8E1EF]'
@@ -193,7 +193,7 @@ export const ReviewFeedbackTab: React.FC<ReviewFeedbackTabProps> = ({
           <div className="flex items-center justify-between gap-2">
             <span className={`text-xs font-medium ${
               summary.awaitingReviewCount > 0 ? 'text-[#4B1C75]' : 'text-[#756B7D]'
-            }`}>Menunggu Review</span>
+            }`}>Belum Approve • Belum Direview</span>
             <Clock
               className={`h-4 w-4 shrink-0 ${
                 summary.awaitingReviewCount > 0 ? 'text-[#4B1C75]' : 'text-[#E8E1EF]'
@@ -218,7 +218,7 @@ export const ReviewFeedbackTab: React.FC<ReviewFeedbackTabProps> = ({
           <div className="flex items-center justify-between gap-2">
             <span className={`text-xs font-medium ${
               summary.approvedCount > 0 ? 'text-[#15803D]' : 'text-[#756B7D]'
-            }`}>Disetujui</span>
+            }`}>Approved</span>
             <CheckCircle2
               className={`h-4 w-4 shrink-0 ${
                 summary.approvedCount > 0 ? 'text-[#16A34A]' : 'text-[#E8E1EF]'
@@ -243,7 +243,7 @@ export const ReviewFeedbackTab: React.FC<ReviewFeedbackTabProps> = ({
             : 'border-[#E8E1EF] bg-white'
         }`}>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[#756B7D]">Belum Diunggah</span>
+            <span className="text-xs font-medium text-[#756B7D]">Belum Submit</span>
             <FileText className="h-4 w-4 shrink-0 text-[#756B7D]" />
           </div>
           <div className="mt-1.5 flex items-baseline gap-1.5 tabular-nums">
@@ -319,7 +319,7 @@ export const ReviewFeedbackTab: React.FC<ReviewFeedbackTabProps> = ({
             <div className="rounded-2xl border border-[#C6F0D8] bg-[#F2FBF6] px-5 py-4 flex items-center gap-3">
               <CheckCircle2 className="h-5 w-5 text-[#15803D] shrink-0" />
               <div className="text-xs sm:text-sm text-[#14532D]">
-                <strong>Seluruh 8 Step Risalah telah disetujui.</strong> Tidak ada revisi yang
+                <strong>Seluruh 8 Step Risalah berstatus Approved.</strong> Tidak ada revisi yang
                 diperlukan saat ini.
               </div>
             </div>
@@ -336,7 +336,7 @@ export const ReviewFeedbackTab: React.FC<ReviewFeedbackTabProps> = ({
                     id="section-revision-heading"
                     className="text-sm font-bold text-[#241B2B] font-heading"
                   >
-                    Perlu Tindakan (Perlu Revisi)
+                    Belum Approve • Revisi
                   </h3>
                   <span className="inline-flex items-center rounded-full bg-[#FEF5E7] border border-[#FDE68A] px-2 py-0.5 text-[11px] font-bold text-[#B45309] tabular-nums">
                     {revisionSteps.length}
@@ -386,10 +386,15 @@ export const ReviewFeedbackTab: React.FC<ReviewFeedbackTabProps> = ({
                           </div>
                         </div>
 
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FDE68A] bg-[#FEF5E7] px-3 py-1 text-xs font-semibold text-[#B45309] shrink-0">
-                          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                          <span>Perlu Revisi</span>
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FDE68A] bg-[#FEF5E7] px-3 py-1 text-xs font-semibold text-[#B45309]">
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                            <span>Belum Approve</span>
+                          </span>
+                          <span className="inline-flex items-center rounded-full border border-[#FCD34D] bg-[#FFFBEB] px-2.5 py-1 text-[11px] font-semibold text-[#92400E]">
+                            Revisi
+                          </span>
+                        </div>
                       </div>
 
                       {/* Consolidated Unresolved Feedback Block */}
@@ -504,7 +509,7 @@ export const ReviewFeedbackTab: React.FC<ReviewFeedbackTabProps> = ({
                   id="section-awaiting-heading"
                   className="text-sm font-bold text-[#241B2B] font-heading"
                 >
-                  Menunggu Review
+                  Belum Approve • Belum Direview
                 </h3>
                 <span className="inline-flex items-center rounded-full bg-[#F1EAF8] px-2 py-0.5 text-[11px] font-bold text-[#4B1C75] tabular-nums">
                   {awaitingSteps.length}
@@ -525,9 +530,12 @@ export const ReviewFeedbackTab: React.FC<ReviewFeedbackTabProps> = ({
                         <h4 className="text-sm font-bold text-[#241B2B] font-heading">
                           {step.stepTitle}
                         </h4>
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#E8E1EF] bg-[#F8F5FD] px-2.5 py-0.5 text-[11px] font-semibold text-[#756B7D]">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#DDC9EB] bg-[#F1EAF8] px-2.5 py-0.5 text-[11px] font-semibold text-[#4B1C75]">
                           <Clock className="h-3 w-3 shrink-0" />
-                          <span>Menunggu Review</span>
+                          <span>Belum Approve</span>
+                        </span>
+                        <span className="inline-flex items-center rounded-full border border-[#DDC9EB] bg-[#F8F5FD] px-2 py-0.5 text-[10px] font-semibold text-[#4B1C75]">
+                          Belum Direview
                         </span>
                       </div>
 
@@ -586,7 +594,7 @@ export const ReviewFeedbackTab: React.FC<ReviewFeedbackTabProps> = ({
                         id="section-approved-heading"
                         className="text-sm font-bold text-[#241B2B] font-heading"
                       >
-                        Disetujui
+                        Approved
                       </h3>
                       <span className="inline-flex items-center rounded-full bg-[#E6F8EE] border border-[#C6F0D8] px-2 py-0.5 text-[11px] font-bold text-[#15803D] tabular-nums">
                         {approvedSteps.length} Step
@@ -636,7 +644,7 @@ export const ReviewFeedbackTab: React.FC<ReviewFeedbackTabProps> = ({
 
                           {step.latestApprovalRecord && (
                             <div className="mt-1 text-[11px] text-[#756B7D]">
-                              Disetujui oleh{' '}
+                              Approved oleh{' '}
                               <strong className="font-medium text-[#241B2B]">
                                 {step.latestApprovalRecord.reviewerName}
                               </strong>{' '}
@@ -668,7 +676,7 @@ export const ReviewFeedbackTab: React.FC<ReviewFeedbackTabProps> = ({
           )}
 
           {/* ============================================================== */}
-          {/* SUBORDINATE COLLAPSIBLE: BELUM DIUNGGAH (Transparent 8-Step)   */}
+          {/* SUBORDINATE COLLAPSIBLE: BELUM SUBMIT (Transparent 8-Step)     */}
           {/* ============================================================== */}
           {notUploadedSteps.length > 0 && (
             <section aria-labelledby="section-not-uploaded-heading">
@@ -686,7 +694,7 @@ export const ReviewFeedbackTab: React.FC<ReviewFeedbackTabProps> = ({
                         id="section-not-uploaded-heading"
                         className="text-xs sm:text-sm font-semibold text-[#756B7D]"
                       >
-                        Belum Diunggah
+                        Belum Submit
                       </h3>
                       <span className="inline-flex items-center rounded-full bg-white border border-[#E8E1EF] px-2 py-0.5 text-[11px] font-semibold text-[#756B7D] tabular-nums">
                         {notUploadedSteps.length} Step

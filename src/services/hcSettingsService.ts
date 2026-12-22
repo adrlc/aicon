@@ -1,5 +1,6 @@
 // src/services/hcSettingsService.ts
-// Unified persistence service for Committee HC (Pusat) SLA & Global QCC Schedule Settings.
+// Unified persistence service for Committee HC (Pusat) Jadwal Pendampingan (Periode 1 & 2),
+// Global QCC Event Schedules, and PIC Unit Weekly WhatsApp Notification Contacts.
 // Supports Supabase (if configured), Google Apps Script backend (if configured), and localStorage fallback
 // with instant cross-component and cross-tab reactive synchronization.
 
@@ -12,13 +13,21 @@ import {
 import {
   DEFAULT_HC_QCC_SETTINGS,
   DEFAULT_MAIN_EVENTS,
+  DEFAULT_PENDAMPINGAN_SCHEDULES,
   DEFAULT_STEP_SCHEDULES,
+  DEFAULT_UNIT_PIC_CONTACTS,
+  DEFAULT_WEEKLY_WA_CONFIG,
   type HcQccSettings,
   type MainEventMilestone,
-  type StepScheduleRule
+  type PendampinganWindow,
+  type PeriodPendampinganSchedule,
+  type StepScheduleRule,
+  type UnitPicWaContact,
+  type WeeklyWaConfig
 } from '../types/hcSettings';
 
-export const HC_SETTINGS_STORAGE_KEY = 'aicon_2027_hc_qcc_settings_v1';
+export const HC_SETTINGS_STORAGE_KEY = 'aicon_2027_hc_qcc_settings_v2';
+const LEGACY_STORAGE_KEY = 'aicon_2027_hc_qcc_settings_v1';
 const HC_SETTINGS_EVENT = 'aicon:hc-settings-updated';
 const SUPABASE_SETTINGS_TABLE = 'hc_qcc_settings';
 const SUPABASE_SETTINGS_ROW_ID = 'global_aicon_2027';
@@ -32,6 +41,80 @@ export interface SaveHcSettingsResult {
   warning?: string;
 }
 
+function isValidIsoDate(val: unknown): val is string {
+  return typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim());
+}
+
+function structuredCloneSafe<T>(val: T): T {
+  return JSON.parse(JSON.stringify(val)) as T;
+}
+
+function normalizeWindow(
+  raw: Partial<PendampinganWindow> | undefined,
+  def: PendampinganWindow
+): PendampinganWindow {
+  const startDate = isValidIsoDate(raw?.startDate) ? raw!.startDate.trim() : def.startDate;
+  const endDate = isValidIsoDate(raw?.endDate) ? raw!.endDate.trim() : def.endDate;
+  return {
+    startDate,
+    endDate: endDate >= startDate ? endDate : def.endDate >= startDate ? def.endDate : startDate,
+    requiredApprovedStep: def.requiredApprovedStep
+  };
+}
+
+function normalizePeriodSchedule(
+  raw: Partial<PeriodPendampinganSchedule> | undefined,
+  def: PeriodPendampinganSchedule
+): PeriodPendampinganSchedule {
+  return {
+    periode: def.periode,
+    pendampingan1: normalizeWindow(raw?.pendampingan1, def.pendampingan1),
+    pendampingan2: normalizeWindow(raw?.pendampingan2, def.pendampingan2)
+  };
+}
+
+function normalizeContacts(raw: unknown): UnitPicWaContact[] {
+  const map = new Map<string, UnitPicWaContact>();
+  // Seed defaults first so known PIC test contacts (e.g. Joko / SSF SPIN ON) are always populated
+  // when missing or previously saved with an empty phone number.
+  DEFAULT_UNIT_PIC_CONTACTS.forEach(def => {
+    map.set(def.unit.toUpperCase(), { ...def });
+  });
+
+  if (Array.isArray(raw)) {
+    raw.forEach(item => {
+      if (!item || typeof item !== 'object') return;
+      const obj = item as Partial<UnitPicWaContact>;
+      const unit = String(obj.unit || '').trim();
+      if (!unit) return;
+      const key = unit.toUpperCase();
+      const existing = map.get(key);
+      const savedName = String(obj.picName || '').trim();
+      const savedPhone = String(obj.phone || '').trim();
+      map.set(key, {
+        unit,
+        picName: savedName || existing?.picName || '',
+        phone: savedPhone || existing?.phone || ''
+      });
+    });
+  }
+  return Array.from(map.values()).sort((a, b) => a.unit.localeCompare(b.unit));
+}
+
+function normalizeWeeklyWa(raw: Partial<WeeklyWaConfig> | undefined): WeeklyWaConfig {
+  const rawHour = Number(raw?.sendHourWib);
+  const rawSender = typeof raw?.senderPhone === 'string' ? raw.senderPhone.trim() : '';
+  return {
+    enabled: typeof raw?.enabled === 'boolean' ? raw.enabled : DEFAULT_WEEKLY_WA_CONFIG.enabled,
+    dayOfWeek: 'MONDAY',
+    sendHourWib:
+      Number.isFinite(rawHour) && rawHour >= 0 && rawHour <= 23
+        ? Math.round(rawHour)
+        : DEFAULT_WEEKLY_WA_CONFIG.sendHourWib,
+    senderPhone: rawSender || DEFAULT_WEEKLY_WA_CONFIG.senderPhone
+  };
+}
+
 /**
  * Safely normalizes any partial/external settings payload against defaults.
  */
@@ -40,19 +123,16 @@ export function normalizeHcQccSettings(raw?: Partial<HcQccSettings> | null): HcQ
     return structuredCloneSafe(DEFAULT_HC_QCC_SETTINGS);
   }
 
-  const rawLate = Number(raw.sla?.lateDaysThreshold);
-  const rawWarning = Number(raw.sla?.warningDaysThreshold);
-
-  const lateDaysThreshold =
-    Number.isFinite(rawLate) && rawLate >= 2 ? Math.round(rawLate) : DEFAULT_HC_QCC_SETTINGS.sla.lateDaysThreshold;
-  let warningDaysThreshold =
-    Number.isFinite(rawWarning) && rawWarning >= 1
-      ? Math.round(rawWarning)
-      : DEFAULT_HC_QCC_SETTINGS.sla.warningDaysThreshold;
-
-  if (warningDaysThreshold >= lateDaysThreshold) {
-    warningDaysThreshold = Math.max(1, lateDaysThreshold - 1);
-  }
+  const pendampinganSchedules = {
+    periode1: normalizePeriodSchedule(
+      raw.pendampinganSchedules?.periode1,
+      DEFAULT_PENDAMPINGAN_SCHEDULES.periode1
+    ),
+    periode2: normalizePeriodSchedule(
+      raw.pendampinganSchedules?.periode2,
+      DEFAULT_PENDAMPINGAN_SCHEDULES.periode2
+    )
+  };
 
   const stepSchedules: StepScheduleRule[] = DEFAULT_STEP_SCHEDULES.map(def => {
     const match = Array.isArray(raw.stepSchedules)
@@ -86,28 +166,32 @@ export function normalizeHcQccSettings(raw?: Partial<HcQccSettings> | null): HcQ
       Number.isFinite(Number(raw.conventionYear)) && Number(raw.conventionYear) >= 2024
         ? Number(raw.conventionYear)
         : DEFAULT_HC_QCC_SETTINGS.conventionYear,
-    sla: {
-      lateDaysThreshold,
-      warningDaysThreshold
-    },
+    pendampinganSchedules,
+    unitPicContacts: normalizeContacts(raw.unitPicContacts),
+    weeklyWa: normalizeWeeklyWa(raw.weeklyWa),
+    sla: raw.sla
+      ? {
+          lateDaysThreshold: Number(raw.sla.lateDaysThreshold) || 30,
+          warningDaysThreshold: Number(raw.sla.warningDaysThreshold) || 21
+        }
+      : structuredCloneSafe(DEFAULT_HC_QCC_SETTINGS.sla),
     mainEvents,
     stepSchedules,
-    updatedAt: typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : DEFAULT_HC_QCC_SETTINGS.updatedAt,
-    updatedBy: typeof raw.updatedBy === 'string' && raw.updatedBy ? raw.updatedBy : DEFAULT_HC_QCC_SETTINGS.updatedBy
+    updatedAt:
+      typeof raw.updatedAt === 'string' && raw.updatedAt
+        ? raw.updatedAt
+        : DEFAULT_HC_QCC_SETTINGS.updatedAt,
+    updatedBy:
+      typeof raw.updatedBy === 'string' && raw.updatedBy
+        ? raw.updatedBy
+        : DEFAULT_HC_QCC_SETTINGS.updatedBy
   };
-}
-
-function isValidIsoDate(val: unknown): val is string {
-  return typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim());
-}
-
-function structuredCloneSafe<T>(val: T): T {
-  return JSON.parse(JSON.stringify(val)) as T;
 }
 
 export function readLocalHcSettings(): HcQccSettings {
   try {
-    const raw = localStorage.getItem(HC_SETTINGS_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(HC_SETTINGS_STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return structuredCloneSafe(DEFAULT_HC_QCC_SETTINGS);
     return normalizeHcQccSettings(JSON.parse(raw) as Partial<HcQccSettings>);
   } catch {
@@ -133,7 +217,6 @@ export async function loadHcQccSettings(): Promise<{
   settings: HcQccSettings;
   source: SettingsPersistenceTarget;
 }> {
-  // 1. Try Supabase if configured
   if (isSupabaseConfigured()) {
     try {
       const { data, error } = await supabase
@@ -152,7 +235,6 @@ export async function loadHcQccSettings(): Promise<{
     }
   }
 
-  // 2. Try Google Apps Script backend if configured
   if (isGasBackendConfigured()) {
     try {
       const res = await gasGetCommitteeSettings();
@@ -166,7 +248,6 @@ export async function loadHcQccSettings(): Promise<{
     }
   }
 
-  // 3. Fallback to localStorage / default
   return {
     settings: readLocalHcSettings(),
     source: 'local'
@@ -186,10 +267,8 @@ export async function saveHcQccSettings(
     updatedBy: actorName || 'Committee HC'
   });
 
-  // Always cache locally and notify listeners immediately
   writeLocalHcSettings(normalized);
 
-  // 1. Persist to Supabase if configured
   if (isSupabaseConfigured()) {
     try {
       const { error } = await supabase.from(SUPABASE_SETTINGS_TABLE).upsert(
@@ -209,7 +288,6 @@ export async function saveHcQccSettings(
     }
   }
 
-  // 2. Persist to Google Apps Script backend if configured
   if (isGasBackendConfigured()) {
     try {
       const res = await gasSaveCommitteeSettings({
@@ -224,7 +302,7 @@ export async function saveHcQccSettings(
         settings: normalized,
         persistedTo: 'local',
         warning:
-          'Pengaturan aktif tersimpan di browser lokal. Pastikan Google Apps Script sudah di-redeploy versi terbaru agar tersimpan di server.'
+          'Pengaturan jadwal tersimpan di browser lokal. Pastikan Google Apps Script sudah di-redeploy versi terbaru agar tersimpan di server.'
       };
     } catch {
       return {

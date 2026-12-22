@@ -3,7 +3,7 @@
 // 4 Tabs: Dashboard (Overview + Bottleneck + Prioritas Tindak Lanjut), Monitoring Circle (Grid/List + Read-Only Detail),
 // Rekap Progres (Distribusi, Tren & 8-Step Matrix), and Laporan & Evaluasi (Audit Log, Temuan + CSV/PDF Export).
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -23,21 +23,23 @@ import {
   Clock,
   Compass,
   Copy,
-  Database,
   Download,
   ExternalLink,
   Eye,
+  EyeOff,
   FileText,
   FolderOpen,
-  Globe,
   History,
   Home,
   Info,
+  KeyRound,
   Layers,
   LayoutGrid,
   Lightbulb,
   List,
+  Loader2,
   LogOut,
+  Mail,
   Menu,
   MessageSquare,
   Presentation,
@@ -45,7 +47,7 @@ import {
   Search,
   Settings2,
   ShieldCheck,
-  Sparkles,
+  User,
   Users,
   X
 } from 'lucide-react';
@@ -86,21 +88,28 @@ import {
   subscribeStatusSync
 } from '../../services/realtimeStatusSync';
 import {
+  gasChangePassword,
   gasGetReviewerCircles,
+  gasGetWaGatewayStatus,
+  gasSendWaDirect,
   isGasBackendConfigured,
   type GasEvidenceFile,
-  type GasReviewerCircleItem
+  type GasReviewerCircleItem,
+  type GasWaGatewayStatus
 } from '../../services/gasApi';
 import {
   type BottleneckCode,
   type CircleHealthStatus,
   STEP_TITLES,
   type StepBucketKey,
+  buildCircleMetaTemplateParams,
+  buildWaMeUrl,
   buildWaReminderText,
   countUploadedSteps,
   evaluateCircleBottleneck,
   evaluateCircleHealth,
   exportCirclesToCsv,
+  findUnitPicWaContact,
   formatIsoDateId,
   getCirclePicUnit
 } from './circleHealthUtils';
@@ -110,11 +119,14 @@ import { HcMonthlyMonitoringView } from './HcMonthlyMonitoringView';
 import { HcStepMonitoringView } from './HcStepMonitoringView';
 import { HcAllCirclesView } from './HcAllCirclesView';
 import { HcExecutiveCharts } from './HcExecutiveCharts';
+import { WorkspaceCompactHero } from '../common/WorkspaceCompactHero';
 
 interface CommitteeDashboardProps {
   user: CircleUser;
   onSignOut: () => void;
   onGoToPublic: () => void;
+  isDevelopmentPreview?: boolean;
+  previewRoleLabel?: string;
 }
 
 type CommitteeTab = 'dashboard' | 'monitoring' | 'settings';
@@ -163,7 +175,9 @@ function formatDateTimeId(iso?: string): string {
 export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   user,
   onSignOut,
-  onGoToPublic
+  onGoToPublic,
+  isDevelopmentPreview = false,
+  previewRoleLabel
 }) => {
   const displayName = user.circleName || user.username || 'Komite QCC';
   const initials = getInitials(displayName);
@@ -177,6 +191,8 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   // HC Global Settings (SLA + Global Schedule)
   const [hcSettings, setHcSettings] = useState<HcQccSettings>(() => readLocalHcSettings());
   const [settingsSource, setSettingsSource] = useState<SettingsPersistenceTarget>('local');
+  const [waGatewayStatus, setWaGatewayStatus] = useState<GasWaGatewayStatus | null>(null);
+  const [sendingWaPid, setSendingWaPid] = useState<string | null>(null);
 
   const [circles, setCircles] = useState<GasReviewerCircleItem[]>([]);
   const [assignedPicUnit, setAssignedPicUnit] = useState<string>(() =>
@@ -206,12 +222,132 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 8;
 
-  // Data source toggle: SELALU default ke 'live' (Data Asli Google Sheets) bila backend terhubung!
-  const [dataSourceMode, setDataSourceMode] = useState<'demo' | 'live'>(() =>
-    isGasBackendConfigured() ? 'live' : 'demo'
+  // Data source mode: isolated 'demo' in Development Preview, otherwise 'live' when backend is connected
+  const [dataSourceMode] = useState<'demo' | 'live'>(() =>
+    isDevelopmentPreview ? 'demo' : isGasBackendConfigured() ? 'live' : 'demo'
   );
   const [periodeFilter, setPeriodeFilter] = useState<'ALL' | 'Periode 1' | 'Periode 2'>('ALL');
   const [copiedPid, setCopiedPid] = useState<string | null>(null);
+  const refreshInFlightRef = useRef(false);
+  const signOutTriggeredRef = useRef(false);
+
+  // Account modals (Profil Akun & Ubah Kata Sandi — reusing existing auth.changePassword)
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [oldPassword, setOldPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showOldPw, setShowOldPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [pwSubmitting, setPwSubmitting] = useState(false);
+  const [pwFeedback, setPwFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(
+    null
+  );
+
+  const openPasswordModal = () => {
+    setProfileMenuOpen(false);
+    setMobileMenuOpen(false);
+    setIsProfileModalOpen(false);
+    setPwFeedback(null);
+    setOldPassword('');
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setShowOldPw(false);
+    setShowNewPw(false);
+    setIsPasswordModalOpen(true);
+  };
+
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwFeedback(null);
+
+    if (!oldPassword) {
+      setPwFeedback({ type: 'error', message: 'Masukkan kata sandi saat ini.' });
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPwFeedback({ type: 'error', message: 'Kata sandi baru minimal 6 karakter.' });
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPwFeedback({ type: 'error', message: 'Konfirmasi kata sandi baru tidak cocok.' });
+      return;
+    }
+
+    if (isDevelopmentPreview) {
+      setPwFeedback({
+        type: 'error',
+        message: 'Perubahan kata sandi dinonaktifkan dalam mode Development Preview.'
+      });
+      return;
+    }
+
+    setPwSubmitting(true);
+    const res = await gasChangePassword({
+      userId: user.userId,
+      oldPassword,
+      newPassword
+    });
+    setPwSubmitting(false);
+
+    if (res.ok) {
+      setPwFeedback({
+        type: 'success',
+        message: res.data?.message || 'Kata sandi berhasil diperbarui.'
+      });
+      setOldPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+    } else {
+      setPwFeedback({
+        type: 'error',
+        message: res.error || 'Gagal memperbarui kata sandi. Periksa kata sandi saat ini.'
+      });
+    }
+  };
+
+  // Close sidebar account pop-up when clicking outside or pressing Escape
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target;
+      if (
+        !(target instanceof Element) ||
+        !target.closest('[data-committee-profile-menu="true"]')
+      ) {
+        setProfileMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setProfileMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [profileMenuOpen]);
+
+  // Unified single-flight logout handler shared between header Keluar and sidebar pop-up Keluar
+  const handleSignOut = () => {
+    if (signOutTriggeredRef.current) return;
+    signOutTriggeredRef.current = true;
+    setProfileMenuOpen(false);
+    setMobileMenuOpen(false);
+    try {
+      onSignOut();
+    } finally {
+      setTimeout(() => {
+        signOutTriggeredRef.current = false;
+      }, 600);
+    }
+  };
 
   // Inline Drive preview modal, read-only Version History drawer & Step Review History drawer
   const [previewFile, setPreviewFile] = useState<{
@@ -226,14 +362,29 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     null
   );
 
-  // Load & subscribe to HC SLA + Global Schedule settings
+  // Load & subscribe to HC SLA + Global Schedule settings (isolated local defaults in Development Preview)
   useEffect(() => {
+    if (isDevelopmentPreview) {
+      setHcSettings(readLocalHcSettings());
+      setSettingsSource('local');
+      return;
+    }
+
     let active = true;
     void loadHcQccSettings().then(result => {
       if (!active) return;
       setHcSettings(result.settings);
       setSettingsSource(result.source);
     });
+
+    if (isGasBackendConfigured()) {
+      void gasGetWaGatewayStatus().then(res => {
+        if (!active) return;
+        if (res.ok && res.data) {
+          setWaGatewayStatus(res.data);
+        }
+      });
+    }
 
     const unsubscribe = subscribeHcQccSettings(updated => {
       setHcSettings(updated);
@@ -243,7 +394,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
       active = false;
       unsubscribe();
     };
-  }, []);
+  }, [isDevelopmentPreview]);
 
   // Guard: Committee Unit Usaha cannot access the Settings tab
   useEffect(() => {
@@ -253,7 +404,10 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   }, [isCommitteeHc, activeTab]);
 
   const loadCircles = async (modeOverride?: 'demo' | 'live', silent = false): Promise<boolean> => {
-    const activeMode = modeOverride ?? dataSourceMode;
+    if (!silent && refreshInFlightRef.current) {
+      return false;
+    }
+    const activeMode = isDevelopmentPreview ? 'demo' : (modeOverride ?? dataSourceMode);
 
     if (activeMode === 'demo') {
       setLoading(false);
@@ -272,45 +426,50 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     }
 
     if (!silent) {
+      refreshInFlightRef.current = true;
       setLoading(true);
       setErrorMsg(null);
     }
-    const res = await gasGetReviewerCircles({
-      employeeId: user.leaderEmployeeId || user.username || 'COMMITTEE',
-      role: 'COMMITTEE'
-    });
-    if (!silent) {
-      setLoading(false);
-    }
+    try {
+      const res = await gasGetReviewerCircles({
+        employeeId: user.leaderEmployeeId || user.username || 'COMMITTEE',
+        role: 'COMMITTEE'
+      });
 
-    if (!res.ok || !res.data) {
-      if (!silent) {
-        setErrorMsg(
-          res.error ||
-            'Gagal memuat data Circle Komite dari Google Sheets. Pastikan Google Apps Script sudah di-redeploy versi terbaru.'
-        );
+      if (!res.ok || !res.data) {
+        if (!silent) {
+          setErrorMsg(
+            res.error ||
+              'Gagal memuat data Circle Komite dari Google Sheets. Pastikan Google Apps Script sudah di-redeploy versi terbaru.'
+          );
+        }
+        return false;
       }
-      return false;
-    }
 
-    const backendAssigned = resolvePicUnit(
-      res.data.assignedPicUnit,
-      res.data.assignedPicUnit
-    );
-    const userAssigned = resolvePicUnit(user.lokasi, user.picUnit);
-    const resolvedAssigned = backendAssigned || userAssigned;
-    setAssignedPicUnit(resolvedAssigned);
-    setCircles(res.data.circles);
-    if (res.data.circles.length > 0) {
-      setSelectedPid(prev =>
-        prev && res.data!.circles.some(c => c.participation.participationId === prev)
-          ? prev
-          : res.data!.circles[0].participation.participationId
+      const backendAssigned = resolvePicUnit(
+        res.data.assignedPicUnit,
+        res.data.assignedPicUnit
       );
-    } else {
-      setSelectedPid(null);
+      const userAssigned = resolvePicUnit(user.lokasi, user.picUnit);
+      const resolvedAssigned = backendAssigned || userAssigned;
+      setAssignedPicUnit(resolvedAssigned);
+      setCircles(res.data.circles);
+      if (res.data.circles.length > 0) {
+        setSelectedPid(prev =>
+          prev && res.data!.circles.some(c => c.participation.participationId === prev)
+            ? prev
+            : res.data!.circles[0].participation.participationId
+        );
+      } else {
+        setSelectedPid(null);
+      }
+      return true;
+    } finally {
+      if (!silent) {
+        refreshInFlightRef.current = false;
+        setLoading(false);
+      }
     }
-    return true;
   };
 
   useEffect(() => {
@@ -318,9 +477,9 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     void loadCircles(dataSourceMode);
   }, [user.username, user.lokasi, user.picUnit, dataSourceMode]);
 
-  // Real-time cross-workspace & cross-device Spreadsheet sync in Live mode
+  // Real-time cross-workspace & cross-device Spreadsheet sync in Live mode (never runs in Development Preview)
   useEffect(() => {
-    if (dataSourceMode !== 'live' || !isGasBackendConfigured()) return;
+    if (isDevelopmentPreview || dataSourceMode !== 'live' || !isGasBackendConfigured()) return;
 
     const controller = startResilientBackgroundSync({
       baseIntervalMs: 12000,
@@ -363,7 +522,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
       unsubscribe();
       controller.stop();
     };
-  }, [dataSourceMode, user.username]);
+  }, [dataSourceMode, user.username, isDevelopmentPreview]);
 
   const selectedCircle = useMemo(
     () => circles.find(c => c.participation.participationId === selectedPid) || null,
@@ -413,21 +572,19 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [scopedCircles]);
 
-  // Dynamic Analytics computed from scoped circles using active HC SLA rules
+  // Dynamic Analytics computed from scoped circles (3-status policy based on Approved & Pendampingan Schedule)
   const stats = useMemo(() => {
     const total = scopedCircles.length;
     let selesai = 0;
     let onTrack = 0;
-    let perluPerhatian = 0;
     let terlambat = 0;
     let totalPct = 0;
 
     scopedCircles.forEach(c => {
-      const h = evaluateCircleHealth(c, hcSettings.sla);
+      const h = evaluateCircleHealth(c, hcSettings);
       totalPct += h.progressPct;
       if (h.status === 'SELESAI') selesai += 1;
       else if (h.status === 'ON_TRACK') onTrack += 1;
-      else if (h.status === 'PERLU_PERHATIAN') perluPerhatian += 1;
       else terlambat += 1;
     });
 
@@ -436,29 +593,23 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
       selesai,
       onTrack,
       healthyCount: onTrack + selesai,
-      perluPerhatian,
       terlambat,
       avgProgress: total > 0 ? Math.round(totalPct / total) : 0
     };
-  }, [scopedCircles, hcSettings.sla]);
+  }, [scopedCircles, hcSettings]);
 
-  // Prioritas Tindak Lanjut (sorted by bottleneck urgency)
+  // Prioritas Tindak Lanjut — Khusus Circle berstatus Terlambat (Bottleneck)
   const priorityFollowUps = useMemo(() => {
     return scopedCircles
       .map(circle => ({
         circle,
-        health: evaluateCircleHealth(circle, hcSettings.sla),
-        bottleneck: evaluateCircleBottleneck(circle, hcSettings.sla)
+        health: evaluateCircleHealth(circle, hcSettings),
+        bottleneck: evaluateCircleBottleneck(circle, hcSettings)
       }))
-      .filter(entry => entry.bottleneck.code !== 'SELESAI')
-      .sort((a, b) => {
-        if (a.bottleneck.priorityRank !== b.bottleneck.priorityRank) {
-          return a.bottleneck.priorityRank - b.bottleneck.priorityRank;
-        }
-        return a.health.progressPct - b.health.progressPct;
-      })
-      .slice(0, 5);
-  }, [scopedCircles, hcSettings.sla]);
+      .filter(entry => entry.health.status === 'TERLAMBAT')
+      .sort((a, b) => a.health.approvedSteps - b.health.approvedSteps)
+      .slice(0, 10);
+  }, [scopedCircles, hcSettings]);
 
   // Consolidated 8-Step Review model for selected circle (read-only StepReviewHistoryModal)
   const selectedConsolidatedReviews = useMemo(() => {
@@ -477,7 +628,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
       }
       if (
         statusFilter !== 'ALL' &&
-        evaluateCircleHealth(item, hcSettings.sla).status !== statusFilter
+        evaluateCircleHealth(item, hcSettings).status !== statusFilter
       ) {
         return false;
       }
@@ -493,14 +644,14 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     return [...list].sort((a, b) => {
       if (sortBy === 'progress_desc') {
         return (
-          evaluateCircleHealth(b, hcSettings.sla).progressPct -
-          evaluateCircleHealth(a, hcSettings.sla).progressPct
+          evaluateCircleHealth(b, hcSettings).progressPct -
+          evaluateCircleHealth(a, hcSettings).progressPct
         );
       }
       if (sortBy === 'progress_asc') {
         return (
-          evaluateCircleHealth(a, hcSettings.sla).progressPct -
-          evaluateCircleHealth(b, hcSettings.sla).progressPct
+          evaluateCircleHealth(a, hcSettings).progressPct -
+          evaluateCircleHealth(b, hcSettings).progressPct
         );
       }
       if (sortBy === 'name_asc') {
@@ -512,7 +663,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
         String(b.participation.circleId || '')
       );
     });
-  }, [scopedCircles, searchQuery, departmentFilter, statusFilter, sortBy, hcSettings.sla]);
+  }, [scopedCircles, searchQuery, departmentFilter, statusFilter, sortBy, hcSettings]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -528,38 +679,25 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   // Ranking progres per Circle (diagram batang horizontal)
   const circleProgressRanking = useMemo(() => {
     return scopedCircles
-      .map(c => ({ circle: c, health: evaluateCircleHealth(c, hcSettings.sla) }))
+      .map(c => ({ circle: c, health: evaluateCircleHealth(c, hcSettings) }))
       .sort((a, b) => b.health.progressPct - a.health.progressPct);
-  }, [scopedCircles, hcSettings.sla]);
+  }, [scopedCircles, hcSettings]);
 
-  // Distribusi Posisi Bottleneck (siapa yang sedang menahan progres)
+  // Distribusi Posisi Bottleneck — 3 Status (Selesai, On Track, Terlambat)
   const bottleneckSummary = useMemo(() => {
     const defs: { code: BottleneckCode; label: string; holder: string; color: string }[] = [
-      { code: 'MANDEK_PESERTA', label: 'Terhambat di Peserta', holder: 'Circle', color: '#DC4C5A' },
-      {
-        code: 'MENDEKATI_TENGGAT',
-        label: 'Mendekati Tenggat SLA',
-        holder: 'Circle',
-        color: '#E6A323'
-      },
-      { code: 'REVISI_AKTIF', label: 'Revisi Aktif', holder: 'Circle', color: '#D9820B' },
-      {
-        code: 'MENUNGGU_FASILITATOR',
-        label: 'Menunggu Fasilitator',
-        holder: 'Fasilitator',
-        color: '#8B3FC7'
-      },
-      { code: 'PERSIAPAN_AWAL', label: 'Persiapan Awal', holder: 'Circle', color: '#2599AD' },
-      { code: 'SELESAI', label: 'Selesai / Lulus', holder: '-', color: '#16A36A' }
+      { code: 'SELESAI', label: 'Selesai', holder: '-', color: '#16A36A' },
+      { code: 'ON_TRACK', label: 'On Track', holder: '-', color: '#8B3FC7' },
+      { code: 'TERLAMBAT', label: 'Terlambat', holder: '-', color: '#DC4C5A' }
     ];
     const counts = new Map<BottleneckCode, number>();
     scopedCircles.forEach(c => {
-      const code = evaluateCircleBottleneck(c, hcSettings.sla).code;
+      const code = evaluateCircleBottleneck(c, hcSettings).code;
       counts.set(code, (counts.get(code) || 0) + 1);
     });
     const maxCount = Math.max(1, ...defs.map(d => counts.get(d.code) || 0));
     return defs.map(d => ({ ...d, count: counts.get(d.code) || 0, maxCount }));
-  }, [scopedCircles, hcSettings.sla]);
+  }, [scopedCircles, hcSettings]);
 
   const openCircleDetail = (pid: string) => {
     setSelectedPid(pid);
@@ -583,13 +721,63 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleSendWaToUnitPic = async (circle: GasReviewerCircleItem, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const circleUnit = getCirclePicUnit(circle) || picUnitLabel;
+    const contact = findUnitPicWaContact(circleUnit, hcSettings);
+    const text = buildWaReminderText(circle, circleUnit, displayName, hcSettings);
+    const pid = circle.participation.participationId;
+
+    if (waGatewayStatus?.configured && contact?.phone) {
+      setSendingWaPid(pid);
+      try {
+        const isMeta = waGatewayStatus.provider === 'meta_cloud';
+        const res = await gasSendWaDirect({
+          phone: contact.phone,
+          message: text,
+          unit: circleUnit,
+          picName: contact.picName,
+          actorName: displayName,
+          ...(isMeta
+            ? {
+                templateParams:
+                  waGatewayStatus.metaTemplateName === 'hello_world'
+                    ? []
+                    : buildCircleMetaTemplateParams(
+                        circle,
+                        circleUnit,
+                        hcSettings,
+                        contact.picName
+                      )
+              }
+            : {})
+        });
+        if (res.ok) {
+          setNotice(
+            `Notifikasi WA otomatis terkirim ke PIC ${circleUnit} (${contact.picName || contact.phone}).`
+          );
+        } else {
+          setNotice(
+            `Gagal kirim via WA Gateway: ${res.error || 'Terjadi kesalahan'}. Gunakan tombol wa.me atau cek tab Jadwal & Notif WA.`
+          );
+        }
+      } finally {
+        setSendingWaPid(null);
+      }
+      return;
+    }
+
+    const url = buildWaMeUrl(contact?.phone, text);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   const handleCopyWaReminder = async (
     circle: GasReviewerCircleItem,
     e?: React.MouseEvent
   ) => {
     if (e) e.stopPropagation();
     const circleUnit = getCirclePicUnit(circle) || picUnitLabel;
-    const text = buildWaReminderText(circle, circleUnit, displayName, hcSettings.sla);
+    const text = buildWaReminderText(circle, circleUnit, displayName, hcSettings);
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(text);
@@ -617,7 +805,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   };
 
   const handleExportCsv = () => {
-    exportCirclesToCsv(scopedCircles, hcSettings.sla, picUnitLabel);
+    exportCirclesToCsv(scopedCircles, hcSettings, picUnitLabel);
     setNotice(`File CSV monitoring Komite QCC (${picUnitLabel}) berhasil diunduh.`);
   };
 
@@ -626,7 +814,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
       dashboard: {
         title: isCommitteeHc ? 'Dashboard Committee HC (Pusat)' : 'Dashboard Komite QCC Unit',
         subtitle: isCommitteeHc
-          ? 'Monitoring progres Circle lintas seluruh Unit Usaha dan kendali ketentuan SLA AICON 2027.'
+          ? 'Monitoring progres 3 status lintas Unit Usaha dan pengaturan Jadwal Pendampingan & Notif WA.'
           : 'Monitoring progres Circle sesuai penugasan PIC Unit AICON 2027.',
         icon: <Users className="h-5 w-5" />
       },
@@ -639,12 +827,12 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
             : 'Monitoring Circle',
         subtitle: isCommitteeHc
           ? 'Analisa Per Bulan, Distribusi Per Step (0/8–8/8), dan Data All Circle seluruh Unit Usaha.'
-          : 'Pantau seluruh Circle binaan unit, deteksi bottleneck, dan periksa Risalah 8-Step (Read-Only).',
+          : 'Pantau seluruh Circle binaan unit, deteksi status terlambat, dan periksa Risalah 8-Step (Read-Only).',
         icon: <Layers className="h-5 w-5" />
       },
       settings: {
-        title: 'Pengaturan Jadwal & Ketentuan SLA',
-        subtitle: 'Atur batas hari keterlambatan, peringatan dini, jadwal event utama, dan deadline Step 1–8.',
+        title: 'Pengaturan Jadwal & Notif WA',
+        subtitle: 'Atur Jadwal Pendampingan Periode 1 & 2, agenda utama, dan kontak WA mingguan PIC Unit.',
         icon: <Settings2 className="h-5 w-5" />
       }
     };
@@ -654,7 +842,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
       ? [
           { id: 'dashboard', label: 'Dashboard HC', icon: Home },
           { id: 'monitoring', label: 'Monitoring Circle', icon: Layers },
-          { id: 'settings', label: 'Jadwal & SLA', icon: Settings2 }
+          { id: 'settings', label: 'Jadwal & Notif WA', icon: Settings2 }
         ]
       : [
           { id: 'dashboard', label: 'Dashboard', icon: Home },
@@ -663,18 +851,37 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
 
   const renderSidebarContent = (isMobile = false) => (
     <div className="relative flex flex-col h-full bg-[#4B1C75] text-white overflow-hidden select-none">
+      {/* Subtle decorative bottom polygon backdrop */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 240 160"
+        className="pointer-events-none absolute inset-x-0 bottom-0 w-full h-40 opacity-60"
+        fill="none"
+      >
+        <path
+          d="M 10 160 L 116 32 L 240 32"
+          stroke="#C5A4DD"
+          strokeOpacity="0.45"
+          strokeWidth="1.5"
+        />
+        <polygon points="10,160 116,32 240,32 240,160" fill="#3D155F" fillOpacity="0.45" />
+      </svg>
+
       {/* Top Brand */}
-      <div className="px-5 pt-6 pb-4 flex items-center justify-between">
+      <div className="relative z-10 shrink-0 px-5 pt-6 pb-4 flex items-center justify-between">
         <div>
           <AiconLogo variant="light" height={22} showYear />
           <div className="text-[11px] font-medium text-white/75 mt-1.5 tracking-wide">
-            ADR Innovation Convention
+            {isCommitteeHc ? 'Committee HC · Pusat' : 'Komite QCC · Monitoring Unit'}
           </div>
         </div>
         {isMobile && (
           <button
             type="button"
-            onClick={() => setMobileMenuOpen(false)}
+            onClick={() => {
+              setProfileMenuOpen(false);
+              setMobileMenuOpen(false);
+            }}
             className="p-1.5 rounded-lg text-white/75 hover:bg-white/10 hover:text-white"
             aria-label="Tutup menu"
           >
@@ -683,8 +890,11 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
         )}
       </div>
 
-      {/* Navigation */}
-      <nav className="px-3 space-y-1.5 relative z-10">
+      {/* Navigation (flex-1 with internal scroll on short viewports) */}
+      <nav
+        className="relative z-10 flex-1 min-h-0 overflow-y-auto px-3 py-1 space-y-1.5"
+        aria-label="Navigasi Komite QCC"
+      >
         {sidebarNavItems.map(item => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -693,6 +903,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
               key={item.id}
               type="button"
               onClick={() => {
+                setProfileMenuOpen(false);
                 if (item.id === 'monitoring') {
                   openMonitoringDirectory();
                 } else if (item.id === 'settings') {
@@ -726,82 +937,9 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
         })}
       </nav>
 
-      {/* Bottom: User Profile Block + Konteks Penugasan Card */}
-      <div className="mt-auto relative pt-6 pb-5 px-3.5 space-y-3">
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 240 160"
-          className="pointer-events-none absolute inset-x-0 bottom-0 w-full h-40 opacity-60"
-          fill="none"
-        >
-          <path
-            d="M 10 160 L 116 32 L 240 32"
-            stroke="#C5A4DD"
-            strokeOpacity="0.45"
-            strokeWidth="1.5"
-          />
-          <polygon points="10,160 116,32 240,32 240,160" fill="#3D155F" fillOpacity="0.45" />
-        </svg>
-
-        {/* User Profile Block (above Konteks Penugasan) */}
-        <div className="relative z-10">
-          {profileMenuOpen && (
-            <div className="mb-2 rounded-xl bg-[#32114E] border border-white/15 p-1.5 shadow-xl space-y-1">
-              <div className="px-2.5 py-1.5 text-[11px] text-white/65 font-mono border-b border-white/10 truncate">
-                User: {user.username}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setProfileMenuOpen(false);
-                  onGoToPublic();
-                }}
-                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-white/90 hover:bg-white/10"
-              >
-                <Globe className="h-3.5 w-3.5 text-[#DDC9EB]" />
-                <span>Kembali ke Website</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setProfileMenuOpen(false);
-                  onSignOut();
-                }}
-                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-200 hover:bg-rose-500/20"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>Keluar Akun</span>
-              </button>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setProfileMenuOpen(prev => !prev)}
-            className="w-full flex items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-white/10 transition-colors text-left"
-          >
-            <div className="h-10 w-10 rounded-full bg-white/15 border border-white/25 flex items-center justify-center text-sm font-bold text-white shrink-0">
-              {initials}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-bold text-white truncate">{displayName}</div>
-              <span className="inline-flex items-center rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold text-white/95 mt-0.5 whitespace-nowrap">
-                {isCommitteeHc ? 'Committee HC (Pusat)' : 'Komite Unit Usaha'}
-              </span>
-              <div className="text-[10px] text-white/80 truncate mt-0.5">
-                {isCommitteeHc ? 'Lintas Unit · SLA Read & Write' : 'Monitoring · SLA Read-Only'}
-              </div>
-              <div className="text-[10px] text-white/65 truncate">PIC: {picUnitLabel}</div>
-            </div>
-            <ChevronDown
-              className={`h-4 w-4 text-white/70 shrink-0 transition-transform ${
-                profileMenuOpen ? 'rotate-180' : ''
-              }`}
-            />
-          </button>
-        </div>
-
-        <div className="relative z-10 rounded-2xl bg-[#3D155F]/85 border border-white/15 p-3.5 space-y-2.5">
+      {/* Konteks Penugasan Card (preserved intact above bottom User Account Footer) */}
+      <div className="relative z-10 shrink-0 px-3.5 pt-2 pb-3">
+        <div className="rounded-2xl bg-[#3D155F]/85 border border-white/15 p-3.5 space-y-2.5">
           <div className="flex items-center gap-2 text-xs font-bold text-white border-b border-white/15 pb-2">
             <Compass className="h-4 w-4 text-[#DDC9EB]" />
             <span>Konteks Penugasan</span>
@@ -814,7 +952,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="text-[#F1EAF8]/80">Peran</span>
               <span className="font-bold text-white">
-                {isCommitteeHc ? 'HC Pusat (R/W SLA)' : 'Unit (Read-Only)'}
+                {isCommitteeHc ? 'HC Pusat (R/W Jadwal)' : 'Unit (Read-Only)'}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
@@ -827,6 +965,105 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Bottom-Aligned User Account Footer + Circle Workspace-style White Pop-up */}
+      <div
+        data-committee-profile-menu="true"
+        className="relative z-20 shrink-0 border-t border-white/12 px-3.5 py-3"
+      >
+        {profileMenuOpen && (
+          <div
+            role="menu"
+            aria-label="Menu akun pengguna"
+            className="absolute bottom-full left-3 right-3 mb-2 z-50 rounded-2xl border border-[#E8E1EF] bg-white shadow-[0_14px_38px_-12px_rgba(36,27,43,0.28)] p-2 text-[#241B2B]"
+          >
+            <div className="px-3 py-2 border-b border-[#E8E1EF] mb-1">
+              <p className="text-xs font-bold text-[#241B2B] truncate">{displayName}</p>
+              <p className="text-[11px] text-[#756B7D] truncate">
+                {user.email ? user.email : `NIP / User: ${user.username}`}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                setMobileMenuOpen(false);
+                setIsProfileModalOpen(true);
+              }}
+              className="w-full min-h-[40px] lg:min-h-0 flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#241B2B] hover:bg-[#F8F5FC] hover:text-[#32114E] transition-colors cursor-pointer"
+            >
+              <User className="h-4 w-4 text-[#4B1C75] shrink-0" />
+              <span>Profil Akun</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={openPasswordModal}
+              className="w-full min-h-[40px] lg:min-h-0 flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#241B2B] hover:bg-[#F8F5FC] hover:text-[#32114E] transition-colors cursor-pointer"
+            >
+              <KeyRound className="h-4 w-4 text-[#4B1C75] shrink-0" />
+              <span>Ubah Kata Sandi</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                setMobileMenuOpen(false);
+                onGoToPublic();
+              }}
+              className="w-full min-h-[40px] lg:min-h-0 flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#241B2B] hover:bg-[#F8F5FC] hover:text-[#32114E] transition-colors cursor-pointer"
+            >
+              <ExternalLink className="h-4 w-4 text-[#4B1C75] shrink-0" />
+              <span>Website AICON</span>
+            </button>
+
+            <div className="my-1 border-t border-[#E8E1EF]" />
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={handleSignOut}
+              className="w-full min-h-[40px] lg:min-h-0 flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#DC4C5A] hover:bg-[#FDECEF] transition-colors cursor-pointer"
+            >
+              <LogOut className="h-4 w-4 shrink-0" />
+              <span>Keluar (Sign Out)</span>
+            </button>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setProfileMenuOpen(prev => !prev)}
+          aria-expanded={profileMenuOpen}
+          aria-haspopup="menu"
+          className={`w-full flex items-center justify-between gap-2.5 rounded-xl p-1.5 transition-colors text-left cursor-pointer ${
+            profileMenuOpen ? 'bg-white/12' : 'hover:bg-[#3D155F]'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="h-9 w-9 rounded-full bg-[#8B3FC7] border border-white/25 text-white text-xs font-bold flex items-center justify-center shrink-0">
+              {initials}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-white uppercase truncate">{displayName}</p>
+              <p className="text-[11px] text-[#F1EAF8]/85 truncate">
+                {isCommitteeHc ? 'Committee HC (Pusat)' : 'Komite Unit Usaha'}
+              </p>
+              <p className="text-[10px] text-white/65 truncate">PIC: {picUnitLabel}</p>
+            </div>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 text-white/80 shrink-0 transition-transform duration-200 ${
+              profileMenuOpen ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
       </div>
     </div>
   );
@@ -843,7 +1080,10 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
         <div className="fixed inset-0 z-50 lg:hidden flex" role="dialog" aria-modal="true">
           <div
             className="fixed inset-0 bg-[#241B2B]/50 backdrop-blur-xs"
-            onClick={() => setMobileMenuOpen(false)}
+            onClick={() => {
+              setProfileMenuOpen(false);
+              setMobileMenuOpen(false);
+            }}
           />
           <div className="relative w-[264px] max-w-[82vw] h-full shadow-2xl">
             {renderSidebarContent(true)}
@@ -853,6 +1093,35 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
 
       {/* Right Main Area */}
       <div className="flex-1 min-w-0 flex flex-col pb-20 lg:pb-0">
+        {/* Development Preview Isolation Banner (Development/Staging Only) */}
+        {isDevelopmentPreview && (
+          <div
+            role="status"
+            className="bg-[#32114E] text-white px-4 sm:px-6 lg:px-8 py-2.5 border-b border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-md bg-white/15 border border-white/25 px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider">
+                Development Preview
+              </span>
+              <span className="font-semibold text-white">
+                {previewRoleLabel ||
+                  (isCommitteeHc
+                    ? 'Central Committee - Human Capital'
+                    : 'Business Unit Committee')}
+              </span>
+              <span className="text-white/75">
+                · Mode simulasi data lokal (terisolasi dari data live)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 px-2.5 py-1 text-[11px] font-bold text-white transition-colors cursor-pointer"
+            >
+              Keluar Preview
+            </button>
+          </div>
+        )}
         {/* Topbar */}
         <header className="sticky top-0 z-20 h-[68px] bg-white/95 backdrop-blur-xs border-b border-[#E8E1EF] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -885,7 +1154,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
               onChange={val => setPeriodeFilter(val as 'ALL' | 'Periode 1' | 'Periode 2')}
               ariaLabel="Filter Periode QCC"
               alignMenu="right"
-              className="hidden sm:block w-36"
+              className="w-[128px] sm:w-36"
               buttonClassName="!h-9 !rounded-full !text-xs !font-bold !bg-[#F8F5FC]"
               options={[
                 { value: 'ALL', label: 'Semua Periode' },
@@ -893,55 +1162,6 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                 { value: 'Periode 2', label: 'Periode 2' }
               ]}
             />
-
-            <button
-              type="button"
-              onClick={() => {
-                if (dataSourceMode === 'demo') {
-                  if (!isGasBackendConfigured()) {
-                    setNotice(
-                      isCommitteeHc
-                        ? 'Backend Google Sheets belum dikonfigurasi, tetap menampilkan Simulasi Lintas Unit HC.'
-                        : 'Backend Google Sheets belum dikonfigurasi, tetap menampilkan Simulasi Unit.'
-                    );
-                    return;
-                  }
-                  setDetailPid(null);
-                  setDataSourceMode('live');
-                  setNotice('Beralih ke Data Live Google Sheets.');
-                } else {
-                  setDetailPid(null);
-                  setDataSourceMode('demo');
-                  setNotice(
-                    isCommitteeHc
-                      ? 'Menampilkan data simulasi Committee HC lintas unit.'
-                      : 'Menampilkan data simulasi Unit SSF SPIN ON.'
-                  );
-                }
-              }}
-              title={
-                dataSourceMode === 'demo'
-                  ? 'Sedang menampilkan data simulasi. Klik untuk beralih ke Data Live Google Sheets.'
-                  : 'Sedang menampilkan Data Live Google Sheets. Klik untuk preview data simulasi.'
-              }
-              className={`h-9 px-3 rounded-full border inline-flex items-center justify-center gap-1.5 text-xs font-bold transition-colors ${
-                dataSourceMode === 'demo'
-                  ? 'border-[#DDC9EB] bg-[#F1EAF8] text-[#4B1C75] hover:bg-[#E7D8F5]'
-                  : 'border-[#BBF7D0] bg-[#E8F8F0] text-[#15803D] hover:bg-[#DCFCE7]'
-              }`}
-            >
-              {dataSourceMode === 'demo' ? (
-                <>
-                  <Sparkles className="h-3.5 w-3.5 text-[#8B3FC7] shrink-0" />
-                  <span className="hidden md:inline">Simulasi</span>
-                </>
-              ) : (
-                <>
-                  <Database className="h-3.5 w-3.5 text-[#16A36A] shrink-0" />
-                  <span className="hidden md:inline">Data Live</span>
-                </>
-              )}
-            </button>
 
             {isCommitteeHc && (
               <UbeSelect
@@ -960,36 +1180,25 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                 ]}
               />
             )}
+
             <button
               type="button"
               onClick={() => void loadCircles()}
               disabled={loading}
-              title={
-                dataSourceMode === 'demo'
-                  ? 'Muat ulang data simulasi'
-                  : 'Refresh data real dari Google Sheets'
-              }
-              className="h-9 w-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
+              title="Refresh data monitoring terbaru"
+              aria-label="Refresh data monitoring terbaru"
+              className="h-9 w-9 sm:w-auto sm:px-3.5 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] active:bg-[#E8DAF4] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] focus-visible:ring-offset-2"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              <span className="hidden xl:inline">Refresh</span>
+              <span className="hidden md:inline">Refresh</span>
             </button>
 
             <button
               type="button"
-              onClick={onGoToPublic}
-              title="Kembali ke Website AICON 2027"
-              className="h-9 w-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
-            >
-              <Globe className="h-4 w-4" />
-              <span className="hidden xl:inline">Website</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onSignOut}
+              onClick={handleSignOut}
               title="Keluar"
-              className="h-9 px-3 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
+              aria-label="Keluar"
+              className="h-9 w-9 sm:w-auto sm:px-3.5 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] active:bg-[#FAD2DA] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC4C5A] focus-visible:ring-offset-2"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Keluar</span>
@@ -1023,7 +1232,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
         )}
 
         {/* Main Workspace Container */}
-        <main className="flex-1 w-full max-w-[1440px] mx-auto p-4 sm:p-6 lg:p-7 space-y-5">
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-6 lg:pb-7 space-y-4">
           {errorMsg ? (
             <div className="max-w-lg mx-auto rounded-2xl border border-[#FECDD3] bg-white p-8 text-center space-y-3 shadow-2xs">
               <div className="h-12 w-12 rounded-2xl bg-[#FDECEF] text-[#DC4C5A] flex items-center justify-center mx-auto">
@@ -1040,191 +1249,101 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
             </div>
           ) : activeTab === 'dashboard' ? (
             /* ======================== TAB 1: DASHBOARD KOMITE QCC ======================== */
-            <div className="space-y-5">
-              {/* Hero Banner */}
-              <section className="relative rounded-2xl overflow-hidden shadow-md shadow-[#4B1C75]/15 min-h-[168px] sm:min-h-[192px] flex items-center bg-gradient-to-r from-[#32114E] via-[#4B1C75] to-[#3D155F] p-6 sm:p-8">
-                {/* Restrained Primary Geometric Parallelograms */}
-                <svg
-                  className="pointer-events-none absolute inset-0 h-full w-full"
-                  viewBox="0 0 1120 260"
-                  fill="none"
-                  preserveAspectRatio="xMaxYMid slice"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M880 268L982 14H1082L980 268Z"
-                    fill="#A77BCB"
-                    fillOpacity="0.10"
-                    stroke="#DDC9EB"
-                    strokeOpacity="0.32"
-                    strokeWidth="1.5"
+            <div className="space-y-4">
+              {(() => {
+                const kpiStatCards = (
+                  <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+                    <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 shadow-2xs flex flex-col justify-between gap-1.5">
+                      <div className="flex items-center gap-2">
+                        <div className="h-8 w-8 rounded-lg bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0">
+                          <Users className="h-4 w-4" />
+                        </div>
+                        <span className="text-2xl font-extrabold text-[#241B2B] leading-none tabular-nums">
+                          {stats.total}
+                        </span>
+                        <span className="text-[11px] font-bold text-[#241B2B] leading-tight">
+                          {isCommitteeHc ? 'Total Circle' : 'Total Circle Unit'}
+                        </span>
+                      </div>
+                      <div className="text-[10.5px] text-[#756B7D] leading-snug truncate">
+                        {picUnitLabel}
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 shadow-2xs flex flex-col justify-between gap-1.5">
+                      <div className="flex items-center gap-2">
+                        <div className="h-8 w-8 rounded-lg bg-[#E8F8F0] text-[#16A36A] flex items-center justify-center shrink-0">
+                          <Award className="h-4 w-4" />
+                        </div>
+                        <span className="text-2xl font-extrabold text-[#16A36A] leading-none tabular-nums">
+                          {stats.selesai}
+                        </span>
+                        <span className="text-[11px] font-bold text-[#241B2B] leading-tight">
+                          Selesai
+                        </span>
+                      </div>
+                      <div className="text-[10.5px] text-[#756B7D] leading-snug">
+                        8/8 Step Approved
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 shadow-2xs flex flex-col justify-between gap-1.5">
+                      <div className="flex items-center gap-2">
+                        <div className="h-8 w-8 rounded-lg bg-[#F1EAF8] text-[#8B3FC7] flex items-center justify-center shrink-0">
+                          <CheckCircle2 className="h-4 w-4" />
+                        </div>
+                        <span className="text-2xl font-extrabold text-[#8B3FC7] leading-none tabular-nums">
+                          {stats.onTrack}
+                        </span>
+                        <span className="text-[11px] font-bold text-[#241B2B] leading-tight">
+                          On Track
+                        </span>
+                      </div>
+                      <div className="text-[10.5px] text-[#756B7D] leading-snug">
+                        Sesuai Jadwal Pendampingan
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 shadow-2xs flex flex-col justify-between gap-1.5">
+                      <div className="flex items-center gap-2">
+                        <div className="h-8 w-8 rounded-lg bg-[#FDECEF] text-[#DC4C5A] flex items-center justify-center shrink-0">
+                          <AlertTriangle className="h-4 w-4" />
+                        </div>
+                        <span className="text-2xl font-extrabold text-[#DC4C5A] leading-none tabular-nums">
+                          {stats.terlambat}
+                        </span>
+                        <span className="text-[11px] font-bold text-[#241B2B] leading-tight">
+                          Terlambat
+                        </span>
+                      </div>
+                      <div className="text-[10.5px] text-[#756B7D] leading-snug">
+                        Lewat Tenggat Pendampingan
+                      </div>
+                    </div>
+                  </section>
+                );
+
+                return isCommitteeHc ? (
+                  <HcExecutiveCharts
+                    scopedCircles={scopedCircles}
+                    allCircles={circles}
+                    settings={hcSettings}
+                    unitFilter={unitFilter}
+                    isCommitteeHc={isCommitteeHc}
+                    afterStepSlot={kpiStatCards}
+                    onSelectUnitFilter={(u) => setUnitFilter(u)}
+                    onSelectStepFilter={(bucket) => {
+                      setHcPreselectedStep(bucket);
+                      setHcMonitoringSubView('all');
+                      setDetailPid(null);
+                      setActiveTab('monitoring');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
                   />
-                  <path
-                    d="M982 268L1054 88H1134L1062 268Z"
-                    fill="#C5A4DD"
-                    fillOpacity="0.12"
-                    stroke="#F1EAF8"
-                    strokeOpacity="0.38"
-                    strokeWidth="1.5"
-                  />
-                </svg>
-
-                <div className="relative z-10 max-w-xl space-y-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.16em] text-white/85 uppercase">
-                      <span className="h-[2px] w-6 bg-white/80 rounded-full" />
-                      <span>ADR INNOVATION CONVENTION 2027</span>
-                    </div>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-white/15 border border-white/25 px-2.5 py-0.5 text-[10px] font-bold text-white">
-                      {isCommitteeHc ? (
-                        <>
-                          <ShieldCheck className="h-3 w-3" />
-                          <span>Committee HC · Read &amp; Write SLA</span>
-                        </>
-                      ) : (
-                        <>
-                          <Eye className="h-3 w-3" />
-                          <span>Monitoring Unit · SLA Read-Only</span>
-                        </>
-                      )}
-                    </span>
-                  </div>
-                  <h2 className="text-2xl sm:text-[30px] font-extrabold text-white tracking-tight leading-tight">
-                    {isCommitteeHc
-                      ? 'Committee HC (Pusat) — Kontrol & Monitoring QCC'
-                      : 'Komite QCC — Monitoring Unit'}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-white/90 leading-relaxed max-w-lg">
-                    {isCommitteeHc ? (
-                      <>
-                        Pantau progres 8-Step seluruh Circle lintas Unit Usaha (cakupan:{' '}
-                        <strong className="text-white">{picUnitLabel}</strong>) dan kelola jadwal
-                        serta ketentuan SLA konvensi AICON 2027.
-                      </>
-                    ) : (
-                      <>
-                        Pantau progres 8-Step, deteksi posisi bottleneck, dan tindak lanjuti Circle
-                        pada unit <strong className="text-white">{picUnitLabel}</strong> secara
-                        real-time.
-                      </>
-                    )}
-                  </p>
-                </div>
-              </section>
-
-              {/* Active HC SLA Info Banner (Read-Only for Unit Usaha, Quick Link for Committee HC) */}
-              <HcSlaReadOnlyBanner
-                settings={hcSettings}
-                isHcRole={isCommitteeHc}
-                onOpenSettings={isCommitteeHc ? openHcSettings : undefined}
-              />
-
-              {/* 5 KPI Stat Cards: Total, Selesai (Hijau), On Track (Ube), Perlu Perhatian (Jingga), Terlambat (Merah) */}
-              <section className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3">
-                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 shadow-2xs flex flex-col justify-between gap-1.5">
-                  <div className="flex items-center gap-2">
-                    <div className="h-8 w-8 rounded-lg bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0">
-                      <Users className="h-4 w-4" />
-                    </div>
-                    <span className="text-2xl font-extrabold text-[#241B2B] leading-none tabular-nums">
-                      {stats.total}
-                    </span>
-                    <span className="text-[11px] font-bold text-[#241B2B] leading-tight">
-                      {isCommitteeHc ? 'Total Circle' : 'Total Circle Unit'}
-                    </span>
-                  </div>
-                  <div className="text-[10.5px] text-[#756B7D] leading-snug truncate">
-                    {picUnitLabel}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 shadow-2xs flex flex-col justify-between gap-1.5">
-                  <div className="flex items-center gap-2">
-                    <div className="h-8 w-8 rounded-lg bg-[#E8F8F0] text-[#16A36A] flex items-center justify-center shrink-0">
-                      <Award className="h-4 w-4" />
-                    </div>
-                    <span className="text-2xl font-extrabold text-[#16A36A] leading-none tabular-nums">
-                      {stats.selesai}
-                    </span>
-                    <span className="text-[11px] font-bold text-[#241B2B] leading-tight">
-                      Selesai
-                    </span>
-                  </div>
-                  <div className="text-[10.5px] text-[#756B7D] leading-snug">
-                    8/8 Step &amp; Lulus
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 shadow-2xs flex flex-col justify-between gap-1.5">
-                  <div className="flex items-center gap-2">
-                    <div className="h-8 w-8 rounded-lg bg-[#F1EAF8] text-[#8B3FC7] flex items-center justify-center shrink-0">
-                      <CheckCircle2 className="h-4 w-4" />
-                    </div>
-                    <span className="text-2xl font-extrabold text-[#8B3FC7] leading-none tabular-nums">
-                      {stats.onTrack}
-                    </span>
-                    <span className="text-[11px] font-bold text-[#241B2B] leading-tight">
-                      On Track
-                    </span>
-                  </div>
-                  <div className="text-[10.5px] text-[#756B7D] leading-snug tabular-nums">
-                    Berprogres / &lt; {hcSettings.sla.warningDaysThreshold} hr
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 shadow-2xs flex flex-col justify-between gap-1.5">
-                  <div className="flex items-center gap-2">
-                    <div className="h-8 w-8 rounded-lg bg-[#FEF5E7] text-[#D9820B] flex items-center justify-center shrink-0">
-                      <Clock className="h-4 w-4" />
-                    </div>
-                    <span className="text-2xl font-extrabold text-[#D9820B] leading-none tabular-nums">
-                      {stats.perluPerhatian}
-                    </span>
-                    <span className="text-[11px] font-bold text-[#241B2B] leading-tight">
-                      Perlu Perhatian
-                    </span>
-                  </div>
-                  <div className="text-[10.5px] text-[#756B7D] leading-snug tabular-nums">
-                    Revisi / &ge; {hcSettings.sla.warningDaysThreshold} hr
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-[#E8E1EF] bg-white p-3.5 shadow-2xs flex flex-col justify-between gap-1.5 col-span-2 sm:col-span-1">
-                  <div className="flex items-center gap-2">
-                    <div className="h-8 w-8 rounded-lg bg-[#FDECEF] text-[#DC4C5A] flex items-center justify-center shrink-0">
-                      <AlertTriangle className="h-4 w-4" />
-                    </div>
-                    <span className="text-2xl font-extrabold text-[#DC4C5A] leading-none tabular-nums">
-                      {stats.terlambat}
-                    </span>
-                    <span className="text-[11px] font-bold text-[#241B2B] leading-tight">
-                      Terlambat
-                    </span>
-                  </div>
-                  <div className="text-[10.5px] text-[#756B7D] leading-snug tabular-nums">
-                    &gt; {hcSettings.sla.lateDaysThreshold} hr belum upload (0/8)
-                  </div>
-                </div>
-              </section>
-
-              {/* Executive Charts: Monthly Upload Bar, Unit Performance Stacked Bar, 8-Step Distribution (Khusus Committee HC) */}
-              {isCommitteeHc && (
-                <HcExecutiveCharts
-                  scopedCircles={scopedCircles}
-                  allCircles={circles}
-                  sla={hcSettings.sla}
-                  unitFilter={unitFilter}
-                  isCommitteeHc={isCommitteeHc}
-                  onSelectUnitFilter={(u) => setUnitFilter(u)}
-                  onSelectStepFilter={(bucket) => {
-                    setHcPreselectedStep(bucket);
-                    setHcMonitoringSubView('all');
-                    setDetailPid(null);
-                    setActiveTab('monitoring');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                />
-              )}
+                ) : (
+                  kpiStatCards
+                );
+              })()}
 
               {/* Prioritas Tindak Lanjut (Bottleneck Follow-Up Panel) */}
               <section className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4">
@@ -1247,19 +1366,13 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
 
                 {priorityFollowUps.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-[#BBF7D0] bg-[#F0FDF4] p-6 text-center text-xs font-semibold text-[#15803D]">
-                    Seluruh Circle pada unit {picUnitLabel} telah selesai dan lulus review.
+                    Tidak ada Circle berstatus Terlambat pada {picUnitLabel}.
                   </div>
                 ) : (
                   <div className="divide-y divide-[#E8E1EF]">
-                    {priorityFollowUps.map(({ circle, bottleneck }) => {
+                    {priorityFollowUps.map(({ circle, health }) => {
                       const pid = circle.participation.participationId;
-                      const isCopied = copiedPid === pid;
-                      const iconBg =
-                        bottleneck.code === 'MANDEK_PESERTA'
-                          ? 'bg-[#FDECEF] text-[#DC4C5A]'
-                          : bottleneck.code === 'REVISI_AKTIF'
-                          ? 'bg-[#FEF5E7] text-[#D9820B]'
-                          : 'bg-[#F1EAF8] text-[#4B1C75]';
+                      const circleUnit = getCirclePicUnit(circle) || picUnitLabel;
 
                       return (
                         <div
@@ -1267,53 +1380,45 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                           onClick={() => openCircleDetail(pid)}
                           className="py-3 first:pt-1 last:pb-1 flex items-center gap-3 hover:bg-[#F8F5FC] rounded-xl px-2 -mx-2 transition-colors cursor-pointer group"
                         >
-                          <div
-                            className={`h-9 w-9 rounded-full flex items-center justify-center shrink-0 ${iconBg}`}
-                          >
-                            {bottleneck.code === 'MANDEK_PESERTA' ? (
-                              <AlertTriangle className="h-4 w-4" />
-                            ) : bottleneck.code === 'REVISI_AKTIF' ? (
-                              <Clock className="h-4 w-4" />
-                            ) : (
-                              <MessageSquare className="h-4 w-4" />
-                            )}
+                          <div className="h-9 w-9 rounded-full flex items-center justify-center shrink-0 bg-[#FDECEF] text-[#DC4C5A]">
+                            <AlertTriangle className="h-4 w-4" />
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="text-xs font-extrabold text-[#241B2B] group-hover:text-[#32114E] truncate">
                                 {circle.participation.circleNameSnapshot}
                               </span>
-                              <span
-                                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${bottleneck.badgeCls}`}
-                              >
-                                {bottleneck.label}
+                              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${health.badgeCls}`}>
+                                {health.label}
                               </span>
                             </div>
                             <div className="text-[11px] text-[#756B7D] truncate mt-0.5">
-                              PIC: {bottleneck.targetPerson} ({bottleneck.targetRole}) ·{' '}
-                              {bottleneck.reason}
+                              {circleUnit} · {circle.participation.departemen || '-'} · {health.periode} · {health.approvedSteps}/8 Step Approved
                             </div>
                           </div>
                           <button
                             type="button"
-                            onClick={e => void handleCopyWaReminder(circle, e)}
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[10.5px] font-bold shrink-0 transition-colors ${
-                              isCopied
-                                ? 'border-[#BBF7D0] bg-[#E8F8F0] text-[#15803D]'
-                                : 'border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] text-[#4B1C75]'
-                            }`}
+                            disabled={sendingWaPid === circle.participation.participationId}
+                            onClick={e => void handleSendWaToUnitPic(circle, e)}
+                            title={
+                              waGatewayStatus?.configured
+                                ? 'Kirim langsung otomatis via WA Gateway (tanpa buka WhatsApp Web)'
+                                : 'Buka WhatsApp Web (wa.me) untuk mengirim pengingat ke PIC Unit'
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] disabled:opacity-60 px-2.5 py-1 text-[10.5px] font-bold text-[#4B1C75] shrink-0 transition-colors cursor-pointer"
                           >
-                            {isCopied ? (
-                              <>
-                                <Check className="h-3 w-3" />
-                                <span>Tersalin</span>
-                              </>
+                            {sendingWaPid === circle.participation.participationId ? (
+                              <RefreshCw className="h-3 w-3 animate-spin" />
                             ) : (
-                              <>
-                                <Copy className="h-3 w-3" />
-                                <span>Salin WA</span>
-                              </>
+                              <MessageSquare className="h-3 w-3" />
                             )}
+                            <span>
+                              {sendingWaPid === circle.participation.participationId
+                                ? 'Mengirim...'
+                                : waGatewayStatus?.configured
+                                ? 'Kirim Otomatis WA'
+                                : 'Kirim WA PIC Unit'}
+                            </span>
                           </button>
                         </div>
                       );
@@ -1342,7 +1447,6 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                     {[
                       { label: 'Selesai', color: '#16A36A' },
                       { label: 'On Track', color: '#8B3FC7' },
-                      { label: 'Perlu Perhatian', color: '#D9820B' },
                       { label: 'Terlambat', color: '#DC4C5A' }
                     ].map(lg => (
                       <span key={lg.label} className="flex items-center gap-1.5">
@@ -1365,8 +1469,6 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                           ? '#16A36A'
                           : health.status === 'ON_TRACK'
                           ? '#8B3FC7'
-                          : health.status === 'PERLU_PERHATIAN'
-                          ? '#D9820B'
                           : '#DC4C5A';
                       return (
                         <button
@@ -1444,8 +1546,8 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                       </thead>
                       <tbody className="divide-y divide-[#E8E1EF] text-xs">
                         {scopedCircles.slice(0, 10).map((item, idx) => {
-                          const h = evaluateCircleHealth(item, hcSettings.sla);
-                          const bn = evaluateCircleBottleneck(item, hcSettings.sla);
+                          const h = evaluateCircleHealth(item, hcSettings);
+                          const bn = evaluateCircleBottleneck(item, hcSettings);
                           const isCopied = copiedPid === item.participation.participationId;
                           return (
                             <tr
@@ -1497,7 +1599,6 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                                   {h.status === 'ON_TRACK' && (
                                     <CheckCircle2 className="h-3 w-3" />
                                   )}
-                                  {h.status === 'PERLU_PERHATIAN' && <Clock className="h-3 w-3" />}
                                   {h.status === 'TERLAMBAT' && (
                                     <AlertTriangle className="h-3 w-3" />
                                   )}
@@ -1562,7 +1663,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                         Posisi Bottleneck
                       </h3>
                       <p className="text-[11px] text-[#756B7D]">
-                        Di tangan siapa progres Circle sedang tertahan
+                        Ringkasan 3 status progres Circle berdasarkan Jadwal Pendampingan
                       </p>
                     </div>
                   </div>
@@ -1818,9 +1919,8 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                       className="w-full"
                       options={[
                         { value: 'ALL', label: 'Semua Status' },
-                        { value: 'ON_TRACK', label: 'On Track' },
-                        { value: 'PERLU_PERHATIAN', label: 'Perlu Perhatian' },
                         { value: 'SELESAI', label: 'Selesai' },
+                        { value: 'ON_TRACK', label: 'On Track' },
                         { value: 'TERLAMBAT', label: 'Terlambat' }
                       ]}
                     />
@@ -1891,8 +1991,8 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                   ) : viewMode === 'grid' ? (
                     <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                       {paginatedCircles.map(item => {
-                        const h = evaluateCircleHealth(item, hcSettings.sla);
-                        const bn = evaluateCircleBottleneck(item, hcSettings.sla);
+                        const h = evaluateCircleHealth(item, hcSettings);
+                        const bn = evaluateCircleBottleneck(item, hcSettings);
                         const isCopied = copiedPid === item.participation.participationId;
                         const cardStatusLabel = h.label;
                         const leaderName =
@@ -2035,8 +2135,8 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                           </thead>
                           <tbody className="divide-y divide-[#E8E1EF] text-xs">
                             {paginatedCircles.map(item => {
-                              const h = evaluateCircleHealth(item, hcSettings.sla);
-                              const bn = evaluateCircleBottleneck(item, hcSettings.sla);
+                              const h = evaluateCircleHealth(item, hcSettings);
+                              const bn = evaluateCircleBottleneck(item, hcSettings);
                               const isCopied = copiedPid === item.participation.participationId;
                               return (
                                 <tr
@@ -2232,10 +2332,10 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                             </span>
                             <span
                               className={`rounded-full border px-3 py-1 text-xs font-bold ${
-                                evaluateCircleBottleneck(selectedCircle, hcSettings.sla).badgeCls
+                                evaluateCircleBottleneck(selectedCircle, hcSettings).badgeCls
                               }`}
                             >
-                              {evaluateCircleBottleneck(selectedCircle, hcSettings.sla).label}
+                              {evaluateCircleBottleneck(selectedCircle, hcSettings).label}
                             </span>
                             <button
                               type="button"
@@ -2506,12 +2606,14 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
               )}
             </div>
           ) : activeTab === 'settings' && isCommitteeHc ? (
-            /* ======================== TAB 3: PENGATURAN JADWAL & SLA (HC ONLY) ======================== */
+            /* ======================== TAB 3: PENGATURAN JADWAL & NOTIF WA (HC ONLY) ======================== */
             <HcScheduleSettingsTab
               settings={hcSettings}
               circles={circles}
+              availablePicUnits={availablePicUnits}
               actorName={displayName}
               persistenceSource={settingsSource}
+              onGatewayStatusChange={setWaGatewayStatus}
               onSettingsSaved={(next, msg) => {
                 setHcSettings(next);
                 setNotice(msg);
@@ -2632,7 +2734,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                     className="inline-flex items-center gap-1.5 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-4 py-2 text-xs font-bold transition-colors"
                   >
                     <Settings2 className="h-3.5 w-3.5" />
-                    <span>Ubah di Pengaturan Jadwal &amp; SLA</span>
+                    <span>Ubah di Pengaturan Jadwal &amp; Notif WA</span>
                   </button>
                 ) : (
                   <p className="text-[11px] text-[#756B7D]">
@@ -2722,6 +2824,253 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
               className="flex-1 w-full border-0 bg-[#F8F5FC]"
               allow="autoplay"
             />
+          </div>
+        </div>
+      )}
+
+      {/* Account Profile Modal */}
+      {isProfileModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#241B2B]/60 backdrop-blur-xs p-3 sm:p-4"
+          onClick={() => setIsProfileModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md max-h-[90dvh] flex flex-col rounded-2xl bg-white border border-[#E8E1EF] shadow-2xl overflow-hidden"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-[#E8E1EF] bg-[#F8F5FD] flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-11 w-11 rounded-full bg-[#8B3FC7] text-white text-sm font-bold flex items-center justify-center shrink-0">
+                  {initials}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-[#241B2B] truncate">Profil Akun</h3>
+                  <p className="text-xs text-[#756B7D] truncate">
+                    {isCommitteeHc
+                      ? 'Committee HC (Pusat) · AICON 2027'
+                      : 'Komite QCC — Monitoring Unit · AICON 2027'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsProfileModalOpen(false)}
+                className="inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B] shrink-0 cursor-pointer"
+                aria-label="Tutup profil akun"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-3.5 text-sm overflow-y-auto">
+              <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs text-[#756B7D] shrink-0">Nama Lengkap</span>
+                  <span className="text-xs font-bold text-[#241B2B] text-right uppercase break-words">
+                    {displayName}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 border-t border-[#E8E1EF] pt-2.5">
+                  <span className="text-xs text-[#756B7D] shrink-0">Role</span>
+                  <span className="text-xs font-semibold text-[#4B1C75] text-right">
+                    {isCommitteeHc ? 'Committee HC (Pusat)' : 'Komite Unit Usaha'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 border-t border-[#E8E1EF] pt-2.5">
+                  <span className="text-xs text-[#756B7D] shrink-0">NIP / Username</span>
+                  <span className="text-xs font-mono font-semibold text-[#241B2B] break-all text-right">
+                    {user.username}
+                  </span>
+                </div>
+                {user.email && (
+                  <div className="flex items-center justify-between gap-3 border-t border-[#E8E1EF] pt-2.5">
+                    <span className="text-xs text-[#756B7D] flex items-center gap-1.5 shrink-0">
+                      <Mail className="h-3.5 w-3.5 text-[#4B1C75]" />
+                      <span>Email</span>
+                    </span>
+                    <span className="text-xs font-medium text-[#241B2B] break-all text-right">
+                      {user.email}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-3 border-t border-[#E8E1EF] pt-2.5">
+                  <span className="text-xs text-[#756B7D] shrink-0">Unit (PIC)</span>
+                  <span className="text-xs font-medium text-[#241B2B] text-right break-words">
+                    {picUnitLabel}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 border-t border-[#E8E1EF] pt-2.5">
+                  <span className="text-xs text-[#756B7D] shrink-0">Cakupan Monitoring</span>
+                  <span className="text-xs font-bold text-[#241B2B] tabular-nums">
+                    {scopedCircles.length} Circle
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={openPasswordModal}
+                  className="min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] px-3.5 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors cursor-pointer"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>Ubah Kata Sandi</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsProfileModalOpen(false)}
+                  className="min-h-[42px] sm:min-h-0 rounded-xl bg-[#4B1C75] px-4 py-2 text-xs font-semibold text-white hover:bg-[#762EAA] transition-colors cursor-pointer"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Change Password Modal (using existing auth.changePassword API) */}
+      {isPasswordModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#241B2B]/60 backdrop-blur-xs p-3 sm:p-4"
+          onClick={() => setIsPasswordModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md max-h-[90dvh] flex flex-col rounded-2xl bg-white border border-[#E8E1EF] shadow-2xl overflow-hidden"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-[#E8E1EF] bg-[#F8F5FD] flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-10 w-10 rounded-xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0">
+                  <KeyRound className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-[#241B2B] truncate">Ubah Kata Sandi</h3>
+                  <p className="text-xs text-[#756B7D] truncate">
+                    {isCommitteeHc ? 'Committee HC' : 'Komite QCC Unit'} ·{' '}
+                    <span className="font-mono font-semibold">{user.username}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPasswordModalOpen(false)}
+                className="inline-flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-[#756B7D] hover:bg-[#F8F5FC] hover:text-[#241B2B] shrink-0 cursor-pointer"
+                aria-label="Tutup ubah kata sandi"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handlePasswordSubmit}
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto"
+            >
+              {pwFeedback && (
+                <div
+                  className={`p-3 rounded-xl text-xs font-semibold flex items-start gap-2 border ${
+                    pwFeedback.type === 'success'
+                      ? 'bg-[#E8F8F0] text-[#15803D] border-[#BBF7D0]'
+                      : 'bg-[#FDECEF] text-[#BE123C] border-[#FECDD3]'
+                  }`}
+                >
+                  {pwFeedback.type === 'success' ? (
+                    <Check className="h-4 w-4 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  )}
+                  <span>{pwFeedback.message}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-[#756B7D] mb-1.5">
+                  Kata Sandi Saat Ini
+                </label>
+                <div className="relative">
+                  <input
+                    type={showOldPw ? 'text' : 'password'}
+                    value={oldPassword}
+                    onChange={e => setOldPassword(e.target.value)}
+                    placeholder="Masukkan kata sandi saat ini"
+                    className="w-full min-h-[44px] rounded-xl border border-[#E8E1EF] px-3.5 py-2.5 pr-12 text-sm sm:text-xs text-[#241B2B] focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/15 focus:outline-hidden"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowOldPw(prev => !prev)}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#756B7D] hover:text-[#32114E] cursor-pointer"
+                    aria-label={showOldPw ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                  >
+                    {showOldPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#756B7D] mb-1.5">
+                  Kata Sandi Baru
+                </label>
+                <div className="relative">
+                  <input
+                    type={showNewPw ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={e => setNewPassword(e.target.value)}
+                    placeholder="Minimal 6 karakter"
+                    minLength={6}
+                    className="w-full min-h-[44px] rounded-xl border border-[#E8E1EF] px-3.5 py-2.5 pr-12 text-sm sm:text-xs text-[#241B2B] focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/15 focus:outline-hidden"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPw(prev => !prev)}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#756B7D] hover:text-[#32114E] cursor-pointer"
+                    aria-label={
+                      showNewPw ? 'Sembunyikan kata sandi baru' : 'Tampilkan kata sandi baru'
+                    }
+                  >
+                    {showNewPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#756B7D] mb-1.5">
+                  Konfirmasi Kata Sandi Baru
+                </label>
+                <input
+                  type="password"
+                  value={confirmNewPassword}
+                  onChange={e => setConfirmNewPassword(e.target.value)}
+                  placeholder="Ulangi kata sandi baru"
+                  minLength={6}
+                  className="w-full min-h-[44px] rounded-xl border border-[#E8E1EF] px-3.5 py-2.5 text-sm sm:text-xs text-[#241B2B] focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/15 focus:outline-hidden"
+                  required
+                />
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsPasswordModalOpen(false)}
+                  className="min-h-[42px] sm:min-h-0 rounded-xl border border-[#E8E1EF] px-4 py-2 text-xs font-semibold text-[#756B7D] hover:bg-[#F8F5FC] transition-colors cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={pwSubmitting}
+                  className="min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#8B3FC7] px-4 py-2 text-xs font-semibold text-white hover:bg-[#762EAA] disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  {pwSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>Simpan Kata Sandi</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

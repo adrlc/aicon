@@ -36,7 +36,9 @@ const CONFIG = {
     RISALAH_VERSIONS: 'Risalah_Versions',
     REVIEWS_APPROVALS: 'Reviews_Approvals',
     AUDIT_LOG: 'Audit_Log',
-    EVIDENCE_FILES: 'Evidence_Files'
+    EVIDENCE_FILES: 'Evidence_Files',
+    RISALAH_FULL_VERSIONS: 'Risalah_Full_Versions',
+    FACILITATOR_HISTORY: 'Facilitator_Assignments_History'
   }
 };
 
@@ -81,6 +83,21 @@ const SHEET_HEADERS = {
     'evidenceId', 'participationId', 'step', 'label', 'fileName',
     'mimeType', 'sizeBytes', 'driveFileId', 'driveViewUrl',
     'uploadedBy', 'uploadedAt'
+  ],
+  Risalah_Full_Versions: [
+    'fullVersionId', 'participationId', 'circleId', 'circleName',
+    'majorVersion', 'minorVersion', 'versionTag', 'createdAt', 'createdBy',
+    'triggeringStep', 'triggeringStepTitle', 'triggeringStepVersionNumber',
+    'triggeringStepVersionTag', 'triggeringEvidenceId', 'triggeringFileName',
+    'uploadedStepsCount', 'missingStepsCount', 'isComplete', 'stepsJson',
+    'compilationStatus', 'compiledFormat', 'compiledFileId', 'compiledFileName',
+    'compiledViewUrl', 'compiledAt', 'compiledPageCount',
+    'compilationError', 'compilationNote'
+  ],
+  Facilitator_Assignments_History: [
+    'reassignmentId', 'participationId', 'circleId', 'circleName', 'conventionId',
+    'previousFacilitatorId', 'previousFacilitatorName', 'newFacilitatorId', 'newFacilitatorName',
+    'changedBy', 'changedByName', 'changedAt', 'reassignmentStatus', 'reason'
   ]
 };
 
@@ -251,8 +268,13 @@ function doPost(e) {
     'circle.getWorkspace': true,
     'reviewer.getCircles': true,
     'risalah.load': true,
+    'risalah.listFullVersions': true,
     'drive.listEvidence': true,
-    'committee.getSettings': true
+    'drive.getEvidenceContent': true,
+    'drive.validateEvidenceAccess': true,
+    'committee.getSettings': true,
+    'wa.getGatewayStatus': true,
+    'facilitator.listCandidates': true
   };
 
   // Gunakan LockService untuk operasi tulis agar aman dari concurrent edits
@@ -298,6 +320,10 @@ function doPost(e) {
         return jsonResponse_(handleGetWorkspace_(payload));
       case 'circle.updateProfile':
         return jsonResponse_(handleUpdateProfile_(payload));
+      case 'facilitator.listCandidates':
+        return jsonResponse_(handleListFacilitatorCandidates_(payload));
+      case 'circle.reassignFacilitator':
+        return jsonResponse_(handleReassignFacilitator_(payload));
       case 'circle.addMember':
         return jsonResponse_(handleAddMember_(payload));
       case 'circle.removeMember':
@@ -314,10 +340,28 @@ function doPost(e) {
         return jsonResponse_(handleUploadEvidence_(payload));
       case 'drive.listEvidence':
         return jsonResponse_(handleListEvidence_(payload));
+      case 'drive.getEvidenceContent':
+        return jsonResponse_(handleGetEvidenceContent_(payload));
+      case 'drive.validateEvidenceAccess':
+        return jsonResponse_(handleValidateEvidenceAccess_(payload));
+      case 'risalah.listFullVersions':
+        return jsonResponse_(handleListFullVersions_(payload));
+      case 'risalah.createFullVersion':
+        return jsonResponse_(handleCreateFullVersion_(payload));
+      case 'risalah.updateFullVersionCompilation':
+        return jsonResponse_(handleUpdateFullVersionCompilation_(payload));
       case 'committee.getSettings':
         return jsonResponse_(handleGetCommitteeSettings_());
       case 'committee.saveSettings':
         return jsonResponse_(handleSaveCommitteeSettings_(payload));
+      case 'wa.getGatewayStatus':
+        return jsonResponse_(handleGetWaGatewayStatus_());
+      case 'wa.saveGatewayConfig':
+        return jsonResponse_(handleSaveWaGatewayConfig_(payload));
+      case 'wa.sendDirect':
+        return jsonResponse_(handleSendWaDirect_(payload));
+      case 'wa.sendWeeklyDigestNow':
+        return jsonResponse_(handleSendWeeklyDigestNow_(payload));
       default:
         return jsonResponse_({ ok: false, error: 'Unknown action: ' + action });
     }
@@ -341,9 +385,22 @@ function handleLogin_(payload) {
   const username = String(payload.username || '').trim().toLowerCase();
   const password = String(payload.password || '');
   const expectedRole = payload.role ? String(payload.role).trim().toUpperCase() : '';
+  const requestedProgram = payload.program ? String(payload.program).trim().toUpperCase() : 'QCC';
+  const expectedCommitteeScope = payload.committeeScope
+    ? String(payload.committeeScope).trim().toUpperCase()
+    : '';
 
   if (!username || !password) {
     return { ok: false, error: 'Username dan password wajib diisi.' };
+  }
+
+  // Enforce server-side program operational status (QCP remains Coming Soon)
+  if (requestedProgram !== 'QCC') {
+    return {
+      ok: false,
+      error:
+        'Program QCP – Quality Control Project saat ini berstatus Coming Soon dan belum tersedia untuk akses Workspace.'
+    };
   }
 
   const allowedRoles = { CIRCLE: true, FACILITATOR: true, COMMITTEE: true };
@@ -402,11 +459,59 @@ function handleLogin_(payload) {
     return { ok: false, error: 'Password tidak sesuai.' };
   }
 
-  if (expectedRole && String(user.role).toUpperCase() !== expectedRole) {
+  if (expectedRole && userRoleUpper !== expectedRole) {
     return {
       ok: false,
-      error: 'Role akun ini adalah ' + user.role + ', bukan ' + expectedRole + '.'
+      error: 'Akses ditolak: Role akun ini tidak sesuai dengan role yang dipilih.'
     };
+  }
+
+  // Server-side validation of Committee Scope (Business Unit Committee vs Central Committee - Human Capital)
+  let resolvedPicUnit = '';
+  let resolvedLokasi = '';
+  if (userRoleUpper === 'COMMITTEE') {
+    const explicitUnit =
+      resolvePicUnit_(user.circleId, user.circleId) ||
+      resolvePicUnit_(user.participationId, user.participationId);
+    if (explicitUnit) {
+      resolvedPicUnit = explicitUnit;
+    } else {
+      const targetKey = normalizeEmpKey_(user.leaderEmployeeId || user.username);
+      if (targetKey) {
+        const master = readMasterEmployees_();
+        const emp = master.employees.find(function (e) {
+          return (
+            normalizeEmpKey_(e.employeeId) === targetKey ||
+            normalizeEmpKey_(e.nip) === targetKey
+          );
+        });
+        if (emp) {
+          resolvedLokasi = String(emp.lokasi || '').trim();
+          resolvedPicUnit = resolvePicUnit_(emp.lokasi, emp.subDivisi);
+        }
+      }
+    }
+
+    const actualScope = resolvedPicUnit ? 'UNIT' : 'HC';
+    if (
+      (expectedCommitteeScope === 'UNIT' || expectedCommitteeScope === 'HC') &&
+      expectedCommitteeScope !== actualScope
+    ) {
+      if (expectedCommitteeScope === 'HC') {
+        return {
+          ok: false,
+          error:
+            'Akses ditolak: Akun Anda terdaftar sebagai Business Unit Committee (' +
+            resolvedPicUnit +
+            '), bukan Central Committee - Human Capital.'
+        };
+      }
+      return {
+        ok: false,
+        error:
+          'Akses ditolak: Akun Anda terdaftar sebagai Central Committee - Human Capital, bukan Business Unit Committee.'
+      };
+    }
   }
 
   return {
@@ -420,7 +525,9 @@ function handleLogin_(payload) {
         participationId: String(user.participationId || ''),
         leaderEmployeeId: String(user.leaderEmployeeId || ''),
         email: String(user.email || ''),
-        circleName: String(user.circleName || '')
+        circleName: String(user.circleName || ''),
+        picUnit: userRoleUpper === 'COMMITTEE' ? (resolvedPicUnit || 'ALL') : undefined,
+        lokasi: resolvedLokasi || undefined
       }
     }
   };
@@ -481,13 +588,21 @@ function resolvePicUnit_(lokasiRaw, subDivisiRaw) {
 }
 
 function normalizeLevelJabatan_(pangkat) {
-  const upper = String(pangkat || '').trim().toUpperCase();
+  const upper = String(pangkat || '')
+    .trim()
+    .replace(/[-_/]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .toUpperCase();
   if (!upper) return 'Operator';
-  if (upper.indexOf('DEPARTEMEN') >= 0 || upper.indexOf('DEPT') >= 0 || upper.indexOf('MANAGER') >= 0) return 'Departemen';
-  if (upper.indexOf('SUB SEKSI') >= 0 || upper.indexOf('SUB-SEKSI') >= 0 || upper.indexOf('LEADER') >= 0 || upper.indexOf('REGU') >= 0) return 'Sub Seksi';
-  if (upper.indexOf('SEKSI') >= 0 || upper.indexOf('SECTION') >= 0 || upper.indexOf('SUPERVISOR') >= 0) return 'Seksi';
-  if (upper.indexOf('STAFF') >= 0) return 'Staff';
-  if (upper.indexOf('OPERATOR') >= 0) return 'Operator';
+  if (/\b(OPERATOR|HELPER|PELAKSANA|MAGANG|TRAINEE|NON STAFF|NON STAF)\b/.test(upper)) return 'Operator';
+  if (/\b(STAFF|STAF)\b/.test(upper)) return 'Staff';
+  if (/\b(DIREKSI|DIREKTUR|DIRECTOR|BOD|CEO|COO|CFO|CTO|PRESIDEN DIREKTUR|EXECUTIVE)\b/.test(upper)) return 'Direksi';
+  if (/\b(SUB DIVISI|SUBDIVISI|SUB DIVISION|SUB DIV|DEPUTY DIVISION)\b/.test(upper)) return 'Sub Divisi';
+  if (/\b(DIVISI|DIVISION|KADIV|GENERAL MANAGER|GM|VICE PRESIDENT|VP)\b/.test(upper)) return 'Divisi';
+  if (/\b(ASSISTANT MANAGER|ASST MANAGER|AST MANAGER|ASMAN)\b/.test(upper)) return 'Seksi';
+  if (/\b(DEPARTEMEN|DEPARTMENT|DEPT|KADEP|MANAGER|MGR)\b/.test(upper)) return 'Departemen';
+  if (/\b(SUB SEKSI|SUBSEKSI|SUB SECTION|SUBSECTION|LEADER|REGU|FOREMAN)\b/.test(upper)) return 'Sub Seksi';
+  if (/\b(SEKSI|SECTION|KASI|SUPERVISOR|SPV|SUPERINTENDENT)\b/.test(upper)) return 'Seksi';
   return String(pangkat).trim();
 }
 
@@ -563,7 +678,8 @@ function handleGetEmployees_(payload) {
   const result = readMasterEmployees_();
   let list = result.employees;
   const dept = String((payload && payload.departemen) || '').trim().toLowerCase();
-  const limit = Number((payload && payload.limit) || 200);
+  const rawLimit = payload && payload.limit !== undefined && payload.limit !== null ? Number(payload.limit) : 200;
+  const limit = !isNaN(rawLimit) && rawLimit >= 0 ? rawLimit : 200;
 
   if (dept) {
     list = list.filter(function (e) {
@@ -946,10 +1062,30 @@ function handleReviewerGetCircles_(payload) {
     );
   };
 
-  const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS).filter(function (p) {
+  const rawParts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS).filter(function (p) {
     if (role === 'COMMITTEE') return true;
     if (role === 'FACILITATOR') return matchesEmp(p.facilitatorEmployeeId);
     return matchesEmp(p.deptHeadEmployeeId);
+  });
+
+  // Deduplicate rows that share the same participationId (keep latest updatedAt/createdAt)
+  const partsByPid = {};
+  const parts = [];
+  rawParts.forEach(function (p) {
+    const pid = String(p.participationId || '').trim();
+    if (!pid) return;
+    const prevIdx = partsByPid[pid];
+    if (prevIdx === undefined) {
+      partsByPid[pid] = parts.length;
+      parts.push(p);
+      return;
+    }
+    const prev = parts[prevIdx];
+    const prevMs = Date.parse(String(prev.updatedAt || prev.createdAt || '')) || 0;
+    const currMs = Date.parse(String(p.updatedAt || p.createdAt || '')) || 0;
+    if (currMs >= prevMs) {
+      parts[prevIdx] = p;
+    }
   });
 
   const masterResult = readMasterEmployees_();
@@ -1149,6 +1285,26 @@ function handleReviewerSubmitDecision_(payload) {
   // Komite QCC & Komite HC hanya melakukan review (bukan approval final)
   if (role === 'COMMITTEE' && decision === 'APPROVED') {
     decision = 'LULUS_REVIEW';
+  }
+
+  // Enforce active Facilitator assignment ownership:
+  // After a Facilitator reassignment, the previous Facilitator can no longer submit new review decisions.
+  if (role === 'FACILITATOR') {
+    const allParticipationsForReview = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
+    const targetPartForReview = allParticipationsForReview.find(function (p) {
+      return String(p.participationId || '').trim() === participationId;
+    });
+    if (!targetPartForReview) {
+      return { ok: false, error: 'Participation tidak ditemukan.' };
+    }
+    const assignedFacNorm = String(targetPartForReview.facilitatorEmployeeId || '').trim().replace(/^EMP-/i, '').replace(/^0+/, '').toLowerCase();
+    const actorNorm = actorId.replace(/^EMP-/i, '').replace(/^0+/, '').toLowerCase();
+    if (!actorNorm || !assignedFacNorm || assignedFacNorm !== actorNorm) {
+      return {
+        ok: false,
+        error: 'Akses ditolak: Anda tidak lagi terdaftar sebagai Facilitator aktif untuk Circle ini.'
+      };
+    }
   }
 
   const recordType =
@@ -1582,7 +1738,6 @@ function handleUpdateProfile_(payload) {
     'subDivisi',
     'departemen',
     'leaderEmployeeId',
-    'facilitatorEmployeeId',
     'deptHeadEmployeeId'
   ];
 
@@ -1599,10 +1754,6 @@ function handleUpdateProfile_(payload) {
       const idxUpdatedAt = headers.indexOf('updatedAt');
       if (idxUpdatedAt >= 0) sheet.getRange(i + 1, idxUpdatedAt + 1).setValue(now);
 
-      // Pastikan akun login NIP untuk Facilitator & Dept Head baru otomatis tersedia
-      if (payload.facilitatorEmployeeId) {
-        ensureRoleAccount_(ss, payload.facilitatorEmployeeId, 'FACILITATOR', now);
-      }
       if (payload.deptHeadEmployeeId) {
         ensureRoleAccount_(ss, payload.deptHeadEmployeeId, 'DEPT_HEAD', now);
       }
@@ -1614,6 +1765,559 @@ function handleUpdateProfile_(payload) {
   }
 
   return { ok: false, error: 'Participation tidak ditemukan.' };
+}
+
+function normalizeEmpKey_(rawId) {
+  const s = String(rawId || '').trim();
+  if (!s) return '';
+  const stripped = s.replace(/^EMP-/i, '').trim();
+  if (/^\d+$/.test(stripped)) {
+    return stripped.replace(/^0+/, '') || '0';
+  }
+  return stripped.toLowerCase();
+}
+
+function ensureFacilitatorHistorySheet_(ss) {
+  let sheet = ss.getSheetByName(CONFIG.SHEETS.FACILITATOR_HISTORY);
+  if (!sheet) {
+    sheet = ss.insertSheet(CONFIG.SHEETS.FACILITATOR_HISTORY);
+    sheet.appendRow(SHEET_HEADERS.Facilitator_Assignments_History);
+  }
+  return sheet;
+}
+
+function getFacilitatorMaxCapacity_() {
+  const raw = PropertiesService.getScriptProperties().getProperty('FACILITATOR_MAX_CIRCLES');
+  const parsed = Number(raw);
+  return !isNaN(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+}
+
+function normalizeDepartmentKey_(dept) {
+  return String(dept || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toUpperCase();
+}
+
+function isSameDepartment_(empDept, circleDept) {
+  const a = normalizeDepartmentKey_(empDept);
+  const b = normalizeDepartmentKey_(circleDept);
+  return Boolean(a && b && a === b);
+}
+
+/**
+ * Evaluates hierarchical rank purely from the Master Data organizational level attribute
+ * (Pangkat / Level Jabatan). Minimum Facilitator rank is 2 (Sub Seksi).
+ */
+function getOrganizationalLevelRank_(levelJabatan) {
+  const normalized = String(levelJabatan || '')
+    .trim()
+    .replace(/[-_/]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .toUpperCase();
+
+  if (!normalized || normalized === '-' || normalized === 'TIDAK DIKETAHUI') return 0;
+
+  if (
+    normalized === 'OPERATOR' ||
+    normalized === 'HELPER' ||
+    normalized === 'PELAKSANA' ||
+    normalized === 'MAGANG' ||
+    normalized === 'TRAINEE' ||
+    normalized === 'OUTSOURCE' ||
+    normalized === 'NON STAFF' ||
+    normalized === 'NON STAF'
+  ) {
+    return 0;
+  }
+
+  if (
+    normalized === 'STAFF' ||
+    normalized === 'STAF' ||
+    normalized === 'ADMIN' ||
+    normalized === 'ADMINISTRASI' ||
+    normalized === 'CLERK' ||
+    normalized === 'TECHNICIAN' ||
+    normalized === 'TEKNISI' ||
+    normalized === 'INSPECTOR' ||
+    normalized === 'ANALYST' ||
+    normalized === 'OFFICER' ||
+    /\b(OPERATOR|HELPER|PELAKSANA|MAGANG|TRAINEE|STAFF|STAF)\b/.test(normalized)
+  ) {
+    return /\b(OPERATOR|HELPER|PELAKSANA|MAGANG|TRAINEE)\b/.test(normalized) ? 0 : 1;
+  }
+
+  if (/\b(DIREKSI|DIREKTUR|DIRECTOR|BOD|CEO|COO|CFO|CTO|PRESIDEN DIREKTUR|EXECUTIVE)\b/.test(normalized)) return 7;
+  if (/\b(SUB DIVISI|SUBDIVISI|SUB DIVISION|SUB DIV|DEPUTY DIVISION)\b/.test(normalized)) return 5;
+  if (/\b(DIVISI|DIVISION|KADIV|GENERAL MANAGER|GM|VICE PRESIDENT|VP)\b/.test(normalized)) return 6;
+  if (/\b(ASSISTANT MANAGER|ASST MANAGER|AST MANAGER|ASMAN)\b/.test(normalized)) return 3;
+  if (/\b(DEPARTEMEN|DEPARTMENT|DEPT|KADEP|MANAGER|MGR)\b/.test(normalized)) return 4;
+  if (/\b(SUB SEKSI|SUBSEKSI|SUB SECTION|SUBSECTION|REGU|FOREMAN|LEADER)\b/.test(normalized)) return 2;
+  if (/\b(SEKSI|SECTION|KASI|SUPERVISOR|SPV|SUPERINTENDENT)\b/.test(normalized)) return 3;
+
+  return 0;
+}
+
+function isEligibleFacilitatorLevel_(levelJabatan) {
+  return getOrganizationalLevelRank_(levelJabatan) >= 2;
+}
+
+function handleListFacilitatorCandidates_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  const allParticipations = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
+  const targetPart = participationId
+    ? allParticipations.find(function (p) {
+        return String(p.participationId || '').trim() === participationId;
+      })
+    : null;
+
+  const targetConvention = String((targetPart && targetPart.conventionId) || payload.conventionId || 'AICON-2027').trim();
+  const targetDepartemen = String((targetPart && targetPart.departemen) || payload.departemen || '').trim();
+  const currentFacKey = targetPart ? normalizeEmpKey_(targetPart.facilitatorEmployeeId) : '';
+  const leaderKey = targetPart ? normalizeEmpKey_(targetPart.leaderEmployeeId) : '';
+
+  const excludedMemberKeys = {};
+  if (participationId) {
+    readSheetObjects_(CONFIG.SHEETS.MEMBERS).forEach(function (m) {
+      if (String(m.participationId || '').trim() === participationId) {
+        const mk = normalizeEmpKey_(m.employeeId);
+        if (mk) excludedMemberKeys[mk] = true;
+      }
+    });
+  }
+
+  // Count active assigned Circles per Facilitator in the same Convention
+  const activeCountByFacKey = {};
+  allParticipations.forEach(function (p) {
+    const pConv = String(p.conventionId || 'AICON-2027').trim();
+    const pStatus = String(p.status || 'ACTIVE').trim().toUpperCase();
+    if (pConv !== targetConvention) return;
+    if (pStatus === 'INACTIVE' || pStatus === 'CANCELLED' || pStatus === 'DELETED') return;
+    const fk = normalizeEmpKey_(p.facilitatorEmployeeId);
+    if (!fk) return;
+    activeCountByFacKey[fk] = (activeCountByFacKey[fk] || 0) + 1;
+  });
+
+  // Index existing FACILITATOR accounts to check deactivation status & existing userId/email
+  const users = readSheetObjects_(CONFIG.SHEETS.USERS);
+  const facUserByKey = {};
+  users.forEach(function (u) {
+    if (String(u.role || '').trim().toUpperCase() !== 'FACILITATOR') return;
+    const k1 = normalizeEmpKey_(u.leaderEmployeeId);
+    const k2 = normalizeEmpKey_(u.username);
+    if (k1) facUserByKey[k1] = u;
+    if (k2) facUserByKey[k2] = u;
+  });
+
+  const maxCapacity = getFacilitatorMaxCapacity_();
+  const masterResult = readMasterEmployees_();
+  const seenKeys = {};
+  const candidates = [];
+
+  if (normalizeDepartmentKey_(targetDepartemen)) {
+    masterResult.employees.forEach(function (emp) {
+      const cleanNip = String(emp.nip || '').trim();
+      const namaLengkap = String(emp.namaLengkap || '').trim();
+      if (!cleanNip || !namaLengkap) return;
+
+      // STRICT LOGICAL AND:
+      // A. Minimum organizational level: Sub Seksi
+      // B. Exact same department as the active Circle
+      if (!isEligibleFacilitatorLevel_(emp.levelJabatan)) return;
+      if (!isSameDepartment_(emp.departemen, targetDepartemen)) return;
+
+      const canonicalEmpId = String(emp.employeeId || '').trim() || ('EMP-' + cleanNip);
+      const empKey = normalizeEmpKey_(canonicalEmpId || cleanNip);
+      if (!empKey || seenKeys[empKey]) return;
+      if (currentFacKey && empKey === currentFacKey) return;
+      if (leaderKey && empKey === leaderKey) return;
+      if (excludedMemberKeys[empKey]) return;
+
+      const existingUser = facUserByKey[empKey] || null;
+      if (existingUser && String(existingUser.isActive || 'TRUE').trim().toUpperCase() === 'FALSE') {
+        return;
+      }
+
+      seenKeys[empKey] = true;
+      const activeCirclesCount = activeCountByFacKey[empKey] || 0;
+      const isAtCapacity = maxCapacity > 0 && activeCirclesCount >= maxCapacity;
+
+      candidates.push({
+        userId: existingUser ? String(existingUser.userId || '') : ('USR-FAC-' + cleanNip),
+        employeeId: canonicalEmpId,
+        nip: cleanNip,
+        namaLengkap: namaLengkap,
+        namaPanggilan: String(emp.namaPanggilan || namaLengkap),
+        jabatan: String(emp.jabatan || 'Facilitator'),
+        levelJabatan: String(emp.levelJabatan || ''),
+        divisi: String(emp.divisi || ''),
+        subDivisi: String(emp.subDivisi || ''),
+        departemen: String(emp.departemen || ''),
+        email: existingUser ? String(existingUser.email || '') : '',
+        isActive: true,
+        conventionId: targetConvention,
+        activeCirclesCount: activeCirclesCount,
+        maxCapacity: maxCapacity,
+        isAtCapacity: isAtCapacity
+      });
+    });
+  }
+
+  candidates.sort(function (a, b) {
+    return a.namaLengkap.localeCompare(b.namaLengkap);
+  });
+
+  // Also include chronological reassignment history for this participation if available
+  const history = [];
+  const ss = getSpreadsheet_();
+  if (participationId && ss.getSheetByName(CONFIG.SHEETS.FACILITATOR_HISTORY)) {
+    readSheetObjects_(CONFIG.SHEETS.FACILITATOR_HISTORY).forEach(function (h) {
+      if (String(h.participationId || '').trim() === participationId) {
+        history.push(h);
+      }
+    });
+    history.sort(function (a, b) {
+      return (Date.parse(String(b.changedAt || '')) || 0) - (Date.parse(String(a.changedAt || '')) || 0);
+    });
+  }
+
+  return {
+    ok: true,
+    data: {
+      participationId: participationId,
+      conventionId: targetConvention,
+      maxCapacity: maxCapacity,
+      candidates: candidates,
+      history: history
+    }
+  };
+}
+
+function handleReassignFacilitator_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  const newFacilitatorRaw = String(payload.newFacilitatorEmployeeId || '').trim();
+  const expectedCurrentRaw = String(payload.expectedCurrentFacilitatorId || '').trim();
+  const actorRole = String(payload.actorRole || '').trim().toUpperCase();
+  const actorUserId = String(payload.actorUserId || payload.actorId || '').trim();
+  const actorEmployeeId = String(payload.actorEmployeeId || '').trim();
+  const actorName = String(payload.actorName || 'Circle Leader').trim();
+  const reason = String(payload.reason || '').trim().slice(0, 300);
+
+  if (!participationId || !newFacilitatorRaw) {
+    return { ok: false, error: 'participationId dan Facilitator pengganti wajib diisi.' };
+  }
+
+  // 1. Strict Server-Side Authorization Check
+  if (actorRole === 'FACILITATOR' || actorRole === 'DEPT_HEAD') {
+    return {
+      ok: false,
+      error: 'Akses ditolak: Facilitator tidak memiliki kewenangan untuk mengubah penugasan Circle.'
+    };
+  }
+  if (actorRole !== 'CIRCLE' && actorRole !== 'CIRCLE_LEADER') {
+    return {
+      ok: false,
+      error: 'Akses ditolak: Hanya akun Circle / Circle Leader yang berwenang melakukan pergantian Facilitator.'
+    };
+  }
+
+  const ss = getSpreadsheet_();
+  const partSheet = ss.getSheetByName(CONFIG.SHEETS.PARTICIPATIONS);
+  const rows = partSheet.getDataRange().getValues();
+  if (!rows || rows.length < 2) {
+    return { ok: false, error: 'Data Circle tidak ditemukan di database.' };
+  }
+
+  const headers = rows[0];
+  const idxPid = headers.indexOf('participationId');
+  const idxCircleId = headers.indexOf('circleId');
+  const idxCircleName = headers.indexOf('circleNameSnapshot');
+  const idxConvention = headers.indexOf('conventionId');
+  const idxDepartemen = headers.indexOf('departemen');
+  const idxLeader = headers.indexOf('leaderEmployeeId');
+  const idxFac = headers.indexOf('facilitatorEmployeeId');
+  const idxStatus = headers.indexOf('status');
+  const idxUpdatedAt = headers.indexOf('updatedAt');
+  const idxUpdatedBy = headers.indexOf('updatedBy');
+
+  let targetRowIndex = -1;
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][idxPid] || '').trim() === participationId) {
+      targetRowIndex = i;
+      break;
+    }
+  }
+  if (targetRowIndex < 0) {
+    return { ok: false, error: 'Data partisipasi Circle tidak ditemukan.' };
+  }
+
+  const row = rows[targetRowIndex];
+  const circleId = String(row[idxCircleId] || '').trim();
+  const circleName = String(row[idxCircleName] || circleId).trim();
+  const conventionId = String(row[idxConvention] || 'AICON-2027').trim();
+  const circleDepartemen = idxDepartemen >= 0 ? String(row[idxDepartemen] || '').trim() : '';
+  const leaderEmployeeId = String(row[idxLeader] || '').trim();
+  const currentFacilitatorId = String(row[idxFac] || '').trim();
+  const partStatus = String(row[idxStatus] || 'ACTIVE').trim().toUpperCase();
+
+  if (partStatus === 'LOCKED' || partStatus === 'FINAL_SUBMITTED' || partStatus === 'COMPLETED') {
+    return {
+      ok: false,
+      error: 'Circle sudah berstatus final/terkunci sehingga pergantian Facilitator tidak dapat dilakukan.'
+    };
+  }
+
+  // Verify caller belongs to this exact Circle (Users sheet ownership or leaderEmployeeId match)
+  const users = readSheetObjects_(CONFIG.SHEETS.USERS);
+  const actorEmpKey = normalizeEmpKey_(actorEmployeeId);
+  const leaderKey = normalizeEmpKey_(leaderEmployeeId);
+  const matchingCircleAccount = users.find(function (u) {
+    if (String(u.role || '').trim().toUpperCase() !== 'CIRCLE') return false;
+    if (String(u.isActive || 'TRUE').trim().toUpperCase() === 'FALSE') return false;
+    const sameUser = actorUserId && String(u.userId || '').trim() === actorUserId;
+    const samePid = String(u.participationId || '').trim() === participationId;
+    const sameCid = circleId && String(u.circleId || '').trim().toUpperCase() === circleId.toUpperCase();
+    return sameUser && (samePid || sameCid);
+  });
+  const isAuthorizedLeader = Boolean(
+    matchingCircleAccount ||
+    (actorEmpKey && leaderKey && actorEmpKey === leaderKey)
+  );
+  if (!isAuthorizedLeader) {
+    return {
+      ok: false,
+      error: 'Akses ditolak: Anda tidak memiliki izin untuk mengubah Facilitator pada Circle ini.'
+    };
+  }
+
+  // 2. Optimistic Concurrency Conflict Check
+  const currentFacKey = normalizeEmpKey_(currentFacilitatorId);
+  const expectedFacKey = normalizeEmpKey_(expectedCurrentRaw);
+  if (expectedFacKey && currentFacKey && expectedFacKey !== currentFacKey) {
+    return {
+      ok: false,
+      error: 'Terjadi konflik pergantian secara bersamaan. Facilitator aktif telah berubah, silakan muat ulang halaman.'
+    };
+  }
+
+  // 3. Validate Candidate Facilitator (Must exist, active, role FACILITATOR, not current, not member/leader, within capacity)
+  const newFacKey = normalizeEmpKey_(newFacilitatorRaw);
+  if (!newFacKey) {
+    return { ok: false, error: 'Identitas Facilitator pengganti tidak valid.' };
+  }
+  if (currentFacKey && newFacKey === currentFacKey) {
+    return { ok: false, error: 'Facilitator pengganti tidak boleh sama dengan Facilitator saat ini.' };
+  }
+  if (leaderKey && newFacKey === leaderKey) {
+    return { ok: false, error: 'Circle Leader tidak dapat ditunjuk sebagai Facilitator untuk Circle yang sama.' };
+  }
+  const isCircleMember = readSheetObjects_(CONFIG.SHEETS.MEMBERS).some(function (m) {
+    return String(m.participationId || '').trim() === participationId && normalizeEmpKey_(m.employeeId) === newFacKey;
+  });
+  if (isCircleMember) {
+    return { ok: false, error: 'Anggota aktif Circle tidak dapat ditunjuk sebagai Facilitator untuk Circle yang sama.' };
+  }
+
+  const candidateUser = users.find(function (u) {
+    if (String(u.role || '').trim().toUpperCase() !== 'FACILITATOR') return false;
+    const k1 = normalizeEmpKey_(u.leaderEmployeeId);
+    const k2 = normalizeEmpKey_(u.username);
+    return (k1 && k1 === newFacKey) || (k2 && k2 === newFacKey);
+  });
+  if (candidateUser && String(candidateUser.isActive || 'TRUE').trim().toUpperCase() === 'FALSE') {
+    return {
+      ok: false,
+      error: 'Akun Facilitator pengganti saat ini tidak aktif sehingga tidak dapat ditugaskan.'
+    };
+  }
+
+  // Check Facilitator capacity if configured
+  const maxCapacity = getFacilitatorMaxCapacity_();
+  if (maxCapacity > 0) {
+    let activeAssigned = 0;
+    for (let i = 1; i < rows.length; i++) {
+      if (i === targetRowIndex) continue;
+      const rConv = String(rows[i][idxConvention] || 'AICON-2027').trim();
+      const rStatus = String(rows[i][idxStatus] || 'ACTIVE').trim().toUpperCase();
+      if (rConv !== conventionId) continue;
+      if (rStatus === 'INACTIVE' || rStatus === 'CANCELLED' || rStatus === 'DELETED') continue;
+      if (normalizeEmpKey_(rows[i][idxFac]) === newFacKey) {
+        activeAssigned++;
+      }
+    }
+    if (activeAssigned >= maxCapacity) {
+      return {
+        ok: false,
+        error: 'Facilitator pengganti telah mencapai batas kapasitas maksimal pendampingan (' + maxCapacity + ' Circle).'
+      };
+    }
+  }
+
+  // Resolve full employee profiles from Master Data Spreadsheet (Personal Profile)
+  const empByKey = {};
+  const indexEmp = function (e) {
+    if (!e) return;
+    const k1 = normalizeEmpKey_(e.employeeId);
+    const k2 = normalizeEmpKey_(e.nip);
+    if (k1) empByKey[k1] = e;
+    if (k2) empByKey[k2] = e;
+  };
+  readSheetObjects_(CONFIG.SHEETS.EMPLOYEES).forEach(indexEmp);
+  readMasterEmployees_().employees.forEach(indexEmp);
+
+  const prevEmp = currentFacKey ? empByKey[currentFacKey] : null;
+  const newEmp = empByKey[newFacKey] || null;
+  if (!newEmp) {
+    return {
+      ok: false,
+      error: 'Identitas karyawan Facilitator pengganti tidak ditemukan di Master Data Spreadsheet (Personal Profile).'
+    };
+  }
+
+  // 3B. STRICT SERVER-SIDE ELIGIBILITY RE-VALIDATION (LOGICAL AND):
+  // A. Minimum organizational level: Sub Seksi
+  // B. Exact department match with the active Circle's department
+  if (!normalizeDepartmentKey_(circleDepartemen)) {
+    return {
+      ok: false,
+      error: 'Departemen Circle belum ditetapkan sehingga kelayakan Facilitator tidak dapat divalidasi.'
+    };
+  }
+  const meetsLevel = isEligibleFacilitatorLevel_(newEmp.levelJabatan);
+  const matchesDept = isSameDepartment_(newEmp.departemen, circleDepartemen);
+  if (!meetsLevel && !matchesDept) {
+    return {
+      ok: false,
+      error:
+        'Kandidat tidak memenuhi kriteria Facilitator: level jabatan minimal Sub Seksi (saat ini: ' +
+        (String(newEmp.levelJabatan || '').trim() || 'Tidak Diketahui') +
+        ') dan wajib berasal dari departemen yang sama dengan Circle (' +
+        circleDepartemen +
+        ').'
+    };
+  }
+  if (!meetsLevel) {
+    return {
+      ok: false,
+      error:
+        'Kandidat tidak memenuhi syarat level jabatan minimal Sub Seksi untuk menjadi Facilitator (level saat ini: ' +
+        (String(newEmp.levelJabatan || '').trim() || 'Tidak Diketahui') +
+        ').'
+    };
+  }
+  if (!matchesDept) {
+    return {
+      ok: false,
+      error:
+        'Kandidat berasal dari departemen berbeda (' +
+        (String(newEmp.departemen || '').trim() || '-') +
+        '). Facilitator wajib berasal dari departemen yang sama dengan Circle (' +
+        circleDepartemen +
+        ').'
+    };
+  }
+
+  const canonicalNewFacId = String(newEmp.employeeId || newFacilitatorRaw);
+  const previousFacilitatorName = String(
+    (prevEmp && prevEmp.namaLengkap) || currentFacilitatorId || 'Belum ditetapkan'
+  );
+  const newFacilitatorName = String(
+    newEmp.namaLengkap || (candidateUser && candidateUser.circleName) || canonicalNewFacId
+  );
+
+  // 4. Atomic Reassignment with Rollback Protection (NEVER resets Evidence, Reviews, Progress, or Full Versions)
+  const now = new Date().toISOString();
+  const reassignmentId = 'FREAS-' + new Date().getTime();
+  const prevUpdatedAt = idxUpdatedAt >= 0 ? row[idxUpdatedAt] : '';
+  const prevUpdatedBy = idxUpdatedBy >= 0 ? row[idxUpdatedBy] : '';
+
+  try {
+    if (idxFac >= 0) {
+      partSheet.getRange(targetRowIndex + 1, idxFac + 1).setValue(canonicalNewFacId);
+    }
+    if (idxUpdatedAt >= 0) {
+      partSheet.getRange(targetRowIndex + 1, idxUpdatedAt + 1).setValue(now);
+    }
+    if (idxUpdatedBy >= 0) {
+      partSheet.getRange(targetRowIndex + 1, idxUpdatedBy + 1).setValue(actorUserId || actorEmployeeId || 'circle');
+    }
+
+    const histSheet = ensureFacilitatorHistorySheet_(ss);
+    histSheet.appendRow([
+      reassignmentId,
+      participationId,
+      circleId,
+      circleName,
+      conventionId,
+      currentFacilitatorId,
+      previousFacilitatorName,
+      canonicalNewFacId,
+      newFacilitatorName,
+      actorUserId || actorEmployeeId || 'circle',
+      actorName,
+      now,
+      'COMPLETED',
+      reason
+    ]);
+
+    appendAudit_(
+      ss,
+      participationId,
+      '',
+      'FACILITATOR_REASSIGNED',
+      actorUserId || actorEmployeeId || 'circle',
+      actorName,
+      'CIRCLE_LEADER',
+      'Facilitator diganti dari ' + previousFacilitatorName + ' (' + (currentFacilitatorId || '-') + ') menjadi ' +
+        newFacilitatorName + ' (' + canonicalNewFacId + ') pada Circle ' + circleName + '. Seluruh progres & histori dipertahankan.'
+    );
+
+    SpreadsheetApp.flush();
+  } catch (writeErr) {
+    // Rollback Participations row so no half-applied assignment occurs
+    try {
+      if (idxFac >= 0) partSheet.getRange(targetRowIndex + 1, idxFac + 1).setValue(currentFacilitatorId);
+      if (idxUpdatedAt >= 0) partSheet.getRange(targetRowIndex + 1, idxUpdatedAt + 1).setValue(prevUpdatedAt);
+      if (idxUpdatedBy >= 0) partSheet.getRange(targetRowIndex + 1, idxUpdatedBy + 1).setValue(prevUpdatedBy);
+      SpreadsheetApp.flush();
+    } catch (rollbackErr) {
+      Logger.log('Rollback warning: ' + rollbackErr);
+    }
+    return {
+      ok: false,
+      error: 'Gagal menyimpan pergantian Facilitator ke database. Perubahan dibatalkan sepenuhnya.'
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      reassignmentId: reassignmentId,
+      participationId: participationId,
+      circleId: circleId,
+      circleName: circleName,
+      conventionId: conventionId,
+      previousFacilitatorId: currentFacilitatorId,
+      previousFacilitatorName: previousFacilitatorName,
+      newFacilitatorId: canonicalNewFacId,
+      newFacilitatorName: newFacilitatorName,
+      newFacilitatorEmployee: newEmp || {
+        employeeId: canonicalNewFacId,
+        nip: canonicalNewFacId.replace(/^EMP-/i, ''),
+        namaLengkap: newFacilitatorName,
+        namaPanggilan: newFacilitatorName,
+        divisi: '',
+        subDivisi: '',
+        departemen: '',
+        jabatan: 'Facilitator'
+      },
+      changedBy: actorUserId || actorEmployeeId || 'circle',
+      changedByName: actorName,
+      changedAt: now,
+      reassignmentStatus: 'COMPLETED',
+      reason: reason
+    }
+  };
 }
 
 function handleAddMember_(payload) {
@@ -1913,6 +2617,550 @@ function handleListEvidence_(payload) {
   return { ok: true, data: { files: files } };
 }
 
+/**
+ * Ensures the Risalah_Full_Versions sheet exists automatically on live spreadsheets.
+ */
+function ensureFullVersionsSheet_() {
+  const ss = getSpreadsheet_();
+  const sheetName = CONFIG.SHEETS.RISALAH_FULL_VERSIONS;
+  let sheet = ss.getSheetByName(sheetName);
+  if (!sheet) {
+    sheet = ss.insertSheet(sheetName);
+    const headers = SHEET_HEADERS[sheetName];
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function assertFullVersionActorAccess_(participationId, payload, requireWrite) {
+  const actorRole = String((payload && payload.actorRole) || '').trim().toUpperCase();
+  const actorEmployeeId = String((payload && payload.actorEmployeeId) || '').trim();
+
+  if (requireWrite && (actorRole === 'FACILITATOR' || actorRole === 'DEPT_HEAD' || actorRole === 'COMMITTEE')) {
+    return {
+      ok: false,
+      error: 'Akses ditolak: role ' + actorRole + ' hanya memiliki akses read-only pada Risalah Full Version.',
+      data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+    };
+  }
+
+  if (actorRole === 'FACILITATOR' || actorRole === 'DEPT_HEAD') {
+    if (!actorEmployeeId) {
+      return {
+        ok: false,
+        error: 'Identitas ' + actorRole + ' wajib disertakan untuk verifikasi kewenangan Circle.',
+        data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+      };
+    }
+
+    const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
+    let targetPart = null;
+    for (let i = 0; i < parts.length; i += 1) {
+      if (String(parts[i].participationId || '').trim() === participationId) {
+        targetPart = parts[i];
+        break;
+      }
+    }
+    if (!targetPart) {
+      return {
+        ok: false,
+        error: 'Circle tidak ditemukan.',
+        data: { accessStatus: 'NOT_FOUND', httpStatus: 404 }
+      };
+    }
+
+    const targetNip = actorEmployeeId.replace(/^EMP-/i, '').trim();
+    const targetNipNoZero = targetNip.replace(/^0+/, '');
+    const assignedRaw = String(
+      actorRole === 'FACILITATOR'
+        ? targetPart.facilitatorEmployeeId || ''
+        : targetPart.deptHeadEmployeeId || ''
+    ).trim();
+    const assignedNip = assignedRaw.replace(/^EMP-/i, '').trim();
+    const matched =
+      Boolean(assignedRaw) &&
+      (assignedRaw === actorEmployeeId ||
+        assignedRaw === targetNip ||
+        assignedNip === targetNip ||
+        Boolean(
+          targetNipNoZero &&
+            assignedNip.replace(/^0+/, '') === targetNipNoZero &&
+            /^\d+$/.test(assignedNip) &&
+            /^\d+$/.test(targetNip)
+        ));
+
+    if (!matched) {
+      return {
+        ok: false,
+        error: 'Akses ditolak: Anda tidak memiliki kewenangan pendampingan pada Circle ini.',
+        data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+      };
+    }
+  }
+
+  return null;
+}
+
+function handleListFullVersions_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  if (!participationId) {
+    return { ok: false, error: 'participationId wajib disertakan.' };
+  }
+  const denied = assertFullVersionActorAccess_(participationId, payload, false);
+  if (denied) return denied;
+
+  ensureFullVersionsSheet_();
+  const rows = readSheetObjects_(CONFIG.SHEETS.RISALAH_FULL_VERSIONS).filter(function (r) {
+    return String(r.participationId) === participationId;
+  });
+  return { ok: true, data: { versions: rows } };
+}
+
+function handleCreateFullVersion_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  const triggeringEvidenceId = String(payload.triggeringEvidenceId || '').trim();
+  if (!participationId || !triggeringEvidenceId) {
+    return { ok: false, error: 'participationId dan triggeringEvidenceId wajib disertakan.' };
+  }
+  const denied = assertFullVersionActorAccess_(participationId, payload, true);
+  if (denied) return denied;
+
+  const sheet = ensureFullVersionsSheet_();
+  const existing = readSheetObjects_(CONFIG.SHEETS.RISALAH_FULL_VERSIONS).filter(function (r) {
+    return String(r.participationId) === participationId;
+  });
+
+  // Idempotency guard: one upload -> at most one Full Version snapshot
+  for (let i = 0; i < existing.length; i += 1) {
+    if (String(existing[i].triggeringEvidenceId) === triggeringEvidenceId) {
+      return { ok: true, data: { version: existing[i], created: false } };
+    }
+  }
+
+  // Server-authoritative monotonic Major.Minor assignment under LockService
+  let maxMajor = 1;
+  let maxMinor = -1;
+  for (let j = 0; j < existing.length; j += 1) {
+    const maj = Math.max(1, Number(existing[j].majorVersion || 1));
+    const min = Math.max(0, Math.min(9, Number(existing[j].minorVersion || 0)));
+    if (maj > maxMajor || (maj === maxMajor && min > maxMinor)) {
+      maxMajor = maj;
+      maxMinor = min;
+    }
+  }
+
+  let nextMajor = 1;
+  let nextMinor = 0;
+  if (maxMinor >= 9) {
+    nextMajor = maxMajor + 1;
+    nextMinor = 0;
+  } else if (maxMinor >= 0) {
+    nextMajor = maxMajor;
+    nextMinor = maxMinor + 1;
+  }
+  const versionTag = 'V' + nextMajor + '.' + nextMinor;
+  const fullVersionId = String(
+    payload.fullVersionId || ('FV-' + participationId + '-' + nextMajor + '_' + nextMinor + '-' + new Date().getTime())
+  );
+  const now = String(payload.createdAt || new Date().toISOString());
+
+  const rowObj = {
+    fullVersionId: fullVersionId,
+    participationId: participationId,
+    circleId: String(payload.circleId || ''),
+    circleName: String(payload.circleName || ''),
+    majorVersion: nextMajor,
+    minorVersion: nextMinor,
+    versionTag: versionTag,
+    createdAt: now,
+    createdBy: String(payload.createdBy || 'Tim Circle'),
+    triggeringStep: Number(payload.triggeringStep || 1),
+    triggeringStepTitle: String(payload.triggeringStepTitle || ''),
+    triggeringStepVersionNumber: Number(payload.triggeringStepVersionNumber || 1),
+    triggeringStepVersionTag: String(payload.triggeringStepVersionTag || 'V1'),
+    triggeringEvidenceId: triggeringEvidenceId,
+    triggeringFileName: String(payload.triggeringFileName || ''),
+    uploadedStepsCount: Number(payload.uploadedStepsCount || 0),
+    missingStepsCount: Number(payload.missingStepsCount || 8),
+    isComplete: Boolean(payload.isComplete),
+    stepsJson: String(payload.stepsJson || '[]'),
+    compilationStatus: String(payload.compilationStatus || 'MENUNGGU_KOMPILASI'),
+    compiledFormat: String(payload.compiledFormat || 'NONE'),
+    compiledFileId: String(payload.compiledFileId || ''),
+    compiledFileName: String(payload.compiledFileName || ''),
+    compiledViewUrl: String(payload.compiledViewUrl || ''),
+    compiledAt: String(payload.compiledAt || ''),
+    compiledPageCount: payload.compiledPageCount ? Number(payload.compiledPageCount) : '',
+    compilationError: String(payload.compilationError || ''),
+    compilationNote: String(payload.compilationNote || '')
+  };
+
+  const headers = SHEET_HEADERS[CONFIG.SHEETS.RISALAH_FULL_VERSIONS];
+  const rowValues = headers.map(function (h) {
+    return rowObj[h] !== undefined ? rowObj[h] : '';
+  });
+  sheet.appendRow(rowValues);
+
+  return { ok: true, data: { version: rowObj, created: true } };
+}
+
+function handleUpdateFullVersionCompilation_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  const fullVersionId = String(payload.fullVersionId || '').trim();
+  if (!participationId || !fullVersionId) {
+    return { ok: false, error: 'participationId dan fullVersionId wajib disertakan.' };
+  }
+  const denied = assertFullVersionActorAccess_(participationId, payload, true);
+  if (denied) return denied;
+
+  const sheet = ensureFullVersionsSheet_();
+  const values = sheet.getDataRange().getValues();
+  if (values.length <= 1) return { ok: true, data: { updated: false } };
+
+  const headers = values[0];
+  const idxFullVersionId = headers.indexOf('fullVersionId');
+  const idxParticipationId = headers.indexOf('participationId');
+
+  for (let r = 1; r < values.length; r += 1) {
+    if (
+      String(values[r][idxFullVersionId]) === fullVersionId &&
+      String(values[r][idxParticipationId]) === participationId
+    ) {
+      const updates = {
+        compilationStatus: payload.compilationStatus,
+        compiledFormat: payload.compiledFormat,
+        compiledFileName: payload.compiledFileName,
+        compiledAt: payload.compiledAt,
+        compiledPageCount: payload.compiledPageCount,
+        compilationError: payload.compilationError,
+        compilationNote: payload.compilationNote
+      };
+      Object.keys(updates).forEach(function (key) {
+        const colIdx = headers.indexOf(key);
+        if (colIdx >= 0 && updates[key] !== undefined) {
+          sheet.getRange(r + 1, colIdx + 1).setValue(updates[key] === null ? '' : updates[key]);
+        }
+      });
+      return { ok: true, data: { updated: true } };
+    }
+  }
+
+  return { ok: true, data: { updated: false } };
+}
+
+function extractDriveFileId_(rawId, rawUrl) {
+  const candidates = [String(rawId || '').trim(), String(rawUrl || '').trim()];
+  for (let i = 0; i < candidates.length; i += 1) {
+    const val = candidates[i];
+    if (!val) continue;
+    if (val.indexOf('/') === -1 && val.indexOf('?') === -1 && /^[a-zA-Z0-9_-]{10,120}$/.test(val)) {
+      return val;
+    }
+    const dMatch = val.match(/\/(?:file\/)?d\/([a-zA-Z0-9_-]{10,120})(?:[/?#]|$)/);
+    if (dMatch && dMatch[1]) return dMatch[1];
+    const qMatch = val.match(/[?&]id=([a-zA-Z0-9_-]{10,120})(?:[&#]|$)/);
+    if (qMatch && qMatch[1]) return qMatch[1];
+  }
+  return '';
+}
+
+function classifyGasDriveException_(errMessage) {
+  const lower = String(errMessage || '').toLowerCase();
+  if (lower.indexOf('authorization') >= 0 || lower.indexOf('unauthorized') >= 0 || lower.indexOf('token') >= 0) {
+    return { status: 'AUTHENTICATION_FAILED', reason: 'Autentikasi akun Google Apps Script ke Google Drive gagal.' };
+  }
+  if (lower.indexOf('access denied') >= 0 || lower.indexOf('permission') >= 0 || lower.indexOf('forbidden') >= 0) {
+    return { status: 'PERMISSION_DENIED', reason: 'Akun backend tidak memiliki izin membaca dokumen sumber ini.' };
+  }
+  if (lower.indexOf('no item with the given id') >= 0 || lower.indexOf('not found') >= 0 || lower.indexOf('trashed') >= 0) {
+    return { status: 'NOT_FOUND', reason: 'Dokumen sumber tidak ditemukan di Google Drive.' };
+  }
+  if (lower.indexOf('service invoked too many times') >= 0 || lower.indexOf('limit') >= 0 || lower.indexOf('timeout') >= 0) {
+    return { status: 'API_ERROR', reason: 'Layanan Google Drive API sedang mengalami pembatasan/gangguan sementara.' };
+  }
+  return { status: 'DOWNLOAD_FAILED', reason: 'Gagal mengambil dokumen sumber dari Google Drive.' };
+}
+
+function isValidRisalahBinaryBytes_(bytes) {
+  if (!bytes || bytes.length < 4) return false;
+  const b0 = bytes[0] & 0xff;
+  const b1 = bytes[1] & 0xff;
+  const b2 = bytes[2] & 0xff;
+  const b3 = bytes[3] & 0xff;
+  const b4 = bytes.length > 4 ? (bytes[4] & 0xff) : 0;
+  // %PDF-
+  if (b0 === 0x25 && b1 === 0x50 && b2 === 0x44 && b3 === 0x46 && b4 === 0x2d) return true;
+  // PK\x03\x04 (PPTX / OOXML)
+  if (b0 === 0x50 && b1 === 0x4b && b2 === 0x03 && b3 === 0x04) return true;
+  // D0 CF 11 E0 (Legacy PPT / OLE2)
+  if (b0 === 0xd0 && b1 === 0xcf && b2 === 0x11 && b3 === 0xe0) return true;
+  return false;
+}
+
+function handleValidateEvidenceAccess_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  if (!participationId || items.length === 0) {
+    return { ok: false, error: 'participationId dan daftar dokumen wajib disertakan.' };
+  }
+  const denied = assertFullVersionActorAccess_(participationId, payload, false);
+  if (denied) return denied;
+
+  const evidenceRows = readSheetObjects_(CONFIG.SHEETS.EVIDENCE_FILES).filter(function (f) {
+    return String(f.participationId || '').trim() === participationId;
+  });
+
+  const results = items.slice(0, 8).map(function (item) {
+    const driveFileId = extractDriveFileId_(item.driveFileId, item.viewUrl);
+    if (!driveFileId) {
+      return {
+        step: Number(item.step || 0),
+        driveFileId: '',
+        ok: false,
+        status: 'NOT_FOUND',
+        reason: 'Google Drive File ID tidak ditemukan pada metadata dokumen.'
+      };
+    }
+
+    const owned = evidenceRows.some(function (f) {
+      const rowId = extractDriveFileId_(f.driveFileId || f.fileId, f.driveViewUrl || f.viewUrl);
+      return rowId === driveFileId || (item.evidenceId && String(f.evidenceId || '').trim() === String(item.evidenceId).trim());
+    });
+    if (!owned) {
+      return {
+        step: Number(item.step || 0),
+        driveFileId: driveFileId,
+        ok: false,
+        status: 'PERMISSION_DENIED',
+        reason: 'Dokumen tidak terdaftar sebagai milik Circle ini.'
+      };
+    }
+
+    try {
+      const file = DriveApp.getFileById(driveFileId);
+      if (file.isTrashed()) {
+        return {
+          step: Number(item.step || 0),
+          driveFileId: driveFileId,
+          ok: false,
+          status: 'NOT_FOUND',
+          reason: 'Dokumen berada di Trash Google Drive.'
+        };
+      }
+      return {
+        step: Number(item.step || 0),
+        driveFileId: driveFileId,
+        ok: true,
+        status: 'ACCESSIBLE',
+        mimeType: file.getMimeType(),
+        sizeBytes: file.getSize(),
+        reason: 'Dokumen dapat diakses.'
+      };
+    } catch (err) {
+      const classified = classifyGasDriveException_(err && err.message ? err.message : err);
+      return {
+        step: Number(item.step || 0),
+        driveFileId: driveFileId,
+        ok: false,
+        status: classified.status,
+        reason: classified.reason
+      };
+    }
+  });
+
+  return { ok: true, data: { results: results } };
+}
+
+function handleGetEvidenceContent_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  const driveFileId = extractDriveFileId_(payload.driveFileId, payload.viewUrl);
+  const evidenceId = String(payload.evidenceId || '').trim();
+  const exportPdf = Boolean(payload.exportPdf);
+
+  if (!participationId || !driveFileId) {
+    return {
+      ok: false,
+      error: 'participationId dan driveFileId wajib disertakan.',
+      data: { accessStatus: 'NOT_FOUND' }
+    };
+  }
+  const denied = assertFullVersionActorAccess_(participationId, payload, false);
+  if (denied) return denied;
+
+  // Strict ownership check against Evidence_Files (normalized IDs + URL extraction)
+  const evidenceRows = readSheetObjects_(CONFIG.SHEETS.EVIDENCE_FILES);
+  const owned = evidenceRows.some(function (f) {
+    if (String(f.participationId || '').trim() !== participationId) return false;
+    const rowDriveId = extractDriveFileId_(f.driveFileId || f.fileId, f.driveViewUrl || f.viewUrl);
+    if (rowDriveId && rowDriveId === driveFileId) return true;
+    if (evidenceId && String(f.evidenceId || '').trim() === evidenceId) return true;
+    return false;
+  });
+
+  if (!owned) {
+    return {
+      ok: false,
+      error: 'Akses ditolak: dokumen bukan milik Circle ini.',
+      data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+    };
+  }
+
+  // Path 1: Official Google Drive API v3 (supportsAllDrives=true) via ScriptApp OAuth token
+  try {
+    const token = ScriptApp.getOAuthToken();
+    const metaResp = UrlFetchApp.fetch(
+      'https://www.googleapis.com/drive/v3/files/' +
+        encodeURIComponent(driveFileId) +
+        '?fields=id,name,mimeType,size,trashed&supportsAllDrives=true',
+      {
+        method: 'get',
+        headers: { Authorization: 'Bearer ' + token },
+        muteHttpExceptions: true
+      }
+    );
+    const metaCode = metaResp.getResponseCode();
+    if (metaCode === 200) {
+      const meta = JSON.parse(metaResp.getContentText() || '{}');
+      if (meta.trashed) {
+        return {
+          ok: false,
+          error: 'Dokumen berada di Trash Google Drive.',
+          data: { accessStatus: 'NOT_FOUND', httpStatus: 404 }
+        };
+      }
+      const mime = String(meta.mimeType || '');
+      const isGoogleNative = mime.indexOf('application/vnd.google-apps.') === 0;
+      const downloadUrl = isGoogleNative
+        ? 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(driveFileId) + '/export?mimeType=application/pdf'
+        : 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(driveFileId) + '?alt=media&supportsAllDrives=true';
+
+      const mediaResp = UrlFetchApp.fetch(downloadUrl, {
+        method: 'get',
+        headers: { Authorization: 'Bearer ' + token },
+        muteHttpExceptions: true
+      });
+      const mediaCode = mediaResp.getResponseCode();
+      if (mediaCode === 200) {
+        const bytes = mediaResp.getContent();
+        if (bytes.length > 12 * 1024 * 1024) {
+          return {
+            ok: false,
+            error: 'Ukuran file melebihi batas transfer 12 MB.',
+            data: { accessStatus: 'PROCESSING_FAILED' }
+          };
+        }
+        if (isValidRisalahBinaryBytes_(bytes)) {
+          return {
+            ok: true,
+            data: {
+              accessStatus: 'ACCESSIBLE',
+              httpStatus: 200,
+              driveFileId: driveFileId,
+              fileName: isGoogleNative ? String(meta.name || 'Risalah') + '.pdf' : String(meta.name || 'Risalah'),
+              mimeType: isGoogleNative ? 'application/pdf' : mime || 'application/octet-stream',
+              sizeBytes: bytes.length,
+              base64Data: Utilities.base64Encode(bytes),
+              convertedToPdf: isGoogleNative
+            }
+          };
+        }
+      } else if (mediaCode === 401 || mediaCode === 403 || mediaCode === 404) {
+        const statusKey =
+          mediaCode === 401
+            ? 'AUTHENTICATION_FAILED'
+            : mediaCode === 403
+              ? 'PERMISSION_DENIED'
+              : 'NOT_FOUND';
+        return {
+          ok: false,
+          error: 'Google Drive API menolak pengambilan file (HTTP ' + mediaCode + ').',
+          data: { accessStatus: statusKey, httpStatus: mediaCode }
+        };
+      }
+    } else if (metaCode === 404) {
+      return {
+        ok: false,
+        error: 'Dokumen sumber tidak ditemukan di Google Drive (HTTP 404).',
+        data: { accessStatus: 'NOT_FOUND', httpStatus: 404 }
+      };
+    }
+  } catch (apiErr) {
+    // Fall through cleanly to DriveApp.getFileById when UrlFetchApp scope is not authorized
+  }
+
+  // Path 2: Native DriveApp fallback
+  try {
+    const file = DriveApp.getFileById(driveFileId);
+    if (file.isTrashed()) {
+      return {
+        ok: false,
+        error: 'Dokumen berada di Trash Google Drive.',
+        data: { accessStatus: 'NOT_FOUND', httpStatus: 404 }
+      };
+    }
+
+    let blob = file.getBlob();
+    let convertedToPdf = false;
+
+    if (exportPdf) {
+      try {
+        const pdfBlob = file.getAs('application/pdf');
+        if (pdfBlob && pdfBlob.getBytes().length > 0 && isValidRisalahBinaryBytes_(pdfBlob.getBytes())) {
+          blob = pdfBlob;
+          convertedToPdf = true;
+        }
+      } catch (convErr) {
+        convertedToPdf = false;
+      }
+    }
+
+    const bytes = blob.getBytes();
+    if (bytes.length === 0) {
+      return {
+        ok: false,
+        error: 'File dokumen kosong (0 byte).',
+        data: { accessStatus: 'DOWNLOAD_FAILED' }
+      };
+    }
+    if (bytes.length > 12 * 1024 * 1024) {
+      return {
+        ok: false,
+        error: 'Ukuran file melebihi batas transfer 12 MB.',
+        data: { accessStatus: 'PROCESSING_FAILED' }
+      };
+    }
+    if (!isValidRisalahBinaryBytes_(bytes)) {
+      return {
+        ok: false,
+        error: 'Konten biner file bukan PDF atau PowerPoint yang valid.',
+        data: { accessStatus: 'UNSUPPORTED_FORMAT' }
+      };
+    }
+
+    return {
+      ok: true,
+      data: {
+        accessStatus: 'ACCESSIBLE',
+        httpStatus: 200,
+        driveFileId: driveFileId,
+        fileName: convertedToPdf ? file.getName().replace(/\.pptx?$/i, '.pdf') : file.getName(),
+        mimeType: blob.getContentType() || file.getMimeType(),
+        sizeBytes: bytes.length,
+        base64Data: Utilities.base64Encode(bytes),
+        convertedToPdf: convertedToPdf
+      }
+    };
+  } catch (err) {
+    const classified = classifyGasDriveException_(err && err.message ? err.message : err);
+    return {
+      ok: false,
+      error: classified.reason,
+      data: { accessStatus: classified.status }
+    };
+  }
+}
+
 // ============================================================================
 // 7. INTERNAL UTILITIES
 // ============================================================================
@@ -2057,12 +3305,12 @@ function handleSaveCommitteeSettings_(payload) {
       appendAudit_(
         ss,
         'GLOBAL',
-        'HC-SLA',
+        'HC-JADWAL',
         'SAVE_HC_SETTINGS',
         'HC',
         toStore.updatedBy,
         'COMMITTEE',
-        'SLA Late>' + (toStore.sla && toStore.sla.lateDaysThreshold) + 'd, Warn>=' + (toStore.sla && toStore.sla.warningDaysThreshold) + 'd'
+        'Jadwal Pendampingan P1/P2 & Kontak WA PIC Unit diperbarui'
       );
     } catch (auditErr) {
       // Non-fatal audit log error
@@ -2197,13 +3445,20 @@ function seedDummyCirclesAllUnits() {
   let globalSeq = 1;
   const nowIso = new Date().toISOString();
 
+  const usedUnitCodes = {};
+
   unitKeys.forEach(function (uKey, unitIdx) {
     const bucket = unitBuckets[uKey];
     const unitName = bucket.unitName;
     const emps = bucket.employees;
     if (!emps || emps.length === 0) return;
 
-    const unitCode = String(unitName).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6) || ('U' + (unitIdx + 1));
+    const baseUnitCode = String(unitName).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6) || ('U' + (unitIdx + 1));
+    let unitCode = baseUnitCode;
+    if (usedUnitCodes[unitCode]) {
+      unitCode = baseUnitCode.slice(0, 4) + String(unitIdx + 1).padStart(2, '0');
+    }
+    usedUnitCodes[unitCode] = true;
 
     // Pisahkan kandidat Fasilitator (Seksi/Departemen) vs Operator/Sub Seksi
     const facPool = emps.filter(function (e) {
@@ -2686,4 +3941,725 @@ function migrateAndCleanDatabase() {
     syncedCircleUsers: syncedCircleUsers,
     picAccountsCreated: picRes.createdCount
   };
+}
+
+// ============================================================================
+// WEEKLY WHATSAPP DIGEST TO PIC KOMITE UNIT USAHA (SETIAP SENIN 08:00 WIB)
+// ============================================================================
+
+/**
+ * Normalizes Indonesian phone numbers to E.164 digits without '+' (e.g. 0812... -> 62812...).
+ */
+function normalizeWaPhoneId_(raw) {
+  const digits = String(raw || '').replace(/\D+/g, '');
+  if (!digits) return '';
+  if (digits.indexOf('62') === 0) return digits;
+  if (digits.indexOf('0') === 0) return '62' + digits.slice(1);
+  if (digits.indexOf('8') === 0) return '62' + digits;
+  return digits;
+}
+
+/**
+ * Computes Facilitator-approved step count (0..8) for a participation using Reviews_Approvals.
+ */
+function countApprovedStepsForPid_(pid, filesByPid, reviewsByPid) {
+  const files = filesByPid[pid] || [];
+  const revs = reviewsByPid[pid] || [];
+  const latestByStep = {};
+  revs.forEach(function (r) {
+    if (String(r.recordType || '') !== 'FACILITATOR_REVIEW') return;
+    const label = String(r.stepLabel || '');
+    const m = label.match(/Step\s*(\d+)/i);
+    const stepNum = m ? Number(m[1]) : 0;
+    if (stepNum < 1 || stepNum > 8) return;
+    const ts = Date.parse(String(r.timestamp || '')) || 0;
+    if (!latestByStep[stepNum] || ts >= latestByStep[stepNum].ts) {
+      latestByStep[stepNum] = { decision: String(r.decision || '').toUpperCase(), ts: ts };
+    }
+  });
+  let count = 0;
+  for (let s = 1; s <= 8; s++) {
+    const st = latestByStep[s];
+    if (st && (st.decision === 'LULUS_REVIEW' || st.decision === 'APPROVED')) {
+      count++;
+    }
+  }
+  if (count === 0 && files.length === 0) return 0;
+  return count;
+}
+
+/**
+ * Optional helper to store WhatsApp Gateway credentials securely in Script Properties.
+ * Supported WA_GATEWAY_PROVIDER values: 'meta_cloud' | 'fonnte' | 'wablas' | 'webhook'
+ * Do NOT commit real tokens into source code — fill them directly in Apps Script Editor or HC Dashboard.
+ */
+function configureWaGatewayProperties() {
+  const props = PropertiesService.getScriptProperties();
+  Logger.log(
+    'Untuk mengaktifkan kirim WA otomatis setiap Senin 08:00 WIB, isi properti berikut di Project Settings -> Script Properties:\n' +
+    '- WA_GATEWAY_PROVIDER      : meta_cloud | fonnte | wablas | webhook\n' +
+    '- WA_GATEWAY_URL           : endpoint API gateway (otomatis untuk meta_cloud / https://api.fonnte.com/send)\n' +
+    '- WA_GATEWAY_TOKEN         : Permanent Access Token (Meta) / API token (Fonnte)\n' +
+    '- WA_META_PHONE_NUMBER_ID  : Phone Number ID dari Meta Developers (khusus meta_cloud)\n' +
+    '- WA_META_TEMPLATE_NAME    : nama template resmi (default: aicon_laporan_mingguan_qcc)\n' +
+    '- WA_META_TEMPLATE_LANG    : kode bahasa template (default: id)'
+  );
+  return {
+    provider: props.getProperty('WA_GATEWAY_PROVIDER') || '',
+    hasUrl: Boolean(props.getProperty('WA_GATEWAY_URL')),
+    hasToken: Boolean(props.getProperty('WA_GATEWAY_TOKEN')),
+    metaPhoneNumberId: props.getProperty('WA_META_PHONE_NUMBER_ID') || ''
+  };
+}
+
+/**
+ * Sanitizes a single Meta WhatsApp template body parameter.
+ * Meta rejects newlines, tabs, or >4 consecutive spaces (error #132018).
+ */
+function sanitizeMetaTemplateParam_(raw) {
+  const cleaned = String(raw == null ? '' : raw)
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  if (!cleaned) return '-';
+  return cleaned.length > 900 ? cleaned.slice(0, 897) + '...' : cleaned;
+}
+
+/**
+ * Builds the official Meta Graph API endpoint URL for WhatsApp Cloud API messages.
+ */
+function buildMetaGraphUrl_(phoneNumberId, apiVersion) {
+  const cleanId = String(phoneNumberId || '').replace(/[^\d]/g, '');
+  const verRaw = String(apiVersion || 'v21.0').trim();
+  const cleanVer = /^v\d+\.\d+$/.test(verRaw) ? verRaw : 'v21.0';
+  if (!cleanId) return '';
+  return 'https://graph.facebook.com/' + cleanVer + '/' + cleanId + '/messages';
+}
+
+/**
+ * Masks a secret token so raw credentials are never returned to the browser.
+ */
+function maskSecretToken_(token) {
+  const s = String(token || '').trim();
+  if (!s) return '';
+  if (s.length <= 4) return '••••';
+  return '••••' + s.slice(-4);
+}
+
+/**
+ * Returns default API endpoint URL for the given WA Gateway provider.
+ */
+function defaultWaGatewayUrl_(provider) {
+  const p = String(provider || 'fonnte').trim().toLowerCase();
+  if (p === 'fonnte') return 'https://api.fonnte.com/send';
+  if (p === 'meta_cloud') return '';
+  return '';
+}
+
+/**
+ * Safely checks whether the weekly Monday WA trigger is currently installed.
+ */
+function getWeeklyWaTriggerInfo_() {
+  try {
+    const triggers = ScriptApp.getProjectTriggers();
+    const matches = triggers.filter(function (t) {
+      return t.getHandlerFunction() === 'sendWeeklyCommitteeWaDigest';
+    });
+    return { active: matches.length > 0, count: matches.length, authRequired: false };
+  } catch (err) {
+    return { active: false, count: 0, authRequired: true };
+  }
+}
+
+/**
+ * Returns WA Gateway configuration status without exposing the raw token.
+ */
+function handleGetWaGatewayStatus_() {
+  const props = PropertiesService.getScriptProperties();
+  const provider = String(props.getProperty('WA_GATEWAY_PROVIDER') || 'fonnte').trim().toLowerCase() || 'fonnte';
+  const storedUrl = String(props.getProperty('WA_GATEWAY_URL') || '').trim();
+  const metaPhoneNumberId = String(props.getProperty('WA_META_PHONE_NUMBER_ID') || '').trim();
+  const metaApiVerRaw = String(props.getProperty('WA_META_API_VERSION') || 'v21.0').trim();
+  const metaApiVersion = /^v\d+\.\d+$/.test(metaApiVerRaw) ? metaApiVerRaw : 'v21.0';
+  const metaModeRaw = String(props.getProperty('WA_META_MESSAGE_MODE') || 'template').trim().toLowerCase();
+  const metaMessageMode = metaModeRaw === 'text' ? 'text' : 'template';
+  const metaTemplateName = String(props.getProperty('WA_META_TEMPLATE_NAME') || 'aicon_laporan_mingguan_qcc').trim() || 'aicon_laporan_mingguan_qcc';
+  const metaTemplateLang = String(props.getProperty('WA_META_TEMPLATE_LANG') || 'id').trim() || 'id';
+
+  const url =
+    provider === 'meta_cloud'
+      ? storedUrl || buildMetaGraphUrl_(metaPhoneNumberId, metaApiVersion)
+      : storedUrl || defaultWaGatewayUrl_(provider);
+  const token = String(props.getProperty('WA_GATEWAY_TOKEN') || '').trim();
+  const triggerInfo = getWeeklyWaTriggerInfo_();
+  const rawHour = Number(props.getProperty('WA_WEEKLY_HOUR_WIB'));
+  const sendHourWib = isFinite(rawHour) && rawHour >= 0 && rawHour <= 23 ? Math.round(rawHour) : 8;
+  const configured =
+    provider === 'meta_cloud'
+      ? Boolean(metaPhoneNumberId && token)
+      : Boolean(url && token);
+
+  return {
+    ok: true,
+    data: {
+      configured: configured,
+      provider: provider,
+      url: url,
+      hasToken: Boolean(token),
+      maskedToken: maskSecretToken_(token),
+      triggerActive: triggerInfo.active,
+      triggerAuthRequired: triggerInfo.authRequired,
+      sendHourWib: sendHourWib,
+      metaPhoneNumberId: metaPhoneNumberId,
+      metaApiVersion: metaApiVersion,
+      metaMessageMode: metaMessageMode,
+      metaTemplateName: metaTemplateName,
+      metaTemplateLang: metaTemplateLang
+    }
+  };
+}
+
+/**
+ * Saves WA Gateway credentials & optional weekly Monday trigger setting in Script Properties.
+ * Never logs or returns raw API tokens.
+ */
+function handleSaveWaGatewayConfig_(payload) {
+  const p = payload || {};
+  const allowedProviders = { meta_cloud: true, fonnte: true, wablas: true, webhook: true };
+  const provider = String(p.provider || 'fonnte').trim().toLowerCase();
+  if (!allowedProviders[provider]) {
+    return { ok: false, error: 'Provider WA Gateway tidak valid. Pilih meta_cloud, fonnte, wablas, atau webhook.' };
+  }
+
+  const props = PropertiesService.getScriptProperties();
+  let rawUrl = String(p.url || defaultWaGatewayUrl_(provider)).trim();
+
+  if (provider === 'meta_cloud') {
+    const cleanPhoneId = String(p.metaPhoneNumberId || '').replace(/[^\d]/g, '').trim();
+    if (!cleanPhoneId) {
+      return { ok: false, error: 'Phone Number ID dari Meta Developers wajib diisi untuk Meta Cloud API.' };
+    }
+    const verRaw = String(p.metaApiVersion || 'v21.0').trim();
+    const cleanVer = /^v\d+\.\d+$/.test(verRaw) ? verRaw : 'v21.0';
+    const metaMode = String(p.metaMessageMode || 'template').trim().toLowerCase() === 'text' ? 'text' : 'template';
+    const tplName = String(p.metaTemplateName || 'aicon_laporan_mingguan_qcc').trim() || 'aicon_laporan_mingguan_qcc';
+    const tplLang = String(p.metaTemplateLang || (tplName === 'hello_world' ? 'en_US' : 'id')).trim() || 'id';
+
+    props.setProperty('WA_META_PHONE_NUMBER_ID', cleanPhoneId);
+    props.setProperty('WA_META_API_VERSION', cleanVer);
+    props.setProperty('WA_META_MESSAGE_MODE', metaMode);
+    props.setProperty('WA_META_TEMPLATE_NAME', tplName);
+    props.setProperty('WA_META_TEMPLATE_LANG', tplLang);
+
+    if (!rawUrl || rawUrl.indexOf('https://graph.facebook.com/') !== 0) {
+      rawUrl = buildMetaGraphUrl_(cleanPhoneId, cleanVer);
+    }
+  } else {
+    if (!rawUrl || rawUrl.indexOf('https://') !== 0) {
+      return { ok: false, error: 'Endpoint WA Gateway wajib diawali https://.' };
+    }
+  }
+
+  props.setProperty('WA_GATEWAY_PROVIDER', provider);
+  props.setProperty('WA_GATEWAY_URL', rawUrl);
+
+  if (p.clearToken === true) {
+    props.deleteProperty('WA_GATEWAY_TOKEN');
+  } else if (p.token && String(p.token).trim()) {
+    props.setProperty('WA_GATEWAY_TOKEN', String(p.token).trim());
+  }
+
+  const rawHour = Number(p.sendHourWib);
+  const hourWib = isFinite(rawHour) && rawHour >= 0 && rawHour <= 23 ? Math.round(rawHour) : 8;
+  props.setProperty('WA_WEEKLY_HOUR_WIB', String(hourWib));
+
+  let warning = '';
+  if (typeof p.enableWeeklyTrigger === 'boolean') {
+    try {
+      if (p.enableWeeklyTrigger) {
+        installWeeklyCommitteeWaTrigger(hourWib);
+      } else {
+        ScriptApp.getProjectTriggers().forEach(function (t) {
+          if (t.getHandlerFunction() === 'sendWeeklyCommitteeWaDigest') {
+            ScriptApp.deleteTrigger(t);
+          }
+        });
+      }
+    } catch (trigErr) {
+      warning =
+        'Token & konfigurasi tersimpan, tetapi izin trigger otomatis belum disetujui. Jalankan fungsi installWeeklyCommitteeWaTrigger() sekali dari Apps Script Editor untuk mengaktifkan jadwal Senin ' +
+        (hourWib < 10 ? '0' + hourWib : String(hourWib)) +
+        ':00 WIB.';
+    }
+  }
+
+  try {
+    const ss = getSpreadsheet_();
+    appendAudit_(
+      ss,
+      'GLOBAL',
+      'WA-GATEWAY',
+      'SAVE_WA_GATEWAY_CONFIG',
+      'HC',
+      String(p.actorName || 'Committee HC'),
+      'COMMITTEE',
+      'Provider=' + provider + ', Url=' + rawUrl + ', HasToken=' + Boolean(props.getProperty('WA_GATEWAY_TOKEN')) + ', WeeklyHour=' + hourWib
+    );
+  } catch (auditErr) {
+    // Non-fatal
+  }
+
+  const statusRes = handleGetWaGatewayStatus_();
+  const data = Object.assign({}, statusRes.data);
+  if (warning) {
+    data.warning = warning;
+  }
+  return { ok: true, data: data };
+}
+
+/**
+ * Sends a single WhatsApp message directly via the configured WA Gateway.
+ */
+function handleSendWaDirect_(payload) {
+  const p = payload || {};
+  const phoneDigits = normalizeWaPhoneId_(p.phone || '');
+  const message = String(p.message || '').trim();
+  const unit = String(p.unit || '').trim();
+  const picName = String(p.picName || '').trim();
+
+  if (!phoneDigits) {
+    return { ok: false, error: 'Nomor WhatsApp tujuan belum diisi atau tidak valid.' };
+  }
+  if (!message && !Array.isArray(p.templateParams)) {
+    return { ok: false, error: 'Isi pesan WhatsApp tidak boleh kosong.' };
+  }
+
+  const metaOptions = {
+    templateParams: Array.isArray(p.templateParams) ? p.templateParams : null,
+    templateName: p.metaTemplateName ? String(p.metaTemplateName).trim() : '',
+    templateLang: p.metaTemplateLang ? String(p.metaTemplateLang).trim() : '',
+    messageMode: p.metaMessageMode ? String(p.metaMessageMode).trim().toLowerCase() : ''
+  };
+  const res = sendWaGatewayMessage_(phoneDigits, message, metaOptions);
+
+  try {
+    const ss = getSpreadsheet_();
+    appendAudit_(
+      ss,
+      'GLOBAL',
+      unit || 'WA-DIRECT',
+      'SEND_DIRECT_WA',
+      'HC',
+      String(p.actorName || 'Committee HC'),
+      'COMMITTEE',
+      'Provider=' + (res.provider || 'unknown') + ', To=' + phoneDigits + (picName ? ' (' + picName + ')' : '') + ', Ok=' + Boolean(res.ok) + (res.error ? ', Err=' + String(res.error).slice(0, 120) : '')
+    );
+  } catch (auditErr) {
+    // Non-fatal
+  }
+
+  if (!res.ok) {
+    return { ok: false, error: res.error || 'Gagal mengirim pesan WA melalui gateway.' };
+  }
+
+  return {
+    ok: true,
+    data: {
+      sent: true,
+      phone: phoneDigits,
+      provider: res.provider || 'fonnte',
+      detail: res.detail || 'Terkirim ke antrean gateway'
+    }
+  };
+}
+
+/**
+ * Triggers the weekly committee WA digest immediately from the HC dashboard.
+ */
+function handleSendWeeklyDigestNow_(payload) {
+  const p = payload || {};
+  const res = sendWeeklyCommitteeWaDigest({
+    unitFilter: p.unit ? String(p.unit).trim() : '',
+    forceWhenDisabled: true,
+    actorName: p.actorName ? String(p.actorName).trim() : 'Committee HC (Manual Trigger)'
+  });
+  return { ok: true, data: res };
+}
+
+/**
+ * Sends a single WhatsApp message using the configured WA Gateway in Script Properties.
+ * Supports: 'meta_cloud' | 'fonnte' | 'wablas' | 'webhook'.
+ * Returns { ok: boolean, skipped?: boolean, provider?: string, detail?: string, error?: string }.
+ */
+function sendWaGatewayMessage_(phoneDigits, message, metaOptions) {
+  const props = PropertiesService.getScriptProperties();
+  const provider = String(props.getProperty('WA_GATEWAY_PROVIDER') || 'fonnte').trim().toLowerCase() || 'fonnte';
+  const storedUrl = String(props.getProperty('WA_GATEWAY_URL') || '').trim();
+  const token = String(props.getProperty('WA_GATEWAY_TOKEN') || '').trim();
+
+  let url = storedUrl || defaultWaGatewayUrl_(provider);
+  let headers = { Authorization: token };
+  let payloadObj = { target: phoneDigits, message: message, countryCode: '62' };
+
+  if (provider === 'meta_cloud') {
+    const metaPhoneNumberId = String(props.getProperty('WA_META_PHONE_NUMBER_ID') || '').trim();
+    const metaApiVerRaw = String(props.getProperty('WA_META_API_VERSION') || 'v21.0').trim();
+    const metaApiVersion = /^v\d+\.\d+$/.test(metaApiVerRaw) ? metaApiVerRaw : 'v21.0';
+    url = buildMetaGraphUrl_(metaPhoneNumberId, metaApiVersion);
+
+    if (!metaPhoneNumberId || !token) {
+      return {
+        ok: false,
+        skipped: true,
+        provider: provider,
+        error: 'WA_META_PHONE_NUMBER_ID / Permanent Access Token Meta belum dikonfigurasi.'
+      };
+    }
+
+    const opts = metaOptions || {};
+    const savedMode = String(props.getProperty('WA_META_MESSAGE_MODE') || 'template').trim().toLowerCase();
+    const mode = opts.messageMode === 'text' || opts.messageMode === 'template' ? opts.messageMode : savedMode === 'text' ? 'text' : 'template';
+    headers = { Authorization: 'Bearer ' + token };
+
+    if (mode === 'text') {
+      payloadObj = {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: phoneDigits,
+        type: 'text',
+        text: {
+          preview_url: false,
+          body: message
+        }
+      };
+    } else {
+      const tplName = opts.templateName || String(props.getProperty('WA_META_TEMPLATE_NAME') || 'aicon_laporan_mingguan_qcc').trim() || 'aicon_laporan_mingguan_qcc';
+      const defaultLang = tplName === 'hello_world' ? 'en_US' : 'id';
+      const tplLang = opts.templateLang || String(props.getProperty('WA_META_TEMPLATE_LANG') || defaultLang).trim() || defaultLang;
+      const templateObj = {
+        name: tplName,
+        language: { code: tplLang }
+      };
+
+      if (tplName !== 'hello_world') {
+        const paramsArr =
+          Array.isArray(opts.templateParams) && opts.templateParams.length > 0
+            ? opts.templateParams
+            : [message];
+        templateObj.components = [
+          {
+            type: 'body',
+            parameters: paramsArr.map(function (val) {
+              return { type: 'text', text: sanitizeMetaTemplateParam_(val) };
+            })
+          }
+        ];
+      }
+
+      payloadObj = {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: phoneDigits,
+        type: 'template',
+        template: templateObj
+      };
+    }
+  } else {
+    if (!url || !token) {
+      return { ok: false, skipped: true, provider: provider, error: 'WA_GATEWAY_URL / WA_GATEWAY_TOKEN belum dikonfigurasi.' };
+    }
+    if (provider === 'wablas') {
+      payloadObj = { phone: phoneDigits, message: message };
+    } else if (provider === 'webhook') {
+      payloadObj = { phone: phoneDigits, message: message };
+      headers = { Authorization: 'Bearer ' + token };
+    }
+  }
+
+  const res = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: headers,
+    payload: JSON.stringify(payloadObj),
+    muteHttpExceptions: true
+  });
+  const code = res.getResponseCode();
+  const bodyText = res.getContentText() || '';
+  let parsed = null;
+  try {
+    parsed = JSON.parse(bodyText);
+  } catch (parseErr) {
+    parsed = null;
+  }
+
+  // Meta Graph API error object parsing
+  if (provider === 'meta_cloud' && parsed && parsed.error) {
+    const errCode = parsed.error.code || code;
+    const errMsg = parsed.error.message || 'Kesalahan Meta Graph API';
+    const errDetail = parsed.error.error_data && parsed.error.error_data.details ? ' — ' + parsed.error.error_data.details : '';
+    return {
+      ok: false,
+      provider: provider,
+      error: 'Meta Error #' + errCode + ': ' + errMsg + errDetail
+    };
+  }
+
+  if (code < 200 || code >= 300) {
+    return { ok: false, provider: provider, error: 'HTTP ' + code + ': ' + bodyText.slice(0, 200) };
+  }
+  // Fonnte returns HTTP 200 with { status: false, reason: "invalid token" | "device disconnected" }
+  if (parsed && parsed.status === false) {
+    return {
+      ok: false,
+      provider: provider,
+      error: String(parsed.reason || parsed.message || 'Gagal mengirim pesan via WA Gateway.')
+    };
+  }
+  if (provider === 'meta_cloud' && parsed && Array.isArray(parsed.messages) && parsed.messages[0]) {
+    return {
+      ok: true,
+      provider: provider,
+      detail: 'Message ID: ' + String(parsed.messages[0].id || 'ok')
+    };
+  }
+  return {
+    ok: true,
+    provider: provider,
+    detail: parsed && (parsed.detail || parsed.process) ? String(parsed.detail || parsed.process) : 'Terkirim ke antrean gateway'
+  };
+}
+
+/**
+ * Evaluates all Circles against Periode 1 / Periode 2 Pendampingan schedules (3 statuses:
+ * Selesai / On Track / Terlambat) and dispatches a weekly WhatsApp digest to each PIC Komite Unit.
+ */
+function sendWeeklyCommitteeWaDigest(options) {
+  const opts = options || {};
+  const unitFilterUpper = opts.unitFilter ? String(opts.unitFilter).trim().toUpperCase() : '';
+  const forceWhenDisabled = opts.forceWhenDisabled === true;
+  const actorName = opts.actorName ? String(opts.actorName).trim() : 'GAS Trigger';
+
+  const props = PropertiesService.getScriptProperties();
+  const rawSettings = props.getProperty('HC_QCC_SETTINGS_JSON');
+  const settings = rawSettings ? JSON.parse(rawSettings) : {};
+
+  if (!forceWhenDisabled && settings.weeklyWa && settings.weeklyWa.enabled === false) {
+    Logger.log('Weekly WA Digest sedang dinonaktifkan di pengaturan HC.');
+    return { ok: true, skipped: true, reason: 'DISABLED', sentCount: 0, skippedCount: 0, skippedNoPhoneCount: 0, details: [] };
+  }
+
+  const defaultSchedules = {
+    periode1: {
+      pendampingan1: { startDate: '2026-12-01', endDate: '2027-01-31' },
+      pendampingan2: { startDate: '2027-01-01', endDate: '2027-03-31' }
+    },
+    periode2: {
+      pendampingan1: { startDate: '2027-07-01', endDate: '2027-09-30' },
+      pendampingan2: { startDate: '2027-10-01', endDate: '2027-12-31' }
+    }
+  };
+  const schedules = settings.pendampinganSchedules || defaultSchedules;
+  const contacts = Array.isArray(settings.unitPicContacts) ? settings.unitPicContacts : [];
+  const contactByUnit = {};
+  contacts.forEach(function (c) {
+    const key = String(c.unit || '').trim().toUpperCase();
+    if (key) contactByUnit[key] = c;
+  });
+
+  const now = new Date();
+  const tz = 'Asia/Jakarta';
+  const todayIso = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  const dateLabel = Utilities.formatDate(now, tz, 'dd MMM yyyy');
+  const year = settings.conventionYear || 2027;
+
+  const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
+  const files = readSheetObjects_(CONFIG.SHEETS.EVIDENCE_FILES);
+  const reviews = readSheetObjects_(CONFIG.SHEETS.REVIEWS_APPROVALS);
+
+  const filesByPid = {};
+  files.forEach(function (f) {
+    const pid = String(f.participationId || '').trim();
+    if (!pid) return;
+    if (!filesByPid[pid]) filesByPid[pid] = [];
+    filesByPid[pid].push(f);
+  });
+
+  const reviewsByPid = {};
+  reviews.forEach(function (r) {
+    const pid = String(r.participationId || '').trim();
+    if (!pid) return;
+    if (!reviewsByPid[pid]) reviewsByPid[pid] = [];
+    reviewsByPid[pid].push(r);
+  });
+
+  const unitBuckets = {};
+  parts.forEach(function (p) {
+    const pid = String(p.participationId || '').trim();
+    if (!pid) return;
+    const unitName = resolvePicUnit_(p.lokasi || '', p.subDivisi || '') || 'Lainnya';
+    const unitKey = unitName.toUpperCase();
+    if (unitFilterUpper && unitKey !== unitFilterUpper) return;
+    if (!unitBuckets[unitKey]) {
+      unitBuckets[unitKey] = { unit: unitName, total: 0, selesai: 0, onTrack: 0, terlambat: [] };
+    }
+    const bucket = unitBuckets[unitKey];
+    bucket.total++;
+
+    const approved = countApprovedStepsForPid_(pid, filesByPid, reviewsByPid);
+    const isP2 = String(p.periode || '').toLowerCase().indexOf('2') !== -1;
+    const periodeLabel = isP2 ? 'Periode 2' : 'Periode 1';
+    const sched = isP2 ? schedules.periode2 : schedules.periode1;
+
+    if (approved >= 8) {
+      bucket.selesai++;
+    } else if (
+      (sched.pendampingan2 && sched.pendampingan2.endDate && todayIso > sched.pendampingan2.endDate && approved < 8) ||
+      (sched.pendampingan1 && sched.pendampingan1.endDate && todayIso > sched.pendampingan1.endDate && approved < 4)
+    ) {
+      bucket.terlambat.push({
+        name: String(p.circleNameSnapshot || p.circleId || pid),
+        periode: periodeLabel,
+        approved: approved
+      });
+    } else {
+      bucket.onTrack++;
+    }
+  });
+
+  const ss = getSpreadsheet_();
+  let sentCount = 0;
+  let skippedCount = 0;
+  let skippedNoPhoneCount = 0;
+  const details = [];
+
+  const activeProvider = String(props.getProperty('WA_GATEWAY_PROVIDER') || 'fonnte').trim().toLowerCase() || 'fonnte';
+  const unitKeys = Object.keys(unitBuckets);
+  unitKeys.forEach(function (unitKey, idx) {
+    const b = unitBuckets[unitKey];
+    const contact = contactByUnit[unitKey] || {};
+    const phone = normalizeWaPhoneId_(contact.phone || '');
+    const picName = contact.picName || b.unit;
+
+    const lines = [
+      '*LAPORAN MINGGUAN QCC — AICON ' + year + '*',
+      'Tanggal: ' + dateLabel,
+      'Unit Usaha: *' + b.unit + '*',
+      'Yth. PIC Komite Unit: *' + picName + '*',
+      '',
+      'Ringkasan Progres Unit:',
+      '• Total Circle: *' + b.total + '*',
+      '• Selesai (8/8 Approved): *' + b.selesai + '*',
+      '• On Track: *' + b.onTrack + '*',
+      '• Terlambat (Bottleneck): *' + b.terlambat.length + '*'
+    ];
+    if (b.terlambat.length > 0) {
+      lines.push('');
+      lines.push('*Daftar Circle Terlambat:*');
+      b.terlambat.slice(0, 20).forEach(function (t, i) {
+        lines.push((i + 1) + '. ' + t.name + ' (' + t.periode + ' — ' + t.approved + '/8 Approved)');
+      });
+      if (b.terlambat.length > 20) {
+        lines.push('...dan ' + (b.terlambat.length - 20) + ' Circle lainnya.');
+      }
+      lines.push('');
+      lines.push('Mohon koordinasi & tindak lanjut bersama tim Circle/Fasilitator terkait.');
+    } else {
+      lines.push('');
+      lines.push('Seluruh Circle unit *' + b.unit + '* berada dalam jalur jadwal yang baik.');
+    }
+    lines.push('');
+    lines.push('Salam Inovasi,');
+    lines.push('Committee HC — AICON ' + year);
+
+    const msg = lines.join('\n');
+    const summarySingleLine =
+      'Total: ' + b.total + ' | Selesai: ' + b.selesai + ' | On Track: ' + b.onTrack + ' | Terlambat: ' + b.terlambat.length;
+    const lateSingleLine =
+      b.terlambat.length > 0
+        ? b.terlambat.slice(0, 10).map(function (t, i) {
+            return (i + 1) + '. ' + t.name + ' (' + t.periode + ', ' + t.approved + '/8)';
+          }).join('; ') + (b.terlambat.length > 10 ? '; +' + (b.terlambat.length - 10) + ' lainnya' : '')
+        : 'Tidak ada Circle terlambat';
+    const templateParams = [
+      picName,
+      b.unit,
+      dateLabel,
+      summarySingleLine,
+      lateSingleLine,
+      String(year)
+    ];
+
+    if (!phone) {
+      skippedCount++;
+      skippedNoPhoneCount++;
+      details.push({ unit: b.unit, phone: '', ok: false, error: 'Nomor WA PIC belum diisi' });
+      Logger.log('[SKIP NO PHONE] ' + b.unit + ' (' + b.terlambat.length + ' terlambat)');
+      return;
+    }
+
+    const res = sendWaGatewayMessage_(phone, msg, { templateParams: templateParams });
+    if (res.ok) {
+      sentCount++;
+      details.push({ unit: b.unit, phone: phone, ok: true });
+      Logger.log('[SENT] ' + b.unit + ' -> ' + phone);
+    } else {
+      skippedCount++;
+      details.push({ unit: b.unit, phone: phone, ok: false, error: res.error || 'Gagal kirim' });
+      Logger.log('[SKIP/ERR] ' + b.unit + ' -> ' + phone + ' | ' + res.error);
+    }
+
+    if (idx < unitKeys.length - 1) {
+      Utilities.sleep(activeProvider === 'meta_cloud' ? 300 : 5000);
+    }
+  });
+
+  try {
+    appendAudit_(
+      ss,
+      'GLOBAL',
+      unitFilterUpper || 'WEEKLY-WA',
+      'SEND_WEEKLY_WA_DIGEST',
+      'SYSTEM',
+      actorName,
+      'SYSTEM',
+      'Sent=' + sentCount + ', Skipped=' + skippedCount + ', NoPhone=' + skippedNoPhoneCount + ', Date=' + todayIso
+    );
+  } catch (e) {
+    // Non-fatal
+  }
+
+  return {
+    ok: true,
+    sentCount: sentCount,
+    skippedCount: skippedCount,
+    skippedNoPhoneCount: skippedNoPhoneCount,
+    date: todayIso,
+    details: details
+  };
+}
+
+/**
+ * Installs an idempotent Time-Driven Trigger running every Monday at hourOpt WIB (default 08:00).
+ * Run once from Apps Script Editor or via HC Dashboard after WA Gateway properties are configured.
+ */
+function installWeeklyCommitteeWaTrigger(hourOpt) {
+  const fnName = 'sendWeeklyCommitteeWaDigest';
+  const rawHour = Number(hourOpt);
+  const hourWib = isFinite(rawHour) && rawHour >= 0 && rawHour <= 23 ? Math.round(rawHour) : 8;
+  PropertiesService.getScriptProperties().setProperty('WA_WEEKLY_HOUR_WIB', String(hourWib));
+
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === fnName) {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+  ScriptApp.newTrigger(fnName)
+    .timeBased()
+    .onWeekDay(ScriptApp.WeekDay.MONDAY)
+    .atHour(hourWib)
+    .inTimezone('Asia/Jakarta')
+    .create();
+  const hourStr = (hourWib < 10 ? '0' + hourWib : String(hourWib)) + ':00 WIB';
+  Logger.log('Trigger mingguan aktif: ' + fnName + ' setiap hari Senin pukul ' + hourStr + '.');
+  return { ok: true, schedule: 'MONDAY ' + hourStr };
 }

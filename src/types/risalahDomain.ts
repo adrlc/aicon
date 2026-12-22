@@ -335,6 +335,32 @@ export type RisalahWorkflowStatus =
   | 'APPROVED'
   | 'PERLU_REAPPROVAL';
 
+/**
+ * Standar 3 status utama yang seragam pada Role Circle & Role Facilitator:
+ * - BELUM_SUBMIT: belum ada dokumen/risalah yang disubmit
+ * - BELUM_APPROVE: sudah disubmit namun belum disetujui (subStatus: BELUM_DIREVIEW | REVISI)
+ * - APPROVED: telah disetujui oleh Facilitator
+ */
+export type CanonicalStepStatus = 'BELUM_SUBMIT' | 'BELUM_APPROVE' | 'APPROVED';
+export type BelumApproveSubStatus = 'BELUM_DIREVIEW' | 'REVISI';
+export type CanonicalStepFilter =
+  | 'ALL'
+  | 'BELUM_SUBMIT'
+  | 'BELUM_APPROVE'
+  | 'BELUM_DIREVIEW'
+  | 'REVISI'
+  | 'APPROVED';
+
+export interface NormalizedStepStatusDisplay {
+  status: CanonicalStepStatus;
+  subStatus: BelumApproveSubStatus | null;
+  label: string;
+  subLabel: string | null;
+  combinedLabel: string;
+  badgeClass: string;
+  subBadgeClass: string | null;
+}
+
 export interface RisalahVersionRecord {
   versionId: string;
   versionNumber: number;

@@ -1,14 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Navbar } from './components/Navbar';
-import { Hero } from './components/Hero';
-import { StatsBar } from './components/StatsBar';
 import { AboutSection } from './components/AboutSection';
-import { ProgramsSection } from './components/ProgramsSection';
 import { ComparisonSection } from './components/ComparisonSection';
 import { JourneySection } from './components/JourneySection';
 import { AnnouncementsSection } from './components/AnnouncementsSection';
 import { FAQSection } from './components/FAQSection';
-import { FinalCtaSection } from './components/FinalCtaSection';
 import { Footer } from './components/Footer';
 import { QccDetailPage } from './components/qcc/QccDetailPage';
 import { QcpDetailPage } from './components/qcp/QcpDetailPage';
@@ -20,7 +16,15 @@ import { CircleDashboard } from './components/circle/CircleDashboard';
 import { ReviewerDashboard } from './components/reviewer/ReviewerDashboard';
 import { CommitteeDashboard } from './components/committee/CommitteeDashboard';
 import { CircleUser } from './types/circle';
-import { LayoutDashboard, ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, ShieldCheck } from 'lucide-react';
+import {
+  getAuthorizedWorkspacePath,
+  getDevPreviewCommitteeProfile,
+  isCommitteeDevPreviewEnabled,
+  parseProgramFromSearch,
+  type DevPreviewCommitteeType,
+  type ProgramId
+} from './services/authProgramRolePolicy';
 
 const DEFAULT_DEMO_USER: CircleUser = {
   userId: 'USR-C001',
@@ -35,16 +39,23 @@ const DEFAULT_DEMO_USER: CircleUser = {
 
 const SESSION_KEY = 'aicon_session_user';
 
-type AppRoute = 'landing' | 'qcc' | 'qcp' | 'login' | 'register';
+type AppRoute = 'landing' | 'guide' | 'qcc' | 'qcp' | 'login' | 'register';
 
 export default function App() {
   const [isRegistrationGatewayOpen, setIsRegistrationGatewayOpen] = useState(false);
   const [isQcpRegistrationOpen, setIsQcpRegistrationOpen] = useState(false);
+  const [selectedLoginProgram, setSelectedLoginProgram] = useState<ProgramId>(() => {
+    if (typeof window !== 'undefined') {
+      return parseProgramFromSearch(window.location.search);
+    }
+    return 'qcc';
+  });
   const [appRoute, setAppRoute] = useState<AppRoute>(() => {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname;
       if (path === '/login') return 'login';
       if (path === '/register' || path === '/signup') return 'register';
+      if (path === '/panduan' || path === '/guide') return 'guide';
       if (path === '/qcc') return 'qcc';
       if (path === '/qcp') return 'qcp';
     }
@@ -82,11 +93,30 @@ export default function App() {
     return false;
   });
 
-  // Sync with path routing (/login, /register, /signup, /circle, /qcc, /qcp)
+  // Temporary Development Preview for Committee roles (in-memory only, strictly separated from auth sessionStorage)
+  const devPreviewEnabled = isCommitteeDevPreviewEnabled();
+  const [devPreviewCommitteeType, setDevPreviewCommitteeType] =
+    useState<DevPreviewCommitteeType | null>(null);
+
+  const handleOpenDevPreviewCommittee = (type: DevPreviewCommitteeType) => {
+    if (!devPreviewEnabled) return;
+    setIsRegistrationGatewayOpen(false);
+    setIsQcpRegistrationOpen(false);
+    setDevPreviewCommitteeType(type);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleExitDevPreviewCommittee = () => {
+    setDevPreviewCommitteeType(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Sync with path routing (/login, /register, /signup, /circle, /facilitator, /committee, /qcc, /qcp)
   useEffect(() => {
     const handleLocation = () => {
       const path = window.location.pathname;
       if (path === '/login') {
+        setSelectedLoginProgram(parseProgramFromSearch(window.location.search));
         setAppRoute('login');
         setShowDashboardView(false);
         setIsRegistrationGatewayOpen(false);
@@ -98,14 +128,22 @@ export default function App() {
         setIsQcpRegistrationOpen(false);
       } else if (path === '/circle' || path === '/facilitator' || path === '/committee') {
         if (currentCircleUser) {
+          const authorizedPath = getAuthorizedWorkspacePath(currentCircleUser);
           setShowDashboardView(true);
+          if (window.location.pathname !== authorizedPath) {
+            window.history.replaceState(null, '', authorizedPath);
+          }
         } else {
           setShowDashboardView(false);
+          setSelectedLoginProgram('qcc');
           setAppRoute('login');
           if (window.location.pathname !== '/login') {
-            window.history.replaceState(null, '', '/login');
+            window.history.replaceState(null, '', '/login?program=qcc');
           }
         }
+      } else if (path === '/panduan' || path === '/guide') {
+        setAppRoute('guide');
+        setShowDashboardView(false);
       } else if (path === '/qcc') {
         setAppRoute('qcc');
         setShowDashboardView(false);
@@ -113,6 +151,7 @@ export default function App() {
         setAppRoute('qcp');
         setShowDashboardView(false);
       } else {
+        setSelectedLoginProgram(parseProgramFromSearch(window.location.search));
         setAppRoute('landing');
         setShowDashboardView(false);
       }
@@ -123,12 +162,15 @@ export default function App() {
     return () => window.removeEventListener('popstate', handleLocation);
   }, [currentCircleUser]);
 
-  const openLogin = () => {
+  const openLogin = (program: ProgramId = 'qcc') => {
+    const targetProgram: ProgramId = program === 'qcp' ? 'qcp' : 'qcc';
+    setSelectedLoginProgram(targetProgram);
     setIsRegistrationGatewayOpen(false);
     setIsQcpRegistrationOpen(false);
     setAppRoute('login');
-    if (window.location.pathname !== '/login') {
-      window.history.pushState(null, '', '/login');
+    const targetUrl = `/login?program=${targetProgram}`;
+    if (`${window.location.pathname}${window.location.search}` !== targetUrl) {
+      window.history.pushState(null, '', targetUrl);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -229,6 +271,17 @@ export default function App() {
     handleAuthenticatedLogin({ ...DEFAULT_DEMO_USER });
   };
 
+  const openGuide = () => {
+    setShowDashboardView(false);
+    setIsRegistrationGatewayOpen(false);
+    setIsQcpRegistrationOpen(false);
+    setAppRoute('guide');
+    if (window.location.pathname !== '/panduan') {
+      window.history.pushState(null, '', '/panduan');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleSelectQcc = () => {
     setAppRoute('qcc');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -246,37 +299,35 @@ export default function App() {
   };
 
   const handleNavigateSection = (sectionId: string) => {
-    if (appRoute !== 'landing') {
-      setAppRoute('landing');
-      if (window.location.pathname !== '/') {
-        window.history.pushState(null, '', '/');
+    if (sectionId === 'top') {
+      handleGoToPublic();
+      return;
+    }
+    if (appRoute !== 'guide') {
+      setAppRoute('guide');
+      if (window.location.pathname !== '/panduan') {
+        window.history.pushState(null, '', '/panduan');
       }
       setTimeout(() => {
-        if (sectionId === 'top') {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        } else {
-          const el = document.getElementById(sectionId);
-          if (el) el.scrollIntoView({ behavior: 'smooth' });
-        }
-      }, 50);
-    } else {
-      if (sectionId === 'top') {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else {
         const el = document.getElementById(sectionId);
         if (el) el.scrollIntoView({ behavior: 'smooth' });
-      }
+      }, 60);
+    } else {
+      const el = document.getElementById(sectionId);
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
     }
   };
 
-  // Dedicated Full-Page: Login Screen
-  if (appRoute === 'login') {
+  // Isolated Temporary Development Preview for Committee Roles (Development/Staging Only — never active in production)
+  if (devPreviewEnabled && devPreviewCommitteeType) {
+    const previewProfile = getDevPreviewCommitteeProfile(devPreviewCommitteeType);
     return (
-      <LoginPage
-        onBackToWebsite={handleGoToPublic}
-        onNavigateToRegister={openSignup}
-        onOpenCircleWorkspace={handlePrototypeCircleLogin}
-        onLoginSuccess={handleAuthenticatedLogin}
+      <CommitteeDashboard
+        user={previewProfile.user}
+        isDevelopmentPreview={true}
+        previewRoleLabel={previewProfile.roleLabel}
+        onSignOut={handleExitDevPreviewCommittee}
+        onGoToPublic={handleExitDevPreviewCommittee}
       />
     );
   }
@@ -286,7 +337,7 @@ export default function App() {
     return (
       <QccRegistrationPage
         onBackToWebsite={handleGoToPublic}
-        onNavigateToLogin={openLogin}
+        onNavigateToLogin={() => openLogin('qcc')}
       />
     );
   }
@@ -320,34 +371,77 @@ export default function App() {
     );
   }
 
+  // Unified Split-Screen Landing Page & Integrated Login (serves both '/' and '/login')
+  if (appRoute === 'landing' || appRoute === 'login') {
+    const handleChangeLoginProgram = (nextProgram: ProgramId) => {
+      const normalized: ProgramId = nextProgram === 'qcp' ? 'qcp' : 'qcc';
+      setSelectedLoginProgram(normalized);
+      const basePath = window.location.pathname === '/login' ? '/login' : '/';
+      const nextUrl = `${basePath}?program=${normalized}`;
+      if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+        window.history.replaceState(null, '', nextUrl);
+      }
+    };
+
+    return (
+      <>
+        {currentCircleUser && (
+          <div className="relative z-30 bg-[#4B1C75] text-white py-2 px-4 border-b border-white/10 text-xs">
+            <div className="mx-auto max-w-[1280px] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-[#F1EAF8]" />
+                <span>
+                  Sesi aktif: <strong className="text-white">{currentCircleUser.circleName}</strong> [{currentCircleUser.circleId}]
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white px-3 py-1 font-semibold text-xs transition-colors cursor-pointer"
+              >
+                <span>Keluar Sesi</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        <LoginPage
+          program={selectedLoginProgram}
+          onChangeProgram={handleChangeLoginProgram}
+          onBackToWebsite={openGuide}
+          onOpenGuide={openGuide}
+          onOpenRegistrationModal={openRegistrationGateway}
+          onNavigateToRegister={openSignup}
+          onNavigateToQcpRegister={openQcpRegistration}
+          onOpenCircleWorkspace={handlePrototypeCircleLogin}
+          onLoginSuccess={handleAuthenticatedLogin}
+          showDevPreview={devPreviewEnabled}
+          onPreviewCommittee={handleOpenDevPreviewCommittee}
+        />
+
+        {/* Registration Gateway Modal (QCC & QCP) */}
+        <RegistrationGatewayModal
+          isOpen={isRegistrationGatewayOpen}
+          onClose={() => setIsRegistrationGatewayOpen(false)}
+          onSelectQcc={openSignup}
+          onSelectQcp={openQcpRegistration}
+        />
+
+        {/* QCP Registration Placeholder Modal */}
+        <QcpRegistrationModal
+          isOpen={isQcpRegistrationOpen}
+          onClose={() => setIsQcpRegistrationOpen(false)}
+          onBackToGateway={openRegistrationGateway}
+        />
+      </>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F5FD] text-[#241B2B]">
-      {/* Optional top persistent bar when logged-in user is browsing landing page */}
-      {currentCircleUser && (
-        <div className="bg-[#4B1C75] text-white py-2 px-4 border-b border-white/10 text-xs">
-          <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-[#F1EAF8]" />
-              <span>
-                Sesi aktif: <strong className="text-white">{currentCircleUser.circleName}</strong> [{currentCircleUser.circleId}]
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleGoToDashboard}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-[#F1EAF8] text-[#32114E] px-3.5 py-1 font-semibold text-xs transition-colors"
-            >
-              <LayoutDashboard className="h-3.5 w-3.5" />
-              <span>Buka Workspace</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Top Navigation */}
       <Navbar
-        onOpenLogin={openLogin}
+        onOpenLogin={() => openLogin('qcc')}
         onOpenSignup={openRegistrationGateway}
         currentCircleUser={currentCircleUser}
         onGoToDashboard={handleGoToDashboard}
@@ -356,51 +450,89 @@ export default function App() {
         onSelectQcp={handleSelectQcp}
       />
 
-      {/* Main Content Area */}
-      <main className="flex-1">
+      {/* Main Content Area: Panduan AICON & Program Detail Pages */}
+      <main className="relative z-10 flex-1 flex flex-col">
         {appRoute === 'qcc' ? (
           <QccDetailPage
-            onBackToOverview={handleGoToPublic}
+            onBackToOverview={openGuide}
             onGoToSignup={openSignup}
             onGoToCompare={() => handleNavigateSection('compare')}
           />
         ) : appRoute === 'qcp' ? (
           <QcpDetailPage
-            onBackToOverview={handleGoToPublic}
+            onBackToOverview={openGuide}
             onGoToCompare={() => handleNavigateSection('compare')}
             onOpenRegisterQcp={openQcpRegistration}
-            onOpenLogin={openLogin}
+            onOpenLogin={() => openLogin('qcp')}
           />
         ) : (
-          <div className="flex flex-col justify-center">
-            {/* 01 — AICON 2027 LANDING PAGE HERO (100% Mockup Match) */}
-            <Hero
-              onExplorePrograms={handleSelectQcc}
-              onLogin={openLogin}
-              onRegisterCircle={openSignup}
-            />
+          <div className="flex-1 flex flex-col">
+            {/* Panduan AICON 2027 Banner */}
+            <section className="bg-[#F8F5FD] py-10 sm:py-14 border-b border-[#E8E1EF]">
+              <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+                <button
+                  type="button"
+                  onClick={handleGoToPublic}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E8E1EF] hover:border-[#C5A4DD] px-3.5 py-1.5 text-xs font-semibold text-[#4B1C75] transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Kembali ke Halaman Login</span>
+                </button>
 
-            {/* 02 — PROGRAM AICON (QCC & QCP) */}
-            <ProgramsSection
-              onSelectQcc={handleSelectQcc}
-              onSelectQcp={handleSelectQcp}
-              onRegisterQcc={openSignup}
-              onRegisterQcp={openQcpRegistration}
-            />
+                <div className="mt-5 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+                  <div className="max-w-2xl">
+                    <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#4B1C75]">
+                      <BookOpen className="h-4 w-4 text-[#8B3FC7]" />
+                      <span>PANDUAN AICON 2027</span>
+                    </div>
+                    <h1 className="mt-2 font-heading text-3xl sm:text-4xl font-bold tracking-[-0.025em] text-[#241B2B]">
+                      Panduan Konvensi QCC &amp; QCP
+                    </h1>
+                    <p className="mt-3 text-sm sm:text-base text-[#5B5266] leading-relaxed">
+                      Pelajari perbedaan program, alur tahapan konvensi, persyaratan anggota, serta
+                      pertanyaan umum seputar penyelenggaraan ADR Innovation Convention 2027.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleSelectQcc}
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#4B1C75] hover:bg-[#3D155F] px-4 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer"
+                    >
+                      <span>Detail Program QCC</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSelectQcp}
+                      className="inline-flex items-center gap-2 rounded-xl border border-[#4B1C75] bg-white hover:bg-[#F1EAF8] px-4 py-2.5 text-sm font-semibold text-[#4B1C75] transition-colors cursor-pointer"
+                    >
+                      <span>Detail Program QCP</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Existing Public AICON Guide & Information Sections */}
+            <AboutSection />
+            <ComparisonSection />
+            <JourneySection />
+            <AnnouncementsSection />
+            <FAQSection />
           </div>
         )}
       </main>
 
-      {/* Footer only shown on detail pages (/qcc, /qcp), omitted on minimal Homepage */}
-      {appRoute !== 'landing' && (
-        <Footer
-          onOpenLogin={openLogin}
-          onOpenSignup={openRegistrationGateway}
-          onSelectQcc={handleSelectQcc}
-          onSelectQcp={handleSelectQcp}
-          onNavigateSection={handleNavigateSection}
-        />
-      )}
+      <Footer
+        onOpenLogin={() => openLogin('qcc')}
+        onOpenSignup={openRegistrationGateway}
+        onSelectQcc={handleSelectQcc}
+        onSelectQcp={handleSelectQcp}
+        onNavigateSection={handleNavigateSection}
+      />
 
       {/* Registration Gateway Modal */}
       <RegistrationGatewayModal

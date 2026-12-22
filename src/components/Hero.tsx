@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
 import { CURRENT_EVENT } from '../data/eventConfig';
+import { AiconHeroBackdrop } from './common/AiconHeroBackdrop';
 
 interface HeroProps {
   onExplorePrograms: () => void;
@@ -14,93 +15,54 @@ export const Hero: React.FC<HeroProps> = ({
   onRegisterCircle,
 }) => {
   return (
-    <section id="top" className="bg-[#F8F5FD] pt-2 pb-2.5 sm:pt-3 sm:pb-3">
+    <section id="top" className="bg-[#F8F5FD] pt-2 pb-3 sm:pt-3 sm:pb-4">
       <div className="mx-auto max-w-[1100px] px-4 sm:px-6 lg:px-8">
-        {/* AICON 2027 Hero Banner — Controlled Primary Purple Identity */}
-        <div className="relative overflow-hidden rounded-[20px] sm:rounded-[22px] bg-[#4B1C75] text-white min-h-[395px] sm:min-h-[370px] lg:h-[368px] flex items-center">
-          {/* Desktop & Tablet (md+): Full-Bleed Artwork + Controlled Primary Gradient Overlay */}
-          <div className="pointer-events-none select-none hidden md:block absolute inset-0 overflow-hidden">
-            <img
-              src="/assets/hero-aicon-2027-desktop.jpg"
-              alt="ADR Innovation Convention 2027 — Tim Improvement"
-              className="h-full w-full object-cover object-[center_22%]"
-              loading="eager"
-              decoding="async"
-            />
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(108deg, #3D155F 0%, #4B1C75 36%, rgba(75, 28, 117, 0.85) 46%, rgba(75, 28, 117, 0.35) 56%, rgba(75, 28, 117, 0) 68%)'
-              }}
-              aria-hidden="true"
-            />
-          </div>
+        {/* AICON 2027 Refined Compact Landing Page Hero Banner */}
+        <div className="hero-gradient-surface relative overflow-hidden rounded-[20px] sm:rounded-[24px] text-white flex items-center shadow-md shadow-[#4B1C75]/15">
+          <AiconHeroBackdrop variant="landing" />
 
-          {/* Mobile (< md): Same Artwork Framed on Right with Smooth Left Primary Scrim */}
-          <div className="pointer-events-none select-none md:hidden absolute inset-0 overflow-hidden">
-            <img
-              src="/assets/hero-aicon-2027-desktop.jpg"
-              alt="ADR Innovation Convention 2027 — Tim Improvement"
-              className="h-full w-full object-cover object-[64%_22%]"
-              loading="eager"
-              decoding="async"
-            />
-            <div
-              className="absolute inset-0 bg-gradient-to-r from-[#3D155F]/92 via-[#4B1C75]/55 to-transparent"
-              aria-hidden="true"
-            />
-            <div
-              className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#3D155F]/85 via-[#4B1C75]/20 to-transparent"
-              aria-hidden="true"
-            />
-          </div>
-
-          {/* Left Content Column */}
-          <div className="relative z-10 w-full lg:w-[50%] px-5 py-6 sm:px-8 sm:py-8 lg:px-11 lg:py-9 text-left">
+          {/* Content Column with Refined Left Alignment & Proportional Spacing */}
+          <div className="relative z-10 w-full max-w-[720px] px-6 sm:px-10 lg:px-16 py-8 sm:py-9 lg:py-10 text-left flex flex-col justify-center">
             {/* Eyebrow */}
-            <div className="inline-flex items-center gap-2 text-[9.5px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] sm:tracking-[0.16em] text-[#F1EAF8]/90 mb-3 leading-snug max-w-[200px] sm:max-w-none">
-              <span className="h-[2px] w-5 sm:w-6 shrink-0 rounded-full bg-white/85" aria-hidden="true" />
+            <div className="inline-flex items-center gap-2.5 text-[12px] sm:text-[12.5px] font-semibold uppercase tracking-[0.16em] text-[#E9DDF3] mb-3 leading-snug">
+              <span className="h-[2px] w-6 shrink-0 rounded-full bg-[#E9DDF3]/85" aria-hidden="true" />
               <span>ADR INNOVATION CONVENTION {CURRENT_EVENT.year}</span>
             </div>
 
             {/* Headline */}
-            <h1 className="text-[26px] sm:text-[32px] lg:text-[40px] font-bold tracking-[-0.025em] text-white leading-[1.12] font-heading max-w-[240px] sm:max-w-none">
-              Driving
-              <br className="sm:hidden" /> improvement,
+            <h1 className="text-[32px] sm:text-[42px] lg:text-[46px] font-bold tracking-[-0.6px] lg:tracking-(-0.8px) text-[#FFFFFF] leading-[1.15] font-heading text-balance">
+              Driving improvement,
               <br />
               creating impact.
             </h1>
 
             {/* Subtitle */}
-            <p className="mt-3 text-[11.5px] sm:text-[13.5px] lg:text-[14px] leading-[1.5] text-[#F1EAF8]/90 max-w-[172px] sm:max-w-[290px] lg:max-w-[380px]">
-              Setiap proses memiliki peluang untuk menjadi lebih baik. Temukan improvement yang sesuai dengan tantangan di lingkungan kerja Anda.
+            <p className="mt-3.5 text-[16px] sm:text-[17px] lg:text-[17.5px] font-normal leading-[1.55] text-[#F3EAFB] max-w-[680px] text-pretty">
+              Setiap proses memiliki peluang untuk menjadi lebih baik. Temukan improvement yang sesuai dengan tantangan di lingkungan kerja{'\u00A0'}Anda.
             </p>
 
-            {/* Primary CTA Button */}
-            <div className="mt-5 sm:mt-6 flex items-center max-w-[180px] sm:max-w-[200px] lg:max-w-none">
+            {/* CTA Group: Primary Button + Secondary Link Directly Below */}
+            <div className="mt-5 sm:mt-6 flex flex-col items-start gap-4">
               <button
                 type="button"
                 onClick={onLogin}
-                className="w-full lg:w-auto inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-6 py-2.5 text-[12.5px] sm:text-[13px] font-semibold transition-colors min-h-[38px] sm:min-h-[42px]"
+                className="group inline-flex items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-[#8B3FC7] hover:bg-[#9B4DCA] active:bg-[#762EAA] active:scale-[0.99] border border-white/15 text-[#FFFFFF] px-8 py-3 text-[15.5px] sm:text-[16px] font-semibold tracking-[0.15px] leading-[1.2] min-h-[48px] sm:min-h-[50px] shadow-[0_8px_24px_-10px_rgba(27,9,44,0.65)] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#4B1C75] cursor-pointer"
               >
                 <span>Login Disini</span>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" strokeWidth={2.25} />
               </button>
-            </div>
 
-            {/* Subtle Registration Link */}
-            <p className="mt-4 text-[11px] sm:text-[12.5px] text-[#F1EAF8]/90 leading-snug">
-              Ingin mendaftarkan tim baru?{' '}
-              <br className="sm:hidden" />
-              <button
-                type="button"
-                onClick={onRegisterCircle || onExplorePrograms}
-                className="font-semibold text-white underline underline-offset-4 hover:text-[#F1EAF8] transition-colors"
-              >
-                Daftarkan Circle Anda.
-              </button>
-            </p>
+              <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[14.5px] sm:text-[15px] font-normal text-[#F3EAFB] leading-[1.45]">
+                <span>Ingin mendaftarkan tim baru?</span>
+                <button
+                  type="button"
+                  onClick={onRegisterCircle || onExplorePrograms}
+                  className="font-semibold text-[#FFFFFF] underline decoration-white/75 underline-offset-4 hover:decoration-white hover:text-[#F3EAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/85 focus-visible:ring-offset-2 focus-visible:ring-offset-[#4B1C75] rounded-sm transition-colors cursor-pointer"
+                >
+                  Daftarkan Circle{'\u00A0'}Anda.
+                </button>
+              </p>
+            </div>
           </div>
         </div>
       </div>

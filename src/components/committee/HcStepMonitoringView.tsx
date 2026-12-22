@@ -43,7 +43,6 @@ interface StepDistributionItem {
   count: number;
   pct: number;
   onTrack: number;
-  perluPerhatian: number;
   terlambat: number;
   selesai: number;
 }
@@ -88,21 +87,19 @@ export const HcStepMonitoringView: React.FC<HcStepMonitoringViewProps> = ({
         count: 0,
         pct: 0,
         onTrack: 0,
-        perluPerhatian: 0,
         terlambat: 0,
         selesai: 0
       });
     });
 
     circles.forEach(c => {
-      const bucketKey = getCircleStepBucket(c, settings.sla);
+      const bucketKey = getCircleStepBucket(c, settings);
       const entry = map.get(bucketKey);
       if (!entry) return;
-      const health = evaluateCircleHealth(c, settings.sla);
+      const health = evaluateCircleHealth(c, settings);
       entry.count += 1;
       if (health.status === 'SELESAI') entry.selesai += 1;
       else if (health.status === 'ON_TRACK') entry.onTrack += 1;
-      else if (health.status === 'PERLU_PERHATIAN') entry.perluPerhatian += 1;
       else entry.terlambat += 1;
     });
 
@@ -114,12 +111,12 @@ export const HcStepMonitoringView: React.FC<HcStepMonitoringViewProps> = ({
         pct: total > 0 ? Math.round((entry.count / total) * 100) : 0
       };
     });
-  }, [circles, settings.sla, settings.stepSchedules]);
+  }, [circles, settings]);
 
   const filteredCircles = useMemo(() => {
     if (selectedBucket === 'ALL') return circles;
-    return circles.filter(c => getCircleStepBucket(c, settings.sla) === selectedBucket);
-  }, [circles, selectedBucket, settings.sla]);
+    return circles.filter(c => getCircleStepBucket(c, settings) === selectedBucket);
+  }, [circles, selectedBucket, settings]);
 
   const selectedMeta =
     selectedBucket === 'ALL'
@@ -128,7 +125,7 @@ export const HcStepMonitoringView: React.FC<HcStepMonitoringViewProps> = ({
 
   const handleExport = () => {
     const label = selectedMeta ? `step-${selectedMeta.key.toLowerCase()}` : 'semua-step';
-    exportCirclesToCsv(filteredCircles, settings.sla, label);
+    exportCirclesToCsv(filteredCircles, settings, label);
     onNotice?.(
       `Berhasil mengekspor ${filteredCircles.length} data Circle (${
         selectedMeta ? `${selectedMeta.shortLabel} – ${selectedMeta.title}` : 'Semua Step'
@@ -232,8 +229,8 @@ export const HcStepMonitoringView: React.FC<HcStepMonitoringViewProps> = ({
                   ) : (
                     <div className="text-[10.5px] text-[#756B7D]">
                       {isZero
-                        ? `SLA Terlambat > ${settings.sla.lateDaysThreshold} hr`
-                        : 'Seluruh 8-Step lulus'}
+                        ? 'Belum mulai upload'
+                        : 'Seluruh 8-Step Approved'}
                     </div>
                   )}
 
@@ -244,9 +241,6 @@ export const HcStepMonitoringView: React.FC<HcStepMonitoringViewProps> = ({
                       )}
                       {item.onTrack > 0 && (
                         <span className="text-[#4B1C75]">{item.onTrack} On Track</span>
-                      )}
-                      {item.perluPerhatian > 0 && (
-                        <span className="text-[#B45309]">{item.perluPerhatian} Perhatian</span>
                       )}
                       {item.terlambat > 0 && (
                         <span className="text-[#BE123C]">{item.terlambat} Terlambat</span>
@@ -315,7 +309,7 @@ export const HcStepMonitoringView: React.FC<HcStepMonitoringViewProps> = ({
               </thead>
               <tbody className="divide-y divide-[#E8E1EF] text-xs">
                 {filteredCircles.map((item, idx) => {
-                  const h = evaluateCircleHealth(item, settings.sla);
+                  const h = evaluateCircleHealth(item, settings);
                   const isCopied = copiedPid === item.participation.participationId;
                   const currentStepText =
                     h.status === 'SELESAI'

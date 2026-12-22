@@ -13,17 +13,26 @@ import {
   Calendar,
   FileText,
   ChevronDown,
-  X
+  X,
+  RefreshCw
 } from 'lucide-react';
-import { CircleParticipation, Employee, OrganizationStructure } from '../../types/circle';
+import { CircleParticipation, CircleUser, Employee, OrganizationStructure } from '../../types/circle';
 import { WorkspaceMockConfig } from '../../data/mockCircleWorkspace';
 import { MASTER_ORGANIZATION } from '../../services/circleService';
-import { gasGetOrganization, isGasBackendConfigured } from '../../services/gasApi';
+import {
+  gasGetOrganization,
+  isGasBackendConfigured,
+  type GasReassignFacilitatorResponse
+} from '../../services/gasApi';
+import { canUserReassignFacilitator } from '../../services/facilitatorReassignmentService';
+import { FacilitatorReassignmentModal } from './FacilitatorReassignmentModal';
 
 interface CircleProfileTabProps {
   participation: CircleParticipation;
+  user?: CircleUser;
   leaderEmployee?: Employee;
   facilitatorEmployee?: Employee;
+  memberEmployeeIds?: string[];
   mockConfig: WorkspaceMockConfig;
   onRefreshData?: () => void;
   onUpdateProfile?: (updated: {
@@ -32,19 +41,25 @@ interface CircleProfileTabProps {
     subDivisi: string;
     departemen: string;
   }) => void;
+  onFacilitatorReassigned?: (result: GasReassignFacilitatorResponse) => void;
   onShowNotice: (msg: string) => void;
 }
 
 export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
   participation,
+  user,
   leaderEmployee,
   facilitatorEmployee,
+  memberEmployeeIds = [],
   mockConfig,
   onUpdateProfile,
+  onFacilitatorReassigned,
   onShowNotice
 }) => {
   const isLocked = !mockConfig.circleDataEditableUntilFinalSubmission;
   const canDeleteDraft = mockConfig.registrationStatus === 'DRAFT' && !isLocked;
+  const canReassignFacilitator = canUserReassignFacilitator(user, participation, isLocked);
+  const [isReassignModalOpen, setIsReassignModalOpen] = useState(false);
 
   const [isEditing, setIsEditing] = useState(false);
   const [editCircleName, setEditCircleName] = useState(participation.circleNameSnapshot);
@@ -448,24 +463,55 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
               </div>
 
               {/* Facilitator */}
-              <div className="p-4 rounded-xl border border-[#E8E1EF] bg-white flex items-start gap-3.5">
-                <div className="h-9 w-9 rounded-xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0 mt-0.5">
-                  <User className="h-4 w-4" />
+              <div className="p-4 rounded-xl border border-[#E8E1EF] bg-white space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <div
+                      className="h-10 w-10 rounded-full bg-[#4B1C75] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    >
+                      {facilitatorEmployee?.namaLengkap
+                        ? facilitatorEmployee.namaLengkap
+                            .trim()
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((part) => part[0])
+                            .join('')
+                            .toUpperCase()
+                        : 'FC'}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+                        <span className="inline-block rounded-full bg-[#F1EAF8] text-[#4B1C75] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">
+                          FACILITATOR (PEMBIMBING)
+                        </span>
+
+                      </div>
+                      <div className="text-sm font-bold text-[#241B2B] uppercase truncate">
+                        {facilitatorEmployee?.namaLengkap || participation.facilitatorEmployeeId || 'Belum ditetapkan'}
+                      </div>
+                      <div className="text-xs text-[#756B7D] font-mono mt-0.5">
+                        NIP: {facilitatorEmployee?.nip || (participation.facilitatorEmployeeId ? participation.facilitatorEmployeeId.replace(/^EMP-/i, '') : '-')}
+                      </div>
+                      <div className="text-xs text-[#241B2B] mt-0.5 uppercase">
+                        Jabatan: {facilitatorEmployee?.jabatan || 'Facilitator'}
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <span className="inline-block rounded-full bg-[#F1EAF8] text-[#4B1C75] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide mb-1.5">
-                    FACILITATOR (PEMBIMBING)
-                  </span>
-                  <div className="text-sm font-bold text-[#241B2B] uppercase truncate">
-                    {facilitatorEmployee?.namaLengkap || 'Belum ditetapkan'}
+
+                {canReassignFacilitator && (
+                  <div className="pt-2.5 border-t border-[#F1EAF8] flex items-center justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setIsReassignModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] text-[#4B1C75] text-xs font-semibold py-1.5 px-3.5 transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>Ganti Facilitator</span>
+                    </button>
                   </div>
-                  <div className="text-xs text-[#756B7D] font-mono mt-0.5">
-                    NIP: {facilitatorEmployee?.nip || '-'}
-                  </div>
-                  <div className="text-xs text-[#241B2B] mt-0.5 uppercase">
-                    Jabatan: {facilitatorEmployee?.jabatan || 'Facilitator'}
-                  </div>
-                </div>
+                )}
               </div>
 
 
@@ -473,6 +519,25 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Facilitator Reassignment Modal */}
+      {user && (
+        <FacilitatorReassignmentModal
+          isOpen={isReassignModalOpen}
+          participation={participation}
+          currentFacilitatorEmployee={facilitatorEmployee}
+          memberEmployeeIds={memberEmployeeIds}
+          actorUser={user}
+          isLocked={isLocked}
+          onClose={() => setIsReassignModalOpen(false)}
+          onSuccess={(result) => {
+            if (onFacilitatorReassigned) {
+              onFacilitatorReassigned(result);
+            }
+            onShowNotice('Facilitator Berhasil Diganti.');
+          }}
+        />
+      )}
 
       {/* Delete Draft Confirmation Modal */}
       {isDeleteModalOpen && (

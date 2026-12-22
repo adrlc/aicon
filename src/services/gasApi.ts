@@ -127,6 +127,9 @@ async function callGasAction<T>(action: string, payload: Record<string, unknown>
     };
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 35000);
+
   try {
     const apiKey = getGasApiKey();
     const res = await fetch(url, {
@@ -136,6 +139,7 @@ async function callGasAction<T>(action: string, payload: Record<string, unknown>
         'Content-Type': 'text/plain;charset=utf-8'
       },
       redirect: 'follow',
+      signal: controller.signal,
       body: JSON.stringify({
         action,
         ...(apiKey ? { apiKey } : {}),
@@ -155,10 +159,18 @@ async function callGasAction<T>(action: string, payload: Record<string, unknown>
     }
     return parsed;
   } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return {
+        ok: false,
+        error: 'Koneksi ke Google Sheets/Drive melebihi batas waktu (35 detik). Silakan coba lagi.'
+      };
+    }
     return {
       ok: false,
       error: `Gagal terhubung ke Google Sheets/Drive backend: ${err instanceof Error ? err.message : String(err)}`
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -188,6 +200,8 @@ export function gasLogin(params: {
   username: string;
   password: string;
   role?: string;
+  program?: 'QCC' | 'QCP';
+  committeeScope?: 'UNIT' | 'HC';
 }): Promise<GasResponse<{ user: CircleUser }>> {
   return callGasAction<{ user: CircleUser }>('auth.login', params);
 }
@@ -348,6 +362,19 @@ export function gasUpdateProfile(params: {
   return callGasAction('circle.updateProfile', params);
 }
 
+/**
+ * Compatibility persistence helper using the existing deployed `circle.updateProfile` action
+ * sending ONLY `facilitatorEmployeeId` so no other Circle field, progress, or history is touched.
+ */
+export function gasUpdateCircleFacilitatorViaProfile(params: {
+  participationId: string;
+  facilitatorEmployeeId: string;
+  actorId?: string;
+  actorName?: string;
+}): Promise<GasResponse<{ updatedAt: string }>> {
+  return callGasAction('circle.updateProfile', params);
+}
+
 export function gasAddMember(params: {
   participationId: string;
   employeeId: string;
@@ -441,7 +468,62 @@ export function gasListEvidence(
   return callGasAction('drive.listEvidence', { participationId });
 }
 
-export function gasGetReviewerCircles(params: {
+/**
+ * Deduplicates reviewer/committee Circle records by `participationId`.
+ * When duplicate rows exist in Google Sheets for the same `participationId`,
+ * retains the richer / most recently updated entry while preserving original order.
+ */
+export function deduplicateReviewerCircles(
+  circles: GasReviewerCircleItem[]
+): GasReviewerCircleItem[] {
+  if (!Array.isArray(circles) || circles.length <= 1) {
+    return Array.isArray(circles) ? circles : [];
+  }
+
+  const getScore = (item: GasReviewerCircleItem): number =>
+    (item.files?.length || 0) * 100 +
+    (item.reviews?.length || 0) * 20 +
+    (item.members?.length || 0) * 5 +
+    (item.participation?.circleNameSnapshot ? 1 : 0);
+
+  const getUpdatedMs = (item: GasReviewerCircleItem): number => {
+    const raw = item.participation?.updatedAt || item.participation?.createdAt || '';
+    const ms = Date.parse(String(raw));
+    return Number.isNaN(ms) ? 0 : ms;
+  };
+
+  const result: GasReviewerCircleItem[] = [];
+  const indexByPid = new Map<string, number>();
+
+  for (let i = 0; i < circles.length; i += 1) {
+    const item = circles[i];
+    if (!item || !item.participation) continue;
+
+    const rawPid = String(item.participation.participationId || '').trim();
+    const pidKey = rawPid || `__missing_pid_${item.participation.circleId || i}_${i}`;
+    const existingIdx = indexByPid.get(pidKey);
+
+    if (existingIdx === undefined) {
+      indexByPid.set(pidKey, result.length);
+      result.push(item);
+      continue;
+    }
+
+    const existing = result[existingIdx];
+    const incomingScore = getScore(item);
+    const existingScore = getScore(existing);
+    if (
+      incomingScore > existingScore ||
+      (incomingScore === existingScore && getUpdatedMs(item) > getUpdatedMs(existing))
+    ) {
+      result[existingIdx] = item;
+    }
+  }
+
+  return result;
+}
+
+export async function gasGetReviewerCircles(params: {
   employeeId: string;
   role: 'FACILITATOR' | 'COMMITTEE';
 }): Promise<
@@ -452,7 +534,24 @@ export function gasGetReviewerCircles(params: {
     circles: GasReviewerCircleItem[];
   }>
 > {
-  return callGasAction('reviewer.getCircles', params);
+  const res = await callGasAction<{
+    role: string;
+    employeeId: string;
+    assignedPicUnit?: string;
+    circles: GasReviewerCircleItem[];
+  }>('reviewer.getCircles', params);
+
+  if (res.ok && res.data && Array.isArray(res.data.circles)) {
+    return {
+      ...res,
+      data: {
+        ...res.data,
+        circles: deduplicateReviewerCircles(res.data.circles)
+      }
+    };
+  }
+
+  return res;
 }
 
 export function gasSubmitReviewerDecision(params: {
@@ -479,4 +578,330 @@ export function gasSaveCommitteeSettings(params: {
 }): Promise<GasResponse<{ savedAt: string }>> {
   return callGasAction<{ savedAt: string }>('committee.saveSettings', params);
 }
+
+// ============================================================================
+// WhatsApp Gateway APIs (Fonnte / Wablas / Custom Webhook + Weekly Trigger)
+// ============================================================================
+
+export type WaGatewayProvider = 'meta_cloud' | 'fonnte' | 'wablas' | 'webhook';
+export type MetaWaMessageMode = 'template' | 'text';
+
+export interface GasWaGatewayStatus {
+  configured: boolean;
+  provider: WaGatewayProvider;
+  url: string;
+  hasToken: boolean;
+  maskedToken: string;
+  triggerActive: boolean;
+  triggerAuthRequired?: boolean;
+  sendHourWib?: number;
+  metaPhoneNumberId?: string;
+  metaApiVersion?: string;
+  metaMessageMode?: MetaWaMessageMode;
+  metaTemplateName?: string;
+  metaTemplateLang?: string;
+  warning?: string;
+}
+
+export interface GasWaSendDirectResult {
+  sent: boolean;
+  phone: string;
+  provider?: string;
+  detail?: string;
+  via?: string;
+}
+
+export interface GasWaDigestResult {
+  sentCount: number;
+  skippedCount: number;
+  skippedNoPhoneCount?: number;
+  date: string;
+  details?: Array<{ unit: string; phone: string; ok: boolean; error?: string }>;
+}
+
+export function gasGetWaGatewayStatus(): Promise<GasResponse<GasWaGatewayStatus>> {
+  return callGasAction<GasWaGatewayStatus>('wa.getGatewayStatus');
+}
+
+export function gasSaveWaGatewayConfig(params: {
+  provider: WaGatewayProvider;
+  url: string;
+  token?: string;
+  clearToken?: boolean;
+  enableWeeklyTrigger?: boolean;
+  sendHourWib?: number;
+  metaPhoneNumberId?: string;
+  metaApiVersion?: string;
+  metaMessageMode?: MetaWaMessageMode;
+  metaTemplateName?: string;
+  metaTemplateLang?: string;
+  actorName?: string;
+}): Promise<GasResponse<GasWaGatewayStatus>> {
+  return callGasAction<GasWaGatewayStatus>('wa.saveGatewayConfig', params);
+}
+
+export function gasSendWaDirect(params: {
+  phone: string;
+  message: string;
+  unit?: string;
+  picName?: string;
+  actorName?: string;
+  metaMessageMode?: MetaWaMessageMode;
+  metaTemplateName?: string;
+  metaTemplateLang?: string;
+  templateParams?: string[];
+}): Promise<GasResponse<GasWaSendDirectResult>> {
+  return callGasAction<GasWaSendDirectResult>('wa.sendDirect', params);
+}
+
+export function gasSendWeeklyWaDigestNow(params?: {
+  unit?: string;
+  actorName?: string;
+}): Promise<GasResponse<GasWaDigestResult>> {
+  return callGasAction<GasWaDigestResult>('wa.sendWeeklyDigestNow', params || {});
+}
+
+export async function sendWaViaLocalProxy(params: {
+  provider: WaGatewayProvider;
+  url: string;
+  token: string;
+  phone: string;
+  message: string;
+  metaPhoneNumberId?: string;
+  metaApiVersion?: string;
+  metaMessageMode?: MetaWaMessageMode;
+  metaTemplateName?: string;
+  metaTemplateLang?: string;
+  templateParams?: string[];
+}): Promise<GasResponse<GasWaSendDirectResult>> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch('/api/wa/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify(params)
+    });
+    const text = await res.text();
+    let parsed: GasResponse<GasWaSendDirectResult>;
+    try {
+      parsed = JSON.parse(text) as GasResponse<GasWaSendDirectResult>;
+    } catch {
+      return {
+        ok: false,
+        error: `Proxy lokal tidak mengembalikan JSON valid (HTTP ${res.status}). Pastikan dev server berjalan dengan npm run dev.`
+      };
+    }
+    return parsed;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return {
+        ok: false,
+        error: 'Koneksi ke WA Gateway via proxy lokal melebihi batas waktu (20 detik).'
+      };
+    }
+    return {
+      ok: false,
+      error: `Gagal menghubungi proxy lokal /api/wa/send: ${err instanceof Error ? err.message : String(err)}`
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+// ============================================================================
+// Risalah Full Version Snapshots & Evidence Content (Additive Endpoints)
+// ============================================================================
+
+export interface GasFullVersionPayload {
+  fullVersionId: string;
+  participationId: string;
+  circleId: string;
+  circleName: string;
+  majorVersion: number;
+  minorVersion: number;
+  versionTag: string;
+  createdAt: string;
+  createdBy: string;
+  triggeringStep: number;
+  triggeringStepTitle: string;
+  triggeringStepVersionNumber: number;
+  triggeringStepVersionTag: string;
+  triggeringEvidenceId: string;
+  triggeringFileName: string;
+  uploadedStepsCount: number;
+  missingStepsCount: number;
+  isComplete: boolean;
+  stepsJson: string;
+  compilationStatus: string;
+  compiledFormat: string;
+  compiledFileId?: string;
+  compiledFileName?: string;
+  compiledViewUrl?: string;
+  compiledAt?: string;
+  compiledPageCount?: number;
+  compilationError?: string;
+  compilationNote?: string;
+}
+
+export interface GasActorContext {
+  actorRole?: 'CIRCLE' | 'FACILITATOR' | 'DEPT_HEAD' | 'COMMITTEE';
+  actorEmployeeId?: string;
+}
+
+export function gasListFullVersions(
+  participationId: string,
+  actor?: GasActorContext
+): Promise<GasResponse<{ versions: GasFullVersionPayload[] }>> {
+  return callGasAction<{ versions: GasFullVersionPayload[] }>('risalah.listFullVersions', {
+    participationId,
+    ...(actor?.actorRole ? { actorRole: actor.actorRole } : {}),
+    ...(actor?.actorEmployeeId ? { actorEmployeeId: actor.actorEmployeeId } : {})
+  });
+}
+
+export function gasCreateFullVersion(
+  snapshot: GasFullVersionPayload
+): Promise<GasResponse<{ version: GasFullVersionPayload; created: boolean }>> {
+  return callGasAction<{ version: GasFullVersionPayload; created: boolean }>(
+    'risalah.createFullVersion',
+    { ...snapshot }
+  );
+}
+
+export function gasUpdateFullVersionCompilation(params: {
+  participationId: string;
+  fullVersionId: string;
+  compilationStatus: string;
+  compiledFormat: string;
+  compiledFileName?: string;
+  compiledAt?: string;
+  compiledPageCount?: number | null;
+  compilationError?: string;
+  compilationNote?: string;
+}): Promise<GasResponse<{ updated: boolean }>> {
+  return callGasAction<{ updated: boolean }>('risalah.updateFullVersionCompilation', params);
+}
+
+export function gasGetEvidenceContent(params: {
+  participationId: string;
+  driveFileId: string;
+  evidenceId?: string;
+  viewUrl?: string;
+  exportPdf?: boolean;
+  actorRole?: 'CIRCLE' | 'FACILITATOR' | 'DEPT_HEAD' | 'COMMITTEE';
+  actorEmployeeId?: string;
+}): Promise<
+  GasResponse<{
+    accessStatus?: string;
+    httpStatus?: number;
+    driveFileId: string;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    base64Data: string;
+    convertedToPdf?: boolean;
+  }>
+> {
+  return callGasAction('drive.getEvidenceContent', params);
+}
+
+export function gasValidateEvidenceAccess(params: {
+  participationId: string;
+  items: Array<{
+    step: number;
+    evidenceId?: string | null;
+    driveFileId?: string;
+    viewUrl?: string;
+  }>;
+}): Promise<
+  GasResponse<{
+    results: Array<{
+      step: number;
+      driveFileId: string;
+      ok: boolean;
+      status: string;
+      mimeType?: string;
+      sizeBytes?: number;
+      reason: string;
+    }>;
+  }>
+> {
+  return callGasAction('drive.validateEvidenceAccess', params);
+}
+
+// ============================================================================
+// Facilitator Reassignment APIs (Progress-Preserving Ownership Transfer)
+// ============================================================================
+
+export interface GasFacilitatorCandidate {
+  userId: string;
+  employeeId: string;
+  nip: string;
+  namaLengkap: string;
+  namaPanggilan: string;
+  jabatan: string;
+  levelJabatan?: string;
+  divisi: string;
+  subDivisi: string;
+  departemen: string;
+  email?: string;
+  isActive: boolean;
+  conventionId: string;
+  activeCirclesCount: number;
+  maxCapacity: number;
+  isAtCapacity: boolean;
+}
+
+export interface GasFacilitatorReassignmentRecord {
+  reassignmentId: string;
+  participationId: string;
+  circleId: string;
+  circleName: string;
+  conventionId: string;
+  previousFacilitatorId: string;
+  previousFacilitatorName: string;
+  newFacilitatorId: string;
+  newFacilitatorName: string;
+  changedBy: string;
+  changedByName: string;
+  changedAt: string;
+  reassignmentStatus: 'COMPLETED' | 'FAILED' | string;
+  reason?: string;
+}
+
+export interface GasReassignFacilitatorResponse extends GasFacilitatorReassignmentRecord {
+  newFacilitatorEmployee: Employee;
+}
+
+export function gasListFacilitatorCandidates(params: {
+  participationId: string;
+  conventionId?: string;
+}): Promise<
+  GasResponse<{
+    participationId: string;
+    conventionId: string;
+    maxCapacity: number;
+    candidates: GasFacilitatorCandidate[];
+    history: GasFacilitatorReassignmentRecord[];
+  }>
+> {
+  return callGasAction('facilitator.listCandidates', params);
+}
+
+export function gasReassignFacilitator(params: {
+  participationId: string;
+  newFacilitatorEmployeeId: string;
+  expectedCurrentFacilitatorId?: string;
+  actorRole: 'CIRCLE' | 'CIRCLE_LEADER';
+  actorUserId: string;
+  actorEmployeeId?: string;
+  actorName: string;
+  reason?: string;
+}): Promise<GasResponse<GasReassignFacilitatorResponse>> {
+  return callGasAction<GasReassignFacilitatorResponse>('circle.reassignFacilitator', params);
+}
+
+
 

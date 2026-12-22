@@ -1,10 +1,11 @@
 import React from 'react';
 import {
   Menu,
-  ExternalLink,
   ChevronRight,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  RefreshCw,
+  LogOut
 } from 'lucide-react';
 import { CircleTabKey } from './CircleSidebar';
 import { AiconLogo } from '../AiconLogo';
@@ -18,6 +19,9 @@ interface CircleHeaderProps {
   onOpenMobileSidebar: () => void;
   isSidebarCollapsed?: boolean;
   onToggleSidebarCollapse?: () => void;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
+  onSignOut?: () => void;
 }
 
 const TAB_TITLES: Record<CircleTabKey, { title: string; subtitle: string }> = {
@@ -51,7 +55,10 @@ export const CircleHeader: React.FC<CircleHeaderProps> = ({
   onGoToPublic,
   onOpenMobileSidebar,
   isSidebarCollapsed = false,
-  onToggleSidebarCollapse
+  onToggleSidebarCollapse,
+  onRefresh,
+  isRefreshing = false,
+  onSignOut
 }) => {
   const currentTabMeta = TAB_TITLES[currentTab] || { title: 'Circle Workspace', subtitle: '' };
 
@@ -103,16 +110,40 @@ export const CircleHeader: React.FC<CircleHeaderProps> = ({
           </div>
         </div>
 
-        {/* Right: Mobile Menu */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {/* Right: Refresh, Keluar & Mobile Menu */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={isRefreshing}
+              title="Refresh data"
+              aria-label="Refresh data"
+              className="h-10 w-10 sm:h-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] active:bg-[#E8DAF4] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] focus-visible:ring-offset-2"
+            >
+              <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span className="hidden md:inline">Refresh</span>
+            </button>
+          )}
 
-
+          {onSignOut && (
+            <button
+              type="button"
+              onClick={onSignOut}
+              title="Keluar"
+              aria-label="Keluar"
+              className="h-10 w-10 sm:h-9 sm:w-auto sm:px-3 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] active:bg-[#FAD2DA] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC4C5A] focus-visible:ring-offset-2"
+            >
+              <LogOut className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+              <span className="hidden sm:inline">Keluar</span>
+            </button>
+          )}
 
           {/* Mobile Hamburger Trigger */}
           <button
             type="button"
             onClick={onOpenMobileSidebar}
-            className="lg:hidden p-2 rounded-xl text-[#241B2B] hover:bg-[#F1EAF8] hover:text-[#32114E] transition-colors"
+            className="lg:hidden h-10 w-10 inline-flex items-center justify-center rounded-xl text-[#241B2B] hover:bg-[#F1EAF8] hover:text-[#32114E] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] focus-visible:ring-offset-2"
             aria-label="Buka menu navigasi"
           >
             <Menu className="h-5 w-5" />
