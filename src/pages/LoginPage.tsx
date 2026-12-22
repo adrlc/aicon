@@ -721,6 +721,37 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     Daftarkan Tim Anda di sini.
                   </button>
                 </div>
+
+                {/* Quick Access Buttons: Committee Unit & Committee HC */}
+                <div className="mt-4 pt-3.5 border-t border-[#E8E1EF]">
+                  <div className="mb-2 text-center text-[11px] font-semibold uppercase tracking-[0.06em] text-[#756B7D]">
+                    Akses Cepat Komite
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPrototypeNotice(null);
+                        onLoginSuccess?.(MOCK_COMMITTEE_JOKO_USER);
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] hover:border-[#C5A4DD] px-3 py-2 text-xs font-bold text-[#4B1C75] transition-colors cursor-pointer"
+                    >
+                      <Users className="h-3.5 w-3.5 shrink-0 text-[#8B3FC7]" />
+                      <span>Committee Unit (Joko)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPrototypeNotice(null);
+                        onLoginSuccess?.(MOCK_COMMITTEE_HC_USER);
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#4B1C75] bg-[#4B1C75] hover:bg-[#3D155F] px-3 py-2 text-xs font-bold text-white transition-colors cursor-pointer"
+                    >
+                      <Users className="h-3.5 w-3.5 shrink-0" />
+                      <span>Committee HC (Pusat)</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </section>
           </div>
