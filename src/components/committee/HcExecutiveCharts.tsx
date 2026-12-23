@@ -23,7 +23,6 @@ interface HcExecutiveChartsProps {
   isCommitteeHc?: boolean;
   onSelectUnitFilter: (unit: string) => void;
   onSelectStepFilter?: (step: StepBucketKey | 'ALL') => void;
-  afterStepSlot?: React.ReactNode;
 }
 
 export const HcExecutiveCharts: React.FC<HcExecutiveChartsProps> = ({
@@ -32,8 +31,7 @@ export const HcExecutiveCharts: React.FC<HcExecutiveChartsProps> = ({
   unitFilter,
   isCommitteeHc = true,
   onSelectUnitFilter,
-  onSelectStepFilter,
-  afterStepSlot
+  onSelectStepFilter
 }) => {
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
 
@@ -169,88 +167,7 @@ export const HcExecutiveCharts: React.FC<HcExecutiveChartsProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* ================= BARIS 1: SEBARAN PROGRES CIRCLE PER TAHAPAN (GAMBAR 1) ================= */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm sm:text-base font-extrabold text-[#241B2B]">
-              Sebaran Progres Circle per Tahapan (Step 0/8 s.d. Step 8/8)
-            </h3>
-            <p className="text-xs text-[#756B7D] mt-0.5">
-              Distribusi jumlah circle aktif yang berada pada masing-masing tahapan siklus PDCA QCC
-            </p>
-          </div>
-
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-medium text-amber-800">
-            <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-            <span>
-              ⚠ Bottleneck Terdeteksi: <strong className="font-bold">{bottleneckAlertInfo.step1Count}</strong> Circle di Step 1 &amp; <strong className="font-bold">{bottleneckAlertInfo.step0Count}</strong> Circle di Step 0/8
-            </span>
-          </div>
-        </div>
-
-        <div className="relative pt-6 pb-2 min-h-[220px] flex flex-col justify-end">
-          <div className="absolute inset-x-0 top-6 bottom-12 flex flex-col justify-between pointer-events-none opacity-40">
-            {[1, 0.66, 0.33, 0].map((ratio, idx) => (
-              <div key={idx} className="w-full border-b border-dashed border-slate-200" />
-            ))}
-          </div>
-
-          <div className="relative z-10 grid grid-cols-3 sm:grid-cols-9 gap-2 sm:gap-3 items-end h-[150px]">
-            {stepDistributionData.buckets.map(b => {
-              const heightPct =
-                b.count > 0
-                  ? Math.max(12, Math.round((b.count / Math.max(1, stepDistributionData.maxCount * 1.15)) * 100))
-                  : 0;
-              const isClickable = Boolean(onSelectStepFilter);
-
-              return (
-                <div
-                  key={b.key}
-                  onClick={isClickable ? () => onSelectStepFilter!(b.key) : undefined}
-                  title={isClickable ? `Klik untuk melihat daftar Circle di ${b.label}` : undefined}
-                  className={`flex flex-col items-center justify-end h-full group ${
-                    isClickable ? 'cursor-pointer' : 'cursor-default'
-                  }`}
-                >
-                  <span
-                    className={`text-xs font-extrabold mb-1.5 tabular-nums transition-transform group-hover:scale-110 ${
-                      b.count > 0 ? 'text-[#241B2B]' : 'text-slate-400'
-                    }`}
-                  >
-                    {b.count}
-                  </span>
-
-                  {b.count > 0 ? (
-                    <div
-                      style={{
-                        height: `${heightPct}%`,
-                        backgroundColor: b.color
-                      }}
-                      className="w-full max-w-[44px] rounded-t-lg transition-all group-hover:brightness-110 shadow-xs"
-                    />
-                  ) : null}
-
-                  <div
-                    className={`w-full h-1 bg-slate-200 rounded-full mt-1 transition-colors ${
-                      isClickable ? 'group-hover:bg-[#8B3FC7]' : ''
-                    }`}
-                  />
-
-                  <div className="mt-2 text-center w-full">
-                    <div className="text-xs font-bold text-slate-800 truncate">{b.label}</div>
-                    <div className="text-[10px] text-slate-500 truncate">{b.subLabel}</div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {afterStepSlot}
-
-      {/* ================= BARIS 2: PERBANDINGAN PERFORMA PER UNIT USAHA (GAMBAR 2) ================= */}
+      {/* ================= BARIS 1: PERBANDINGAN PERFORMA PER UNIT USAHA ================= */}
       {isCommitteeHc && (
         <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 flex flex-col justify-between">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -351,6 +268,85 @@ export const HcExecutiveCharts: React.FC<HcExecutiveChartsProps> = ({
           </div>
         </div>
       )}
+
+      {/* ================= BARIS 2: SEBARAN PROGRES CIRCLE PER TAHAPAN ================= */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm sm:text-base font-extrabold text-[#241B2B]">
+              Sebaran Progres Circle per Tahapan (Step 0/8 s.d. Step 8/8)
+            </h3>
+            <p className="text-xs text-[#756B7D] mt-0.5">
+              Distribusi jumlah circle aktif yang berada pada masing-masing tahapan siklus PDCA QCC
+            </p>
+          </div>
+
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-medium text-amber-800">
+            <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+            <span>
+              ⚠ Bottleneck Terdeteksi: <strong className="font-bold">{bottleneckAlertInfo.step1Count}</strong> Circle di Step 1 &amp; <strong className="font-bold">{bottleneckAlertInfo.step0Count}</strong> Circle di Step 0/8
+            </span>
+          </div>
+        </div>
+
+        <div className="relative pt-6 pb-2 min-h-[220px] flex flex-col justify-end">
+          <div className="absolute inset-x-0 top-6 bottom-12 flex flex-col justify-between pointer-events-none opacity-40">
+            {[1, 0.66, 0.33, 0].map((ratio, idx) => (
+              <div key={idx} className="w-full border-b border-dashed border-slate-200" />
+            ))}
+          </div>
+
+          <div className="relative z-10 grid grid-cols-3 sm:grid-cols-9 gap-2 sm:gap-3 items-end h-[150px]">
+            {stepDistributionData.buckets.map(b => {
+              const heightPct =
+                b.count > 0
+                  ? Math.max(12, Math.round((b.count / Math.max(1, stepDistributionData.maxCount * 1.15)) * 100))
+                  : 0;
+              const isClickable = Boolean(onSelectStepFilter);
+
+              return (
+                <div
+                  key={b.key}
+                  onClick={isClickable ? () => onSelectStepFilter!(b.key) : undefined}
+                  title={isClickable ? `Klik untuk melihat daftar Circle di ${b.label}` : undefined}
+                  className={`flex flex-col items-center justify-end h-full group ${
+                    isClickable ? 'cursor-pointer' : 'cursor-default'
+                  }`}
+                >
+                  <span
+                    className={`text-xs font-extrabold mb-1.5 tabular-nums transition-transform group-hover:scale-110 ${
+                      b.count > 0 ? 'text-[#241B2B]' : 'text-slate-400'
+                    }`}
+                  >
+                    {b.count}
+                  </span>
+
+                  {b.count > 0 ? (
+                    <div
+                      style={{
+                        height: `${heightPct}%`,
+                        backgroundColor: b.color
+                      }}
+                      className="w-full max-w-[44px] rounded-t-lg transition-all group-hover:brightness-110 shadow-xs"
+                    />
+                  ) : null}
+
+                  <div
+                    className={`w-full h-1 bg-slate-200 rounded-full mt-1 transition-colors ${
+                      isClickable ? 'group-hover:bg-[#8B3FC7]' : ''
+                    }`}
+                  />
+
+                  <div className="mt-2 text-center w-full">
+                    <div className="text-xs font-bold text-slate-800 truncate">{b.label}</div>
+                    <div className="text-[10px] text-slate-500 truncate">{b.subLabel}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
 
       {/* ================= POP-UP DETAIL MODAL: 4-STATUS BREAKDOWN PER UNIT USAHA ================= */}
       {typeof document !== 'undefined' &&

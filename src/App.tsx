@@ -100,9 +100,11 @@ export default function App() {
 
   const handleOpenDevPreviewCommittee = (type: DevPreviewCommitteeType) => {
     if (!devPreviewEnabled) return;
+    const previewProfile = getDevPreviewCommitteeProfile(type);
     setIsRegistrationGatewayOpen(false);
     setIsQcpRegistrationOpen(false);
-    setDevPreviewCommitteeType(type);
+    setDevPreviewCommitteeType(null);
+    handleAuthenticatedLogin(previewProfile.user);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

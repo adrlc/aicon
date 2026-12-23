@@ -11,6 +11,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Award,
+  BarChart2,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -48,7 +49,6 @@ import { AiconLogo } from '../AiconLogo';
 import { UbeLoadingState } from '../common/UbeLoadingState';
 import { UbeSelect } from '../common/UbeSelect';
 import { DocumentVersionHistoryModal } from '../common/DocumentVersionHistoryModal';
-import { WorkspaceCompactHero } from '../common/WorkspaceCompactHero';
 import { SidebarToggleButton } from '../common/SidebarToggleButton';
 import {
   RisalahStepProgress,
@@ -89,6 +89,13 @@ import {
 import { normalizeFacilitatorEmpKey } from '../../services/facilitatorReassignmentService';
 import type { RisalahFullVersionRecord } from '../../types/risalahFullVersion';
 import { loadFullVersionsReadOnlyForCircle } from '../../services/risalahFullVersionStore';
+import type { HcQccSettings } from '../../types/hcSettings';
+import {
+  loadHcQccSettings,
+  readLocalHcSettings,
+  subscribeHcQccSettings
+} from '../../services/hcSettingsService';
+import { evaluateCircleHealth } from '../committee/circleHealthUtils';
 import { RisalahFullVersionPanel } from '../circle/RisalahFullVersionPanel';
 
 interface ReviewerDashboardProps {
@@ -403,6 +410,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   };
 
   const [circles, setCircles] = useState<GasReviewerCircleItem[]>([]);
+  const [hcSettings, setHcSettings] = useState<HcQccSettings>(() => readLocalHcSettings());
   const [selectedPid, setSelectedPid] = useState<string | null>(initialUrlState.circlePid);
   const [detailPid, setDetailPid] = useState<string | null>(initialUrlState.circlePid);
   const [searchQuery, setSearchQuery] = useState('');
@@ -430,6 +438,22 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const [stepCommentErrors, setStepCommentErrors] = useState<Record<number, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submittingStep, setSubmittingStep] = useState<number | null>(null);
+
+  // Load & subscribe to HC Pendampingan schedule so Status Progres (Selesai / On Track / Terlambat) stays synced
+  useEffect(() => {
+    let active = true;
+    void loadHcQccSettings().then(result => {
+      if (!active) return;
+      setHcSettings(result.settings);
+    });
+    const unsubscribe = subscribeHcQccSettings(updated => {
+      setHcSettings(updated);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
 
   // Inline Drive preview modal & read-only Version History drawer
   const [previewFile, setPreviewFile] = useState<{
@@ -888,6 +912,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     let sedangRevisiCircles = 0;
     let totalSubmittedSteps = 0;
     let totalApprovedSteps = 0;
+    let totalNotSubmittedSteps = 0;
+    let progressSelesaiCount = 0;
+    let progressOnTrackCount = 0;
+    let progressTerlambatCount = 0;
     let totalPct = 0;
     let totalApprovedPct = 0;
 
@@ -904,6 +932,16 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       totalApprovedPct += approvedPct;
       totalSubmittedSteps += stepMetrics.submittedCount;
       totalApprovedSteps += stepMetrics.approvedCount;
+      totalNotSubmittedSteps += stepMetrics.notSubmittedCount;
+
+      const health = evaluateCircleHealth(circle, hcSettings);
+      if (health.status === 'SELESAI') {
+        progressSelesaiCount += 1;
+      } else if (health.status === 'TERLAMBAT') {
+        progressTerlambatCount += 1;
+      } else {
+        progressOnTrackCount += 1;
+      }
 
       if (stepMetrics.awaitingReviewCount > 0) {
         perluDireviewCircles += 1;
@@ -914,19 +952,18 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         sedangRevisiSteps += stepMetrics.revisionCount;
       }
 
-      // Standardized mutually-exclusive counts: Total === Belum Submit + Belum Approve + Approved
-      // and Belum Approve === Belum Direview + Revisi.
+      // Mutually-exclusive per-Circle bottleneck classification:
+      // Total === Approved (8/8) + Review (awaiting facilitator) + Revisi (returned to circle) + Belum Submit (waiting circle upload)
       if (stepMetrics.isAllApproved) {
         approvedCircleCount += 1;
-      } else if (stepMetrics.isAllBelumSubmit) {
-        belumSubmitCount += 1;
-      } else {
+      } else if (stepMetrics.awaitingReviewCount > 0) {
         belumApproveCount += 1;
-        if (stepMetrics.awaitingReviewCount > 0) {
-          belumDireviewCount += 1;
-        } else {
-          revisiCount += 1;
-        }
+        belumDireviewCount += 1;
+      } else if (stepMetrics.revisionCount > 0) {
+        belumApproveCount += 1;
+        revisiCount += 1;
+      } else {
+        belumSubmitCount += 1;
       }
 
       // Preserve underlying workflow counters
@@ -1060,13 +1097,17 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         sedangRevisiCircles,
         totalSubmittedSteps,
         totalApprovedSteps,
+        totalNotSubmittedSteps,
+        progressSelesaiCount,
+        progressOnTrackCount,
+        progressTerlambatCount,
         avgProgress,
         avgApprovedProgress
       },
       items,
       priorityActionItems
     };
-  }, [circles, getCircleEval, getCircleStepItems]);
+  }, [circles, getCircleEval, getCircleStepItems, hcSettings]);
 
   const openOverview = () => {
     setActiveTab('overview');
@@ -1667,126 +1708,198 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
           ) : activeTab === 'overview' ? (
             /* ======================== TAB 1: FACILITATOR OVERVIEW (RELAYOUT) ======================== */
             <div className="space-y-4 sm:space-y-5">
-              {/* A. Compact Welcome Banner — Shared AICON 2027 Workspace Identity */}
-              <WorkspaceCompactHero
-                eyebrow="ADR INNOVATION CONVENTION 2027"
-                headingAs="h2"
-                title="Dashboard Fasilitator"
-                description="Monitor progres, lakukan review, dan berikan pendampingan untuk memastikan setiap Circle mencapai hasil terbaik."
-              />
-
-              {/* B. Four Summary Overview Cards (Real-Time Connected, Clean Numbers Only) */}
-              <section
-                aria-label="Ringkasan Statistik Circle Bimbingan"
-                className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5"
-              >
-                {/* Card 1: Total Circle Bimbingan */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter('ALL');
-                    openDataCircleDirectory();
-                  }}
-                  className="text-left rounded-2xl border border-[#E8E1EF] bg-white hover:border-[#DDC9EB] hover:bg-[#F8F5FD]/60 px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
-                >
-                  <div
-                    className="h-10 w-10 rounded-xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0"
-                    aria-hidden="true"
-                  >
-                    <Users className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[24px] xl:text-[28px] font-bold text-[#241B2B] leading-none tabular-nums">
-                      {facilitatorOverviewData.stats.total}
-                    </div>
-                    <div className="mt-1.5 text-[12px] font-semibold text-[#241B2B] leading-[1.3]">
-                      Total Circle Bimbingan
-                    </div>
-                  </div>
-                </button>
-
-                {/* Card 2: Perlu Direview (Ungu — Real-Time Awaiting Review Steps) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    const firstReview = facilitatorOverviewData.priorityActionItems.find(
-                      item => item.actionType === 'PERLU_REVIEW'
-                    );
-                    if (firstReview) {
-                      openCircleDetail(firstReview.participationId, firstReview.step);
-                    } else {
-                      setStatusFilter('BELUM_DIREVIEW');
+              {/* Status Progres (4 Summary Cards synced with Pendampingan Periode 1 & 2) */}
+              <section aria-label="Status Progres">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+                  {/* Card 1: Total Circle Bimbingan */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter('ALL');
                       openDataCircleDirectory();
-                    }
-                  }}
-                  className="text-left rounded-2xl border border-[#D8B4FE] bg-[#F3E8FF]/65 hover:border-[#8B3FC7] hover:bg-[#F3E8FF] px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
-                >
-                  <div
-                    className="h-10 w-10 rounded-xl bg-[#8B3FC7] text-white flex items-center justify-center shrink-0"
-                    aria-hidden="true"
+                    }}
+                    className="text-left rounded-2xl border border-[#E8E1EF] bg-white hover:border-[#DDC9EB] hover:bg-[#F8F5FD]/60 px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
                   >
-                    <Clock className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[24px] xl:text-[28px] font-bold text-[#6B21A8] leading-none tabular-nums">
-                      {facilitatorOverviewData.stats.perluDireviewSteps}
+                    <div
+                      className="h-10 w-10 rounded-xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0"
+                      aria-hidden="true"
+                    >
+                      <Users className="h-5 w-5" />
                     </div>
-                    <div className="mt-1.5 text-[12px] font-bold text-[#32114E] leading-[1.3]">
-                      Perlu Direview
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[24px] xl:text-[28px] font-bold text-[#241B2B] leading-none tabular-nums">
+                        {facilitatorOverviewData.stats.total}
+                      </div>
+                      <div className="mt-1.5 text-[12px] font-semibold text-[#241B2B] leading-[1.3]">
+                        Total Circle Bimbingan
+                      </div>
                     </div>
-                  </div>
-                </button>
+                  </button>
 
-                {/* Card 3: Sedang Revisi (Kuning/Amber — Real-Time Revision Steps) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter('REVISI');
-                    openDataCircleDirectory();
-                  }}
-                  className="text-left rounded-2xl border border-amber-200 bg-amber-50/60 hover:border-amber-300 hover:bg-amber-50 px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
-                >
-                  <div
-                    className="h-10 w-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0"
-                    aria-hidden="true"
+                  {/* Card 2: On Track (Ungu — Circle dalam jalur jadwal Pendampingan) */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter('ALL');
+                      openDataCircleDirectory();
+                    }}
+                    className="text-left rounded-2xl border border-[#D8B4FE] bg-[#F3E8FF]/65 hover:border-[#8B3FC7] hover:bg-[#F3E8FF] px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
                   >
-                    <AlertCircle className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[24px] xl:text-[28px] font-bold text-amber-700 leading-none tabular-nums">
-                      {facilitatorOverviewData.stats.sedangRevisiSteps}
+                    <div
+                      className="h-10 w-10 rounded-xl bg-[#8B3FC7] text-white flex items-center justify-center shrink-0"
+                      aria-hidden="true"
+                    >
+                      <Clock className="h-5 w-5" />
                     </div>
-                    <div className="mt-1.5 text-[12px] font-semibold text-[#241B2B] leading-[1.3]">
-                      Sedang Revisi
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[24px] xl:text-[28px] font-bold text-[#6B21A8] leading-none tabular-nums">
+                        {facilitatorOverviewData.stats.progressOnTrackCount}
+                      </div>
+                      <div className="mt-1.5 text-[12px] font-bold text-[#32114E] leading-[1.3]">
+                        On Track
+                      </div>
                     </div>
-                  </div>
-                </button>
+                  </button>
 
-                {/* Card 4: Tuntas / Approved (Hijau — Real-Time Approved Steps) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter('ALL');
-                    openDataCircleDirectory();
-                  }}
-                  className="text-left rounded-2xl border border-emerald-200 bg-emerald-50/60 hover:border-emerald-300 hover:bg-emerald-50 px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
-                >
-                  <div
-                    className="h-10 w-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0"
-                    aria-hidden="true"
+                  {/* Card 3: Terlambat (Merah — Melewati tenggat Pendampingan) */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter('ALL');
+                      openDataCircleDirectory();
+                    }}
+                    className="text-left rounded-2xl border border-[#FECDD3] bg-[#FDECEF]/70 hover:border-[#FDA4AF] hover:bg-[#FDECEF] px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
                   >
-                    <Award className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[24px] xl:text-[28px] font-bold text-emerald-700 leading-none tabular-nums">
-                      {facilitatorOverviewData.stats.totalApprovedSteps}
+                    <div
+                      className="h-10 w-10 rounded-xl bg-[#FEE2E2] text-[#BE123C] flex items-center justify-center shrink-0"
+                      aria-hidden="true"
+                    >
+                      <AlertCircle className="h-5 w-5" />
                     </div>
-                    <div className="mt-1.5 text-[12px] font-semibold text-[#241B2B] leading-[1.3]">
-                      Tuntas / Approved
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[24px] xl:text-[28px] font-bold text-[#BE123C] leading-none tabular-nums">
+                        {facilitatorOverviewData.stats.progressTerlambatCount}
+                      </div>
+                      <div className="mt-1.5 text-[12px] font-semibold text-[#241B2B] leading-[1.3]">
+                        Terlambat
+                      </div>
                     </div>
-                  </div>
-                </button>
+                  </button>
+
+                  {/* Card 4: Selesai (Hijau — 8/8 Step Approved) */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter('APPROVED');
+                      openDataCircleDirectory();
+                    }}
+                    className="text-left rounded-2xl border border-emerald-200 bg-emerald-50/60 hover:border-emerald-300 hover:bg-emerald-50 px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
+                  >
+                    <div
+                      className="h-10 w-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0"
+                      aria-hidden="true"
+                    >
+                      <Award className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[24px] xl:text-[28px] font-bold text-emerald-700 leading-none tabular-nums">
+                        {facilitatorOverviewData.stats.progressSelesaiCount}
+                      </div>
+                      <div className="mt-1.5 text-[12px] font-semibold text-[#241B2B] leading-[1.3]">
+                        Selesai
+                      </div>
+                    </div>
+                  </button>
+                </div>
               </section>
+
+              {/* C. Posisi Bottleneck Card (Per-Circle: Approve, Revisi, Review, Belum Submit) */}
+              {(() => {
+                const { stats } = facilitatorOverviewData;
+                const totalCircles = Math.max(0, stats.total);
+                const bottleneckItems = [
+                  {
+                    key: 'REVISI',
+                    label: 'Revisi',
+                    hint: 'Dikembalikan ke Circle',
+                    count: stats.revisi,
+                    color: '#D97706'
+                  },
+                  {
+                    key: 'REVIEW',
+                    label: 'Review',
+                    hint: 'Belum klik review risalah',
+                    count: stats.belumDireview,
+                    color: '#8B3FC7'
+                  },
+                  {
+                    key: 'BELUM_SUBMIT',
+                    label: 'Belum Submit',
+                    hint: 'Menunggu unggahan Circle',
+                    count: stats.belumSubmit,
+                    color: '#94A3B8'
+                  }
+                ];
+
+                return (
+                  <section
+                    aria-label="Posisi Bottleneck"
+                    className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <BarChart2 className="h-5 w-5 text-[#4B1C75]" />
+                        <div>
+                          <h3 className="text-[15px] font-extrabold text-[#241B2B]">
+                            Posisi Bottleneck
+                          </h3>
+                          <p className="text-[11px] text-[#756B7D]">
+                            Distribusi posisi saat ini dari {totalCircles} Circle bimbingan
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3.5">
+                      {bottleneckItems.map(item => {
+                        const pct =
+                          totalCircles > 0
+                            ? Math.round((item.count / totalCircles) * 100)
+                            : 0;
+                        return (
+                          <div key={item.key} className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="flex items-center gap-2 font-semibold text-[#241B2B]">
+                                <span
+                                  className="h-2.5 w-2.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: item.color }}
+                                />
+                                <span>{item.label}</span>
+                                <span className="rounded-full bg-[#F8F5FC] border border-[#E8E1EF] px-2 py-0.5 text-[10px] font-semibold text-[#756B7D]">
+                                  {item.hint}
+                                </span>
+                              </span>
+                              <span className="font-extrabold text-[#241B2B] tabular-nums">
+                                {item.count} Circle{' '}
+                                <span className="font-semibold text-[#756B7D]">({pct}%)</span>
+                              </span>
+                            </div>
+                            <div className="h-3 rounded-full bg-[#F1EAF8] overflow-hidden">
+                              <div
+                                className="h-full rounded-full transition-all duration-700"
+                                style={{
+                                  width: `${totalCircles > 0 ? Math.max(item.count > 0 ? 4 : 0, pct) : 0}%`,
+                                  backgroundColor: item.color
+                                }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })()}
 
               {/* Main Full-Width Vertical Sections: 1. Prioritas Tindak Lanjut -> 2. Daftar Circle Pendampingan -> 3. Progres Keseluruhan Pendampingan */}
               {circles.length === 0 ? (

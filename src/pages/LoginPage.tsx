@@ -342,110 +342,113 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   return (
-    <div className="relative min-h-screen flex flex-col bg-[#F8F5FD] text-[#241B2B] overflow-x-hidden">
+    <div className="relative min-h-[100svh] box-border flex flex-col bg-[linear-gradient(135deg,#FAF8FE_0%,#F6F1FC_52%,#F3ECFA_100%)] text-[#241B2B] overflow-x-hidden">
       {/* Subtle AICON Geometric Background Accents (Top-Right & Bottom-Left) */}
       <div
         className="pointer-events-none select-none absolute inset-0 overflow-hidden"
         aria-hidden="true"
       >
-        {/* Top-right slanted parallel bars */}
+        {/* Top-right slanted parallel pill bars */}
         <svg
-          className="absolute top-0 right-0 w-[160px] sm:w-[220px] lg:w-[280px] h-auto text-[#EAE0F6]"
-          viewBox="0 0 280 260"
+          className="absolute top-0 right-0 w-[150px] sm:w-[200px] lg:w-[240px] xl:w-[270px] h-auto text-[#EAE0F6]"
+          viewBox="0 0 300 290"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >
-          <g transform="skewX(-24)">
+          <g transform="skewX(-23)">
             <rect
-              x="185"
-              y="-36"
-              width="62"
-              height="245"
-              rx="18"
+              x="196"
+              y="-56"
+              width="58"
+              height="290"
+              rx="29"
               fill="currentColor"
               fillOpacity="0.68"
             />
             <rect
-              x="265"
-              y="-36"
-              width="46"
-              height="210"
-              rx="16"
+              x="278"
+              y="-48"
+              width="44"
+              height="228"
+              rx="22"
               fill="currentColor"
-              fillOpacity="0.45"
+              fillOpacity="0.48"
             />
           </g>
         </svg>
 
-        {/* Bottom-left slanted parallel bars */}
+        {/* Bottom-left slanted parallel pill bars */}
         <svg
-          className="absolute bottom-0 left-0 w-[150px] sm:w-[210px] lg:w-[260px] h-auto text-[#EAE0F6]"
-          viewBox="0 0 260 230"
+          className="absolute bottom-0 left-0 w-[140px] sm:w-[190px] lg:w-[225px] xl:w-[250px] h-auto text-[#EAE0F6]"
+          viewBox="0 0 280 260"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >
-          <g transform="skewX(-24)">
+          <g transform="skewX(-23)">
             <rect
-              x="104"
-              y="32"
-              width="62"
-              height="245"
-              rx="18"
+              x="108"
+              y="36"
+              width="58"
+              height="275"
+              rx="29"
               fill="currentColor"
               fillOpacity="0.68"
             />
             <rect
-              x="44"
-              y="92"
+              x="42"
+              y="98"
               width="44"
-              height="195"
-              rx="16"
+              height="215"
+              rx="22"
               fill="currentColor"
-              fillOpacity="0.45"
+              fillOpacity="0.48"
             />
           </g>
         </svg>
       </div>
 
-      {/* Main Single-Viewport Split-Screen Layout: Hero + Branding (Left) & Integrated Login Card (Right) */}
+      {/* Main Single-Viewport Two-Column Layout: Branding & Information (Left) + Login Card (Right) */}
       <main
         id="top"
-        className="relative z-10 flex-1 flex items-center justify-center px-5 sm:px-8 lg:px-10 py-6 sm:py-8 lg:py-6"
+        className="relative z-10 flex-1 box-border flex items-center justify-center px-5 sm:px-8 lg:px-10 xl:px-14 pt-6 pb-16 sm:pt-8 sm:pb-16 lg:py-4 xl:py-6"
       >
-        <div className="mx-auto w-full max-w-[1120px]">
-          <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-8 lg:gap-12 xl:gap-14">
-            {/* LEFT COLUMN: Integrated Brand Identity + Hero Section */}
+        <div className="mx-auto w-full max-w-[1100px] xl:max-w-[1180px]">
+          <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-8 lg:gap-10 xl:gap-14">
+            {/* LEFT SECTION: Brand Identity, Main Headline, Description & Panduan AICON CTA */}
             <section className="lg:col-span-6 text-left">
-              {/* Integrated AICON 2027 Brand Identity (No Separate Header Bar) */}
+              {/* Brand Identity (Single Horizontal Row — Uses Existing AiconLogo Asset) */}
               <div
                 className="inline-flex items-center gap-2.5 sm:gap-3"
                 aria-label="AICON 2027 — ADR Innovation Convention"
               >
                 <AiconLogo variant="purple" height={22} showYear className="shrink-0" />
-                <span className="h-5 w-px bg-[#D8C9E6] shrink-0" aria-hidden="true" />
-                <span className="text-xs sm:text-sm font-semibold text-[#241B2B] tracking-[-0.01em] whitespace-nowrap">
+                <span className="h-4 sm:h-5 w-px bg-[#D8C9E6] shrink-0" aria-hidden="true" />
+                <span className="text-[13px] sm:text-[14px] font-semibold text-[#1E1626] tracking-[-0.01em] whitespace-nowrap">
                   ADR Innovation Convention
                 </span>
               </div>
 
-              <h1 className="mt-5 sm:mt-6 font-heading text-[34px] sm:text-[44px] lg:text-[48px] xl:text-[52px] font-bold tracking-[-0.03em] leading-[1.12] text-[#221A2C]">
+              {/* Main Headline (Two Lines, Bold & Dominant) */}
+              <h1 className="mt-5 lg:mt-6 font-heading text-[32px] sm:text-[40px] lg:text-[44px] xl:text-[48px] font-bold tracking-[-0.03em] leading-[1.12] text-[#221A2C]">
                 Wujudkan Inovasi
                 <br />
                 Terbaik Tim Anda
               </h1>
 
-              <p className="mt-4 sm:mt-5 max-w-[460px] text-[15px] sm:text-[16px] lg:text-[17px] leading-[1.6] text-[#3F3749] font-normal">
+              {/* Description (Three Balanced Lines) */}
+              <p className="mt-3.5 sm:mt-4 max-w-[445px] xl:max-w-[475px] text-[14px] sm:text-[15px] lg:text-[16px] leading-[1.6] text-[#3F3749] font-normal">
                 Setiap proses memiliki peluang untuk menjadi lebih baik. Temukan
                 improvement yang sesuai dengan tantangan di lingkungan kerja Anda.
               </p>
 
-              <div className="mt-6 sm:mt-7">
+              {/* Panduan AICON Button */}
+              <div className="mt-6 lg:mt-7">
                 <button
                   type="button"
                   onClick={onOpenGuide}
-                  className="group inline-flex min-h-[48px] sm:min-h-[52px] items-center justify-center gap-2.5 rounded-2xl bg-[#4B1C75] hover:bg-[#3D155F] active:bg-[#32114E] px-6 sm:px-7 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(75,28,117,0.45)] transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F8F5FD] cursor-pointer"
+                  className="group inline-flex min-h-[44px] sm:min-h-[46px] lg:min-h-[48px] items-center justify-center gap-2.5 rounded-[16px] bg-[#4B1C75] hover:bg-[#3D155F] active:bg-[#32114E] px-6 lg:px-7 text-[14px] lg:text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgba(75,28,117,0.48)] transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F8F5FD] cursor-pointer whitespace-nowrap"
                 >
-                  <BookOpen className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" aria-hidden="true" />
+                  <BookOpen className="h-4 w-4 sm:h-[18px] sm:w-[18px] shrink-0" aria-hidden="true" />
                   <span>Panduan AICON</span>
                   <ArrowRight
                     className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
@@ -455,17 +458,27 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </div>
             </section>
 
-            {/* RIGHT COLUMN: Single Integrated Login Card (Optimized Height for Single-Viewport Desktop Fit) */}
+            {/* RIGHT SECTION: Login Card */}
             <section
               aria-label="Form Login AICON 2027"
               className="lg:col-span-6 flex justify-center lg:justify-end"
             >
-              <div className="w-full max-w-[456px] rounded-[24px] border border-[#EAE2F2] bg-white px-6 py-5 sm:px-7 sm:py-6 shadow-[0_20px_50px_-20px_rgba(75,28,117,0.16)]">
-                {/* Segmented Program Control (QCC | QCP) */}
+              <div className="w-full max-w-[448px] xl:max-w-[464px] box-border rounded-[24px] border border-[#EFE9F6] bg-white px-6 py-6 sm:px-7 sm:py-7 lg:px-8 lg:py-7 shadow-[0_20px_52px_-20px_rgba(75,28,117,0.14)]">
+                {/* Login Title & Subtitle */}
+                <div className="text-left">
+                  <h2 className="font-heading text-[26px] sm:text-[28px] lg:text-[30px] font-bold tracking-[-0.025em] leading-[1.15] text-[#4B1C75]">
+                    Login
+                  </h2>
+                  <p className="mt-1 text-[14px] lg:text-[15px] font-normal leading-[1.4] text-[#4A4254]">
+                    Masuk ke akun AICON 2027 Anda.
+                  </p>
+                </div>
+
+                {/* Program Selector – Segmented Control (QCC | QCP) */}
                 <div
                   role="tablist"
                   aria-label="Pilih Program"
-                  className="grid grid-cols-2 rounded-full bg-[#EFE7FA] p-1"
+                  className="mt-4 grid h-12 grid-cols-2 rounded-full bg-[#EFE7FA] p-1"
                 >
                   {PROGRAM_OPTIONS.map((programKey) => {
                     const meta = AICON_PROGRAMS[programKey];
@@ -477,9 +490,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         role="tab"
                         aria-selected={isSelected}
                         onClick={() => handleSelectProgram(programKey)}
-                        className={`flex items-center justify-center rounded-full py-2 px-4 text-sm sm:text-[15px] font-bold tracking-tight transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7]/40 cursor-pointer ${
+                        className={`flex h-full items-center justify-center rounded-full px-4 text-[14px] lg:text-[15px] font-semibold tracking-tight transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7]/40 cursor-pointer whitespace-nowrap ${
                           isSelected
-                            ? 'bg-[#4B1C75] text-white shadow-[0_4px_12px_-3px_rgba(75,28,117,0.45)]'
+                            ? 'bg-[#4B1C75] text-white shadow-[0_4px_12px_-4px_rgba(75,28,117,0.45)]'
                             : 'bg-transparent text-[#4B1C75] hover:text-[#32114E]'
                         }`}
                       >
@@ -523,14 +536,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 )}
 
                 {/* Login Form */}
-                <form onSubmit={handleSubmit} className="mt-4 space-y-3" noValidate>
-                  {/* Role Selection Dropdown */}
+                <form onSubmit={handleSubmit} className="mt-4 space-y-3 xl:space-y-3.5" noValidate>
+                  {/* Role Field */}
                   <div ref={roleDropdownRef} className="relative">
                     <label
                       htmlFor="login-role-trigger"
-                      className="mb-1.5 flex items-center gap-2 text-[13px] font-semibold text-[#1E1626]"
+                      className="mb-1.5 flex items-center gap-2 text-[13px] lg:text-[14px] font-semibold leading-[1.3] text-[#1E1626]"
                     >
-                      <Users className="h-4 w-4 text-[#4B1C75] shrink-0" />
+                      <Users className="h-4 w-4 text-[#241B2B] shrink-0" aria-hidden="true" />
                       <span>Role</span>
                     </label>
 
@@ -540,25 +553,26 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       aria-haspopup="listbox"
                       aria-expanded={roleDropdownOpen}
                       onClick={() => setRoleDropdownOpen((prev) => !prev)}
-                      className={`flex h-10 w-full items-center justify-between gap-2.5 rounded-full border bg-white px-4 text-sm transition-colors focus:outline-none cursor-pointer ${
+                      className={`flex h-[42px] lg:h-[44px] w-full items-center justify-between gap-2.5 rounded-full border bg-white px-4 text-[14px] transition-colors focus:outline-none cursor-pointer ${
                         roleDropdownOpen
                           ? 'border-[#4B1C75] ring-2 ring-[#DDC9EB]/40'
-                          : 'border-[#DFD6E9] hover:border-[#C5A4DD]'
+                          : 'border-[#E2DAE9] hover:border-[#C5A4DD]'
                       }`}
                     >
                       <span
                         className={`truncate ${
                           selectedRoleOption
                             ? 'font-semibold text-[#241B2B]'
-                            : 'font-normal text-[#756B7D]'
+                            : 'font-normal text-[#6E6578]'
                         }`}
                       >
                         {selectedRoleOption ? selectedRoleOption.label : 'Pilih role Anda'}
                       </span>
                       <ChevronDown
-                        className={`h-4 w-4 shrink-0 text-[#4B1C75] transition-transform duration-150 ${
+                        className={`h-4 w-4 shrink-0 text-[#3F3749] transition-transform duration-150 ${
                           roleDropdownOpen ? 'rotate-180' : ''
                         }`}
+                        aria-hidden="true"
                       />
                     </button>
 
@@ -616,13 +630,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     )}
                   </div>
 
-                  {/* Username atau NIP */}
+                  {/* Username atau NIP Field */}
                   <div>
                     <label
                       htmlFor="login-username"
-                      className="mb-1.5 flex items-center gap-2 text-[13px] font-semibold text-[#1E1626]"
+                      className="mb-1.5 flex items-center gap-2 text-[13px] lg:text-[14px] font-semibold leading-[1.3] text-[#1E1626]"
                     >
-                      <User className="h-4 w-4 text-[#4B1C75] shrink-0" />
+                      <User className="h-4 w-4 text-[#241B2B] shrink-0" aria-hidden="true" />
                       <span>Username atau NIP</span>
                     </label>
                     <input
@@ -633,17 +647,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
                       placeholder="Masukkan username atau NIP"
-                      className="h-10 w-full rounded-full border border-[#E5DDF0] bg-[#F3F0F8] px-4 text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:border-[#8B3FC7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8B3FC7]/15"
+                      className="h-[42px] lg:h-[44px] w-full rounded-full border border-[#E8E2F0] bg-[#EFEBF5] px-4 text-[14px] text-[#241B2B] placeholder-[#6E6578] transition-colors focus:border-[#8B3FC7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8B3FC7]/15"
                     />
                   </div>
 
-                  {/* Password + Lupa Password? */}
+                  {/* Password Field + Forgot Password Link */}
                   <div>
                     <label
                       htmlFor="login-password"
-                      className="mb-1.5 flex items-center gap-2 text-[13px] font-semibold text-[#1E1626]"
+                      className="mb-1.5 flex items-center gap-2 text-[13px] lg:text-[14px] font-semibold leading-[1.3] text-[#1E1626]"
                     >
-                      <Lock className="h-4 w-4 text-[#4B1C75] shrink-0" />
+                      <Lock className="h-4 w-4 text-[#241B2B] shrink-0" aria-hidden="true" />
                       <span>Password</span>
                     </label>
                     <div className="relative">
@@ -655,12 +669,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="Masukkan password"
-                        className="h-10 w-full rounded-full border border-[#E5DDF0] bg-[#F3F0F8] pl-4 pr-11 text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:border-[#8B3FC7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8B3FC7]/15"
+                        className="h-[42px] lg:h-[44px] w-full rounded-full border border-[#E8E2F0] bg-[#EFEBF5] pl-4 pr-11 text-[14px] text-[#241B2B] placeholder-[#6E6578] transition-colors focus:border-[#8B3FC7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8B3FC7]/15"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
-                        className="absolute inset-y-0 right-0 flex items-center px-3.5 text-[#756B7D] hover:text-[#32114E] transition-colors focus:outline-none cursor-pointer"
+                        className="absolute inset-y-0 right-0 flex items-center px-3.5 text-[#5B5266] hover:text-[#32114E] transition-colors focus:outline-none cursor-pointer"
                         aria-label={
                           showPassword ? 'Sembunyikan password' : 'Tampilkan password'
                         }
@@ -681,7 +695,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                           setRecoveryFeedback(null);
                           setForgotModalOpen(true);
                         }}
-                        className="text-xs font-semibold text-[#4B1C75] hover:text-[#32114E] underline underline-offset-2 transition-colors cursor-pointer"
+                        className="text-[12.5px] lg:text-[13px] font-semibold leading-[1.3] text-[#4B1C75] hover:text-[#32114E] underline underline-offset-4 transition-colors cursor-pointer"
                       >
                         Lupa Password?
                       </button>
@@ -693,7 +707,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     <button
                       type="submit"
                       disabled={isSubmitting || !isFormComplete}
-                      className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#4B1C75] hover:bg-[#3D155F] active:bg-[#32114E] px-6 text-[15px] font-semibold text-white shadow-[0_8px_20px_-8px_rgba(75,28,117,0.45)] transition-colors disabled:bg-[#CBBBD9] disabled:text-white/95 disabled:shadow-none disabled:cursor-not-allowed cursor-pointer"
+                      className="inline-flex h-[46px] lg:h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#4B1C75] hover:bg-[#3D155F] active:bg-[#32114E] px-6 text-[14px] lg:text-[15px] font-semibold text-white shadow-[0_8px_20px_-8px_rgba(75,28,117,0.45)] transition-colors disabled:bg-[#C6B1D8] disabled:text-white disabled:shadow-none disabled:cursor-not-allowed cursor-pointer"
                     >
                       {isSubmitting ? (
                         <>
@@ -703,54 +717,25 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       ) : (
                         <>
                           <span>Sign In</span>
-                          <ArrowRight className="h-4 w-4" />
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
                         </>
                       )}
                     </button>
                   </div>
                 </form>
 
-                {/* Registration Link (Opens Unified QCC/QCP Registration Modal) */}
-                <div className="mt-4 pt-4 border-t border-[#E8E1EF] text-center">
-                  <p className="text-xs text-[#5B5266]">Belum memiliki tim?</p>
+                {/* Registration Section (Opens Unified QCC/QCP Registration Modal) */}
+                <div className="mt-4 pt-4 border-t border-[#ECE5F3] text-center">
+                  <p className="text-[12.5px] lg:text-[13px] leading-[1.4] text-[#5B5266] font-normal">
+                    Belum memiliki tim?
+                  </p>
                   <button
                     type="button"
                     onClick={onOpenRegistrationModal}
-                    className="mt-0.5 inline-flex items-center justify-center text-sm font-bold text-[#4B1C75] hover:text-[#32114E] underline underline-offset-4 transition-colors cursor-pointer"
+                    className="mt-0.5 inline-flex items-center justify-center text-[14px] lg:text-[15px] font-bold leading-[1.4] text-[#4B1C75] hover:text-[#32114E] underline underline-offset-4 decoration-[1.5px] transition-colors cursor-pointer"
                   >
                     Daftarkan Tim Anda di sini.
                   </button>
-                </div>
-
-                {/* Quick Access Buttons: Committee Unit & Committee HC */}
-                <div className="mt-4 pt-3.5 border-t border-[#E8E1EF]">
-                  <div className="mb-2 text-center text-[11px] font-semibold uppercase tracking-[0.06em] text-[#756B7D]">
-                    Akses Cepat Komite
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPrototypeNotice(null);
-                        onLoginSuccess?.(MOCK_COMMITTEE_JOKO_USER);
-                      }}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] hover:border-[#C5A4DD] px-3 py-2 text-xs font-bold text-[#4B1C75] transition-colors cursor-pointer"
-                    >
-                      <Users className="h-3.5 w-3.5 shrink-0 text-[#8B3FC7]" />
-                      <span>Committee Unit (Joko)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPrototypeNotice(null);
-                        onLoginSuccess?.(MOCK_COMMITTEE_HC_USER);
-                      }}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#4B1C75] bg-[#4B1C75] hover:bg-[#3D155F] px-3 py-2 text-xs font-bold text-white transition-colors cursor-pointer"
-                    >
-                      <Users className="h-3.5 w-3.5 shrink-0" />
-                      <span>Committee HC (Pusat)</span>
-                    </button>
-                  </div>
                 </div>
               </div>
             </section>
@@ -760,7 +745,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
       {/* Separate Discrete Committee Development Preview Popover (Development/Staging Only — Hidden in Production) */}
       {showDevPreview && onPreviewCommittee && (
-        <div ref={devPreviewRef} className="fixed bottom-4 right-4 z-30">
+        <div ref={devPreviewRef} className="fixed bottom-3.5 right-4 sm:bottom-4 sm:right-5 z-30">
           {devPreviewOpen && (
             <div
               role="dialog"
@@ -818,9 +803,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               type="button"
               onClick={() => setDevPreviewOpen((prev) => !prev)}
               aria-expanded={devPreviewOpen}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#DDC9EB] bg-white/95 hover:bg-[#F1EAF8] px-3 py-1.5 text-[11px] font-semibold text-[#4B1C75] shadow-sm transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E8E1EF] bg-white/95 hover:bg-[#F8F5FC] px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold text-[#4B1C75] shadow-[0_6px_20px_-6px_rgba(36,27,43,0.14)] transition-colors cursor-pointer whitespace-nowrap"
             >
-              <ShieldAlert className="h-3.5 w-3.5 text-[#8B3FC7]" aria-hidden="true" />
+              <ShieldAlert className="h-3.5 w-3.5 text-[#4B1C75]" aria-hidden="true" />
               <span>Dev Preview</span>
             </button>
           </div>

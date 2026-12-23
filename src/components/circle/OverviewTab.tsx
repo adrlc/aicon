@@ -26,7 +26,6 @@ import {
   normalizeMockReviews,
   type RawDocumentRecord
 } from '../../utils/risalahDocumentVersioning';
-import { WorkspaceCompactHero } from '../common/WorkspaceCompactHero';
 import { RisalahStepProgress } from '../common/RisalahStepProgress';
 
 interface OverviewTabProps {
@@ -284,17 +283,33 @@ const ReviewFeedbackOverviewCard: React.FC<ReviewFeedbackOverviewCardProps> = ({
     [consolidatedSteps]
   );
 
+  const uploadedStepCount = useMemo(
+    () =>
+      consolidatedSteps.filter(
+        (s) => s.hasUploadedDocument || s.aggregateStatus !== 'BELUM_DIUNGGAH'
+      ).length,
+    [consolidatedSteps]
+  );
+
+  // Strict 3-priority conditional state resolution (mutually exclusive)
   const hasRevisions = revisionRequiredCount > 0 && revisionSteps.length > 0;
+  const isWaitingForReview = !hasRevisions && awaitingReviewCount > 0;
+  const isAllUploadedApproved =
+    !hasRevisions &&
+    !isWaitingForReview &&
+    approvedCount > 0 &&
+    (uploadedStepCount === 0 || approvedCount >= uploadedStepCount);
+
   const visibleRevisionSteps = revisionSteps.slice(0, 2);
   const remainingRevisionCount = Math.max(0, revisionSteps.length - visibleRevisionSteps.length);
 
   return (
-    <article className="rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(36,27,43,0.03)] flex flex-col">
+    <article className="h-full lg:min-h-[208px] rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(36,27,43,0.03)] flex flex-col">
       {/* Header Row: Title on left + CTA on right in one horizontal line */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <MessageSquareText className="h-5 w-5 text-[#4B1C75] shrink-0" aria-hidden="true" />
-          <h2 className="text-[18px] font-semibold text-[#241B2B] font-heading leading-[1.4] whitespace-nowrap">
+          <h2 className="text-[18px] font-semibold text-[#241B2B] font-heading leading-[1.35] whitespace-nowrap">
             Review &amp; Feedback
           </h2>
         </div>
@@ -302,7 +317,7 @@ const ReviewFeedbackOverviewCard: React.FC<ReviewFeedbackOverviewCardProps> = ({
         <button
           type="button"
           onClick={onNavigateFeedback}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[34px] ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-full border px-3.5 py-1 text-[12px] sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[32px] cursor-pointer ${
             hasRevisions
               ? 'border-[#C81E1E] bg-white hover:bg-[#FEF2F2] text-[#B91C1C]'
               : 'border-[#4B1C75] bg-white hover:bg-[#F8F5FC] text-[#32114E]'
@@ -313,35 +328,35 @@ const ReviewFeedbackOverviewCard: React.FC<ReviewFeedbackOverviewCardProps> = ({
         </button>
       </div>
 
-      {/* Dynamic Review Body */}
-      <div className="mt-4 flex flex-col">
+      {/* Standardized Compact Dynamic Review Body (Fills Remaining Card Height) */}
+      <div className="mt-3 flex-1 flex flex-col">
         {hasRevisions ? (
-          <div className="min-h-[144px] rounded-xl border border-[#F8D0D0] bg-[#FEF4F4] p-4 flex flex-col justify-start">
+          <div className="flex-1 rounded-xl border border-[#F8D0D0] bg-[#FEF4F4] px-3.5 py-3 flex flex-col justify-start">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[14px] font-semibold text-[#B91C1C] leading-[1.4] min-w-0">
+              <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#B91C1C] leading-[1.35] min-w-0">
                 <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Belum Approve • Revisi:</span>
+                <span className="truncate">Step yang perlu direvisi:</span>
               </div>
               {remainingRevisionCount > 0 && (
-                <span className="text-[12px] font-semibold text-[#991B1B] whitespace-nowrap shrink-0 tabular-nums">
-                  +{remainingRevisionCount} Step lainnya
+                <span className="text-[12px] font-medium text-[#991B1B] whitespace-nowrap shrink-0 tabular-nums">
+                  +{remainingRevisionCount} step lainnya
                 </span>
               )}
             </div>
 
-            <div className="mt-2.5 flex flex-col gap-2">
+            <div className="mt-2 flex flex-col gap-1.5">
               {visibleRevisionSteps.map((item) => (
                 <button
                   key={item.step}
                   type="button"
                   onClick={onNavigateFeedback}
-                  className="group w-full flex items-center justify-between gap-2 rounded-lg border border-[#F5D6D6] bg-white hover:border-[#E28B8B] hover:bg-[#FFF9F9] px-3 py-2 text-left transition-colors"
+                  className="group h-[34px] w-full flex items-center justify-between gap-2 rounded-lg border border-[#F5D6D6] bg-white hover:border-[#E28B8B] hover:bg-[#FFF9F9] px-3 text-left transition-colors cursor-pointer"
                 >
                   <span className="flex items-center gap-2 min-w-0 flex-1">
-                    <span className="inline-flex items-center rounded-md bg-[#FEE2E2] px-2 py-0.5 text-[12px] font-bold text-[#B91C1C] shrink-0 tabular-nums">
+                    <span className="inline-flex items-center rounded-md bg-[#FEE2E2] px-2 py-0.5 text-[11.5px] font-bold text-[#B91C1C] shrink-0 tabular-nums">
                       Step {item.step}
                     </span>
-                    <span className="text-[14px] font-medium text-[#241B2B] truncate">
+                    <span className="text-[13px] sm:text-[13.5px] font-medium text-[#241B2B] truncate">
                       {item.stepTitle}
                     </span>
                   </span>
@@ -349,45 +364,45 @@ const ReviewFeedbackOverviewCard: React.FC<ReviewFeedbackOverviewCardProps> = ({
                 </button>
               ))}
               {visibleRevisionSteps.length === 1 && (
-                <div className="h-[38px]" aria-hidden="true" />
+                <div className="h-[34px]" aria-hidden="true" />
               )}
             </div>
           </div>
-        ) : awaitingReviewCount > 0 ? (
-          <div className="min-h-[144px] rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] px-4 py-5 flex flex-col justify-center space-y-1.5">
-            <div className="flex items-center gap-2 text-[14px] font-semibold text-[#4B1C75] leading-[1.4]">
+        ) : isWaitingForReview ? (
+          <div className="flex-1 rounded-xl border border-[#DDC9EB] bg-[#F1EAF8] px-4 py-3.5 flex flex-col justify-center gap-1">
+            <div className="flex items-center gap-2 text-[14px] sm:text-[15px] font-semibold text-[#4B1C75] leading-[1.35] tabular-nums">
               <Clock className="h-4 w-4 shrink-0 text-[#4B1C75]" aria-hidden="true" />
-              <span>{awaitingReviewCount} Step Belum Approve • Belum Direview.</span>
+              <span>{awaitingReviewCount} Step menunggu review.</span>
             </div>
-            <p className="text-[13px] sm:text-[14px] text-[#241B2B] leading-[1.45]">
-              Dokumen sudah disubmit dan menunggu pemeriksaan Facilitator.
+            <p className="text-[13px] sm:text-[13.5px] text-[#3F3749] leading-[1.45]">
+              Dokumen sedang menunggu proses evaluasi reviewer.
             </p>
           </div>
-        ) : approvedCount > 0 ? (
-          <div className="min-h-[144px] rounded-xl border border-[#A7F3D0] bg-[#D1FAE5] px-3.5 py-5 flex flex-col justify-center space-y-1.5">
-            <div className="flex items-center gap-2 text-[14px] font-semibold text-[#065F46] leading-[1.4]">
+        ) : isAllUploadedApproved ? (
+          <div className="flex-1 rounded-xl border border-[#A7F3D0] bg-[#D1FAE5] px-4 py-3.5 flex flex-col justify-center gap-1">
+            <div className="flex items-center gap-2 text-[14px] sm:text-[15px] font-semibold text-[#065F46] leading-[1.35] tabular-nums">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
-              <span>{approvedCount} Step berstatus Approved.</span>
+              <span>{approvedCount} Step telah disetujui.</span>
             </div>
-            <p className="text-[13px] xl:text-[12px] 2xl:text-[13px] text-[#065F46] leading-[1.45] xl:whitespace-nowrap">
-              Seluruh dokumen yang disubmit telah disetujui Facilitator.
+            <p className="text-[13px] lg:text-[11.5px] xl:text-[12.5px] 2xl:text-[13px] text-[#065F46] leading-[1.45] lg:tracking-[-0.01em] xl:tracking-normal lg:whitespace-nowrap">
+              Seluruh dokumen yang diunggah telah menyelesaikan proses review.
             </p>
           </div>
         ) : totalAllowedReviews > 0 ? (
-          <div className="min-h-[144px] rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] px-4 py-5 flex flex-col justify-center space-y-1.5">
-            <p className="text-[14px] font-semibold text-[#241B2B] leading-[1.4]">
+          <div className="flex-1 rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] px-4 py-3.5 flex flex-col justify-center gap-1">
+            <p className="text-[14px] sm:text-[15px] font-semibold text-[#241B2B] leading-[1.35] tabular-nums">
               {totalAllowedReviews} catatan review tersedia.
             </p>
-            <p className="text-[13px] sm:text-[14px] text-[#756B7D] leading-[1.45]">
+            <p className="text-[13px] sm:text-[13.5px] text-[#756B7D] leading-[1.45]">
               Periksa feedback reviewer dan lakukan tindak lanjutnya.
             </p>
           </div>
         ) : (
-          <div className="min-h-[144px] rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] px-4 py-5 flex flex-col justify-center space-y-1.5">
-            <p className="text-[14px] font-semibold text-[#241B2B] leading-[1.4]">
+          <div className="flex-1 rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] px-4 py-3.5 flex flex-col justify-center gap-1">
+            <p className="text-[14px] sm:text-[15px] font-semibold text-[#241B2B] leading-[1.35]">
               Belum ada review terbaru.
             </p>
-            <p className="text-[13px] sm:text-[14px] text-[#756B7D] leading-[1.45]">
+            <p className="text-[13px] sm:text-[13.5px] text-[#756B7D] leading-[1.45]">
               Belum terdapat feedback terbaru dari reviewer.
             </p>
           </div>
@@ -467,9 +482,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     return 2; // Risalah 8-Step
   }, [uploadedStepSet.size, reviewState.consolidated.summary]);
 
-  // Dynamic Last Step Progress Status & CTA synchronized with Facilitator review & cascading reset statuses
+  // Dynamic CTA synchronized with Facilitator review & cascading reset statuses (strictly ascending step order)
   const lastProgressState = useMemo(() => {
-    const steps = reviewState.consolidated.steps;
+    const steps = [...reviewState.consolidated.steps].sort((a, b) => a.step - b.step);
 
     const earliestRevisionStep =
       steps.find((s) => s.aggregateStatus === 'PERLU_REVISI') || null;
@@ -551,97 +566,79 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   };
 
   return (
-    <div className="box-border w-full max-w-[1200px] mx-auto px-2 sm:px-0 space-y-4 sm:space-y-5 text-[#241B2B]">
-      {/* ROW 1: Compact Primary Purple Welcome Hero Banner */}
-      <WorkspaceCompactHero
-        eyebrow="AICON 2027 – CIRCLE WORKSPACE"
-        headingAs="h1"
-        title={`Selamat datang, Tim ${participation.circleNameSnapshot}`}
-        description="Pantau progres risalah, tindak lanjuti revisi, dan pastikan seluruh tahapan program AICON 2027 terselesaikan tepat waktu."
-        action={
-          <button
-            type="button"
-            onClick={() => setGuideModalOpen(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-white hover:bg-[#F8F5FC] text-[#32114E] px-5 py-2.5 text-[13.5px] font-semibold transition-colors min-h-[40px] whitespace-nowrap shrink-0 shadow-xs"
-          >
-            <span>Panduan AICON</span>
-            <ArrowRight className="h-4 w-4 text-[#4B1C75]" />
-          </button>
-        }
-      />
+    <div className="box-border w-full max-w-[1200px] mx-auto px-2 sm:px-0 space-y-5 text-[#241B2B]">
+      {/* ROW 1: Summary Information Cards — Circle Information (Left) + Facilitator Information (Right) */}
+      <section
+        aria-label="Ringkasan Circle dan Fasilitator"
+        className="grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] items-stretch"
+      >
+        <CircleSummaryCard
+          circleName={participation.circleNameSnapshot}
+          memberCount={memberCount}
+          registrationDate={regDateLabel}
+          onEditProfile={() => onNavigateTab('profile')}
+        />
 
-      {/* ROW 2: Main Dashboard Area */}
-      <section className="space-y-5">
-        {/* Top Row: Compact Ringkasan Circle (Left) + Compact Fasilitator (Right) */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] items-stretch">
-          <CircleSummaryCard
-            circleName={participation.circleNameSnapshot}
-            memberCount={memberCount}
-            registrationDate={regDateLabel}
-            onEditProfile={() => onNavigateTab('profile')}
-          />
+        <FacilitatorOverviewCard
+          facilitatorEmployee={facilitatorEmployee}
+          onNavigateProfile={() => onNavigateTab('profile')}
+        />
+      </section>
 
-          <FacilitatorOverviewCard
-            facilitatorEmployee={facilitatorEmployee}
-            onNavigateProfile={() => onNavigateTab('profile')}
-          />
-        </div>
+      {/* ROW 2: Main Dashboard — Progres Risalah 8-Step (Left) + Review & Feedback (Right) */}
+      <section
+        aria-label="Progres Risalah dan Review"
+        className="grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-stretch"
+      >
+        {/* Left Card: Progres Risalah 8-Step (Compact & Equal Height with Review & Feedback) */}
+        <article className="h-full lg:min-h-[208px] rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(36,27,43,0.03)] flex flex-col justify-center">
+          <div>
+            <RisalahStepProgress
+              steps={RISALAH_STEPS.map(s => ({
+                step: s.step,
+                title: s.title,
+                rawStatus: reviewState.consolidated.steps.find(
+                  item => item.step === s.step
+                )?.aggregateStatus
+              }))}
+              variant="default"
+              colorMode="circle-3state"
+              showStepLabels={false}
+              hideCounts={true}
+              headerLeft={
+                <div className="flex items-center gap-2 min-w-0">
+                  <Layers className="h-5 w-5 text-[#4B1C75] shrink-0" aria-hidden="true" />
+                  <h2 className="text-[18px] font-semibold text-[#241B2B] font-heading leading-[1.35]">
+                    Progres Risalah 8-Step
+                  </h2>
+                </div>
+              }
+              onSelectStep={handleOpenStep}
+            />
+          </div>
 
-        {/* Bottom Row: Independent-Height Progres Risalah 8-Step (Left) + Review & Feedback (Right) */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
-          {/* Left Card: Progres Risalah 8-Step */}
-          <article className="rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(36,27,43,0.03)] flex flex-col">
-            <div>
-              <RisalahStepProgress
-                steps={RISALAH_STEPS.map(s => ({
-                  step: s.step,
-                  title: s.title,
-                  rawStatus: reviewState.consolidated.steps.find(
-                    item => item.step === s.step
-                  )?.aggregateStatus
-                }))}
-                variant="default"
-                colorMode="circle-3state"
-                headerLeft={
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Layers className="h-6 w-6 text-[#4B1C75] shrink-0" aria-hidden="true" />
-                    <h2 className="text-[18px] font-semibold text-[#241B2B] font-heading leading-[1.4]">
-                      Progres Risalah 8-Step
-                    </h2>
-                  </div>
-                }
-                onSelectStep={handleOpenStep}
-              />
-            </div>
+          {/* Dynamic Primary CTA (Tightly Paired with Status Legend — 22px Gap) */}
+          <div className="mt-[22px]">
+            <button
+              type="button"
+              onClick={() => handleOpenStep(lastProgressState.targetStep)}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-6 py-2.5 text-[14px] sm:text-[15px] font-semibold transition-colors min-h-[44px] cursor-pointer"
+            >
+              <span className="truncate">{lastProgressState.ctaLabel}</span>
+              <ArrowRight className="h-4 w-4 shrink-0" />
+            </button>
+          </div>
+        </article>
 
-            {/* Dynamic Last Step Progress Status */}
-            <p className="mt-4 text-[13px] sm:text-[14px] font-normal text-[#756B7D] leading-[1.45]">
-              {lastProgressState.statusText}
-            </p>
-
-            {/* Dynamic Primary CTA */}
-            <div className="mt-5">
-              <button
-                type="button"
-                onClick={() => handleOpenStep(lastProgressState.targetStep)}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-6 py-3 text-[14px] sm:text-[15px] font-semibold transition-colors min-h-[48px]"
-              >
-                <span className="truncate">{lastProgressState.ctaLabel}</span>
-                <ArrowRight className="h-4 w-4 shrink-0" />
-              </button>
-            </div>
-          </article>
-
-          {/* Right Card: Independent Review & Feedback */}
-          <ReviewFeedbackOverviewCard
-            consolidatedSteps={reviewState.consolidated.steps}
-            revisionRequiredCount={reviewState.consolidated.summary.revisionRequiredCount}
-            awaitingReviewCount={reviewState.consolidated.summary.awaitingReviewCount}
-            approvedCount={reviewState.consolidated.summary.approvedCount}
-            totalAllowedReviews={reviewState.totalAllowedReviews}
-            onNavigateFeedback={() => onNavigateTab('feedback')}
-          />
-        </div>
+        {/* Right Card: Standardized Review & Feedback (Equal Height with Progres Risalah 8-Step) */}
+        <ReviewFeedbackOverviewCard
+          consolidatedSteps={reviewState.consolidated.steps}
+          revisionRequiredCount={reviewState.consolidated.summary.revisionRequiredCount}
+          awaitingReviewCount={reviewState.consolidated.summary.awaitingReviewCount}
+          approvedCount={reviewState.consolidated.summary.approvedCount}
+          totalAllowedReviews={reviewState.totalAllowedReviews}
+          onNavigateFeedback={() => onNavigateTab('feedback')}
+        />
       </section>
 
       {/* ROW 3: Full-Width Timeline Program */}

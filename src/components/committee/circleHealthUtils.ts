@@ -14,6 +14,10 @@ import {
   evaluateFacilitatorEightStepWorkflow,
   normalizeGasReviews
 } from '../../utils/risalahDocumentVersioning';
+import {
+  computeStepProgressMetrics,
+  type RisalahStepProgressItem
+} from '../common/RisalahStepProgress';
 import type { GasEvidenceFile, GasReviewRecord, GasReviewerCircleItem } from '../../services/gasApi';
 import {
   DEFAULT_HC_QCC_SETTINGS,
@@ -494,6 +498,138 @@ export function buildWaReminderText(
     `Salam Inovasi,`,
     `Komite QCC (${committeeName})`
   ].join('\n');
+}
+
+/**
+ * Builds a consolidated WhatsApp message from Business Unit Committee to a Facilitator,
+ * covering ALL Circles held by that Facilitator (combining urgent tasks + reminders in 1 message).
+ */
+export function buildFacilitatorWaReminderText(
+  targetCircle: GasReviewerCircleItem,
+  unitCircles: GasReviewerCircleItem[],
+  unitLabel: string,
+  settings: HcQccSettings = DEFAULT_HC_QCC_SETTINGS
+): string {
+  const targetFacId = String(targetCircle.participation.facilitatorEmployeeId || '')
+    .trim()
+    .toUpperCase();
+  const targetFacName = String(
+    targetCircle.facilitatorEmployee?.namaLengkap ||
+      targetCircle.facilitatorEmployee?.namaPanggilan ||
+      targetCircle.participation.facilitatorEmployeeId ||
+      'Fasilitator'
+  ).trim();
+  const targetFacNameLower = targetFacName.toLowerCase();
+
+  const matchedCircles = unitCircles.filter(c => {
+    const cId = String(c.participation.facilitatorEmployeeId || '').trim().toUpperCase();
+    if (targetFacId && cId) return cId === targetFacId;
+    const cName = String(
+      c.facilitatorEmployee?.namaLengkap ||
+        c.facilitatorEmployee?.namaPanggilan ||
+        c.participation.facilitatorEmployeeId ||
+        ''
+    )
+      .trim()
+      .toLowerCase();
+    return Boolean(targetFacNameLower && cName && cName === targetFacNameLower);
+  });
+
+  const scopedForFac = matchedCircles.length > 0 ? matchedCircles : [targetCircle];
+
+  const evaluated = scopedForFac.map(c => {
+    const h = evaluateCircleHealth(c, settings);
+    const wf = evaluateFacilitatorEightStepWorkflow(c.files, normalizeGasReviews(c.reviews));
+    const stepItems: RisalahStepProgressItem[] = wf.steps.map(s => ({
+      step: s.step,
+      title: STEP_TITLES[s.step],
+      rawStatus: s.activeVersion ? s.activeVersion.reviewStatus : 'BELUM_SUBMIT'
+    }));
+    const metrics = computeStepProgressMetrics(stepItems);
+    const firstMissingStep =
+      metrics.normalizedSteps.find(st => st.visualKey === 'BELUM_SUBMIT')?.step ?? null;
+
+    let actionDetail = '8/8 Step Approved';
+    let hasPendingReview = false;
+    if (!metrics.isAllApproved) {
+      if (metrics.firstAwaitingStep) {
+        actionDetail = `Step ${metrics.firstAwaitingStep} menunggu review`;
+        hasPendingReview = true;
+      } else if (metrics.firstRevisionStep) {
+        actionDetail = `Step ${metrics.firstRevisionStep} dalam revisi`;
+      } else if (firstMissingStep) {
+        actionDetail = `Belum submit Step ${firstMissingStep}`;
+      }
+    }
+
+    return {
+      circle: c,
+      name: c.participation.circleNameSnapshot,
+      health: h,
+      isDone: metrics.isAllApproved,
+      hasPendingReview,
+      actionDetail
+    };
+  });
+
+  const actionable = evaluated
+    .filter(item => !item.isDone)
+    .sort((a, b) => {
+      const aLate = a.health.status === 'TERLAMBAT' ? 0 : 1;
+      const bLate = b.health.status === 'TERLAMBAT' ? 0 : 1;
+      if (aLate !== bLate) return aLate - bLate;
+      return a.health.approvedSteps - b.health.approvedSteps;
+    });
+  const completed = evaluated.filter(item => item.isDone);
+
+  const lines: string[] = [
+    `*[Monitoring QCC – AICON ${settings.conventionYear}]*`,
+    `Unit Usaha: *${unitLabel}*`,
+    `Yth. Fasilitator: *${targetFacName}*`,
+    ``
+  ];
+
+  if (actionable.length > 0) {
+    const lateCount = actionable.filter(i => i.health.status === 'TERLAMBAT').length;
+    const onTrackCount = actionable.length - lateCount;
+    const hasMixedStatus = lateCount > 0 && onTrackCount > 0;
+
+    lines.push(
+      hasMixedStatus
+        ? `Terdapat ${actionable.length} Circle yang memerlukan tindak lanjut (${lateCount} Terlambat, ${onTrackCount} On Track):`
+        : `Terdapat ${actionable.length} Circle yang memerlukan tindak lanjut:`
+    );
+    lines.push(``);
+
+    actionable.forEach((item, idx) => {
+      lines.push(
+        `${idx + 1}. *${item.name}* – ${item.actionDetail} *(${item.health.label})*.`
+      );
+    });
+
+    if (completed.length > 0) {
+      lines.push(``);
+      lines.push(
+        `Circle selesai (8/8 Approved): ${completed.map(c => `*${c.name}*`).join(', ')}.`
+      );
+    }
+
+    const anyReviewPending = actionable.some(i => i.hasPendingReview);
+    lines.push(``);
+    lines.push(
+      anyReviewPending
+        ? `Segera review risalah yang menunggu serta hubungi dan ingatkan Circle terkait.`
+        : `Segera hubungi dan ingatkan Circle terkait.`
+    );
+  } else {
+    lines.push(
+      `Seluruh ${evaluated.length} Circle bimbingan Anda (${evaluated
+        .map(c => `*${c.name}*`)
+        .join(', ')}) telah selesai 8/8 Step Approved.`
+    );
+  }
+
+  return lines.join('\n');
 }
 
 /**

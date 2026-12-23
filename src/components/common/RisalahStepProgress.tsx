@@ -145,6 +145,8 @@ export interface RisalahStepProgressProps {
   colorMode?: RisalahProgressColorMode;
   headerLeft?: React.ReactNode;
   showLegend?: boolean;
+  showStepLabels?: boolean;
+  hideCounts?: boolean;
   onSelectStep?: (stepNumber: number) => void;
   className?: string;
 }
@@ -155,6 +157,8 @@ export const RisalahStepProgress: React.FC<RisalahStepProgressProps> = ({
   colorMode = 'default',
   headerLeft,
   showLegend,
+  showStepLabels = true,
+  hideCounts = false,
   onSelectStep,
   className = ''
 }) => {
@@ -189,20 +193,24 @@ export const RisalahStepProgress: React.FC<RisalahStepProgressProps> = ({
             <span className={`text-[13px] font-extrabold tabular-nums leading-none ${percentColorClass}`}>
               {metrics.submittedPercent}%
             </span>
-            <span className="text-[11px] font-semibold text-slate-700 tabular-nums whitespace-nowrap">
-              {metrics.submittedCount}/8 disubmit
-            </span>
+            {!hideCounts && (
+              <span className="text-[11px] font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                {metrics.submittedCount}/8 disubmit
+              </span>
+            )}
           </div>
-          <span
-            className={`text-[10.5px] font-semibold tabular-nums whitespace-nowrap ${
-              metrics.isAllApproved ? 'text-emerald-700' : 'text-slate-500'
-            }`}
-          >
-            {metrics.approvedCount}/8 Approved
-          </span>
+          {!hideCounts && (
+            <span
+              className={`text-[10.5px] font-semibold tabular-nums whitespace-nowrap ${
+                metrics.isAllApproved ? 'text-emerald-700' : 'text-slate-500'
+              }`}
+            >
+              {metrics.approvedCount}/8 Approved
+            </span>
+          )}
         </div>
       ) : (
-        <div className="flex items-start justify-between gap-4">
+        <div className={`flex justify-between gap-4 ${hideCounts ? 'items-center' : 'items-start'}`}>
           {headerLeft ? <div className="min-w-0 flex-1">{headerLeft}</div> : <div />}
           <div className="text-right shrink-0">
             <div
@@ -210,76 +218,93 @@ export const RisalahStepProgress: React.FC<RisalahStepProgressProps> = ({
             >
               {metrics.submittedPercent}%
             </div>
-            <p className="mt-1 text-[12px] sm:text-[13.5px] font-semibold text-slate-700 leading-[1.35] tabular-nums">
-              {metrics.submittedCount}/8 disubmit
-            </p>
-            <p
-              className={`text-[11px] sm:text-[12px] font-medium leading-[1.3] tabular-nums ${
-                metrics.isAllApproved ? 'text-emerald-700' : 'text-slate-500'
-              }`}
-            >
-              {metrics.approvedCount}/8 Approved
-            </p>
+            {!hideCounts && (
+              <>
+                <p className="mt-1 text-[12px] sm:text-[13.5px] font-semibold text-slate-700 leading-[1.35] tabular-nums">
+                  {metrics.submittedCount}/8 disubmit
+                </p>
+                <p
+                  className={`text-[11px] sm:text-[12px] font-medium leading-[1.3] tabular-nums ${
+                    metrics.isAllApproved ? 'text-emerald-700' : 'text-slate-500'
+                  }`}
+                >
+                  {metrics.approvedCount}/8 Approved
+                </p>
+              </>
+            )}
           </div>
         </div>
       )}
 
       {/* Multi-Segment 8-Step Progress Bar */}
       <div
-        className={`grid grid-cols-8 ${isCompact ? 'gap-1' : 'gap-1.5 mt-4'}`}
+        className={`grid grid-cols-8 ${isCompact ? 'gap-1' : hideCounts ? 'gap-1.5 mt-[18px]' : 'gap-1.5 mt-4'}`}
         role="progressbar"
         aria-valuenow={metrics.submittedPercent}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-label={`Progres berjalan ${metrics.submittedCount} dari 8 disubmit, ${metrics.approvedCount} dari 8 Approved`}
       >
-        {metrics.normalizedSteps.map(s => (
-          <div
-            key={s.step}
-            title={s.tooltip}
-            className={`${isCompact ? 'h-2' : 'h-2.5'} rounded-full transition-colors duration-300 ${s.barClass}`}
-          />
-        ))}
+        {metrics.normalizedSteps.map(s =>
+          !showStepLabels && onSelectStep ? (
+            <button
+              key={s.step}
+              type="button"
+              title={s.tooltip}
+              aria-label={s.tooltip}
+              onClick={e => handleStepClick(e, s.step)}
+              className={`${isCompact ? 'h-2' : 'h-2.5'} rounded-full transition-all duration-200 hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] focus-visible:ring-offset-1 cursor-pointer ${s.barClass}`}
+            />
+          ) : (
+            <div
+              key={s.step}
+              title={s.tooltip}
+              className={`${isCompact ? 'h-2' : 'h-2.5'} rounded-full transition-colors duration-300 ${s.barClass}`}
+            />
+          )
+        )}
       </div>
 
-      {/* Mini Step Tracker S1..S8 */}
-      <div
-        className={`grid grid-cols-8 ${isCompact ? 'gap-1 mt-1.5' : 'gap-1.5 mt-2.5'}`}
-        aria-label="Navigasi cepat status Step 1 sampai Step 8"
-      >
-        {metrics.normalizedSteps.map(s => {
-          const isInteractive = Boolean(onSelectStep);
-          const baseClasses = `inline-flex items-center justify-center rounded-md border font-bold tabular-nums transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-400 ${
-            isCompact ? 'h-5 text-[9.5px] leading-none px-0.5' : 'h-7 text-[11px] px-1'
-          } ${s.pillClass}`;
+      {/* Mini Step Tracker S1..S8 (Optional — hidden in Circle Workspace Overview) */}
+      {showStepLabels && (
+        <div
+          className={`grid grid-cols-8 ${isCompact ? 'gap-1 mt-1.5' : 'gap-1.5 mt-2.5'}`}
+          aria-label="Navigasi cepat status Step 1 sampai Step 8"
+        >
+          {metrics.normalizedSteps.map(s => {
+            const isInteractive = Boolean(onSelectStep);
+            const baseClasses = `inline-flex items-center justify-center rounded-md border font-bold tabular-nums transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+              isCompact ? 'h-5 text-[9.5px] leading-none px-0.5' : 'h-7 text-[11px] px-1'
+            } ${s.pillClass}`;
 
-          if (isInteractive) {
+            if (isInteractive) {
+              return (
+                <button
+                  key={s.step}
+                  type="button"
+                  title={s.tooltip}
+                  aria-label={s.tooltip}
+                  onClick={e => handleStepClick(e, s.step)}
+                  className={`${baseClasses} cursor-pointer`}
+                >
+                  S{s.step}
+                </button>
+              );
+            }
+
             return (
-              <button
-                key={s.step}
-                type="button"
-                title={s.tooltip}
-                aria-label={s.tooltip}
-                onClick={e => handleStepClick(e, s.step)}
-                className={`${baseClasses} cursor-pointer`}
-              >
+              <span key={s.step} title={s.tooltip} className={baseClasses}>
                 S{s.step}
-              </button>
+              </span>
             );
-          }
-
-          return (
-            <span key={s.step} title={s.tooltip} className={baseClasses}>
-              S{s.step}
-            </span>
-          );
-        })}
-      </div>
+          })}
+        </div>
+      )}
 
       {/* Optional Legend (default variant) */}
       {shouldShowLegend &&
         (colorMode === 'circle-3state' ? (
-          <div className="mt-3 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[11px] font-medium text-slate-600">
+          <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] font-medium text-slate-600">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
               <span>Approve</span>
