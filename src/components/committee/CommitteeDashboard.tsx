@@ -68,7 +68,16 @@ import {
   getReviewStatusMeta,
   normalizeGasReviews
 } from '../../utils/risalahDocumentVersioning';
+import type { RisalahFullVersionRecord } from '../../types/risalahFullVersion';
+import { loadFullVersionsReadOnlyForCircle } from '../../services/risalahFullVersionStore';
+import { RisalahFullVersionPanel } from '../circle/RisalahFullVersionPanel';
 import { SS_PIC_UNITS, isCommitteeHcRole, resolvePicUnit } from '../../utils/committeeUnits';
+import {
+  type UnitMonitoringSortBy,
+  extractUniqueFacilitatorOptions,
+  filterAndSortUnitMonitoringCircles,
+  resolveCircleFacilitatorRef
+} from '../../utils/unitMonitoringFilter';
 import {
   MOCK_COMMITTEE_HC_USER,
   MOCK_COMMITTEE_JOKO_USER,
@@ -106,11 +115,14 @@ import {
   type StepBucketKey,
   buildCircleMetaTemplateParams,
   buildFacilitatorWaReminderText,
+  buildUnitWeeklyMetaTemplateParams,
+  buildUnitWeeklyWaDigestText,
   buildWaMeUrl,
   buildWaReminderText,
   countUploadedSteps,
   evaluateCircleBottleneck,
   evaluateCircleHealth,
+  evaluateDelayedBottleneckDistribution,
   exportCirclesToCsv,
   findUnitPicWaContact,
   formatIsoDateId,
@@ -120,12 +132,15 @@ import {
   computeStepProgressMetrics,
   type RisalahStepProgressItem
 } from '../common/RisalahStepProgress';
+import { DelayedBottleneckCard } from '../common/DelayedBottleneckCard';
 import { HcSlaReadOnlyBanner } from './HcSlaReadOnlyBanner';
 import { HcScheduleSettingsTab } from './HcScheduleSettingsTab';
 import { HcMonthlyMonitoringView } from './HcMonthlyMonitoringView';
 import { HcStepMonitoringView } from './HcStepMonitoringView';
 import { HcAllCirclesView } from './HcAllCirclesView';
 import { HcExecutiveCharts } from './HcExecutiveCharts';
+import { MonitoringFacilitatorSection } from './MonitoringFacilitatorSection';
+import { ProgramScheduleTimeline } from '../common/ProgramScheduleTimeline';
 
 interface CommitteeDashboardProps {
   user: CircleUser;
@@ -239,10 +254,9 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   // Filters & view state for Unit Usaha Monitoring Circle
   const [searchQuery, setSearchQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
+  const [facilitatorFilter, setFacilitatorFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | CircleHealthStatus>('ALL');
-  const [sortBy, setSortBy] = useState<'progress_desc' | 'progress_asc' | 'name_asc' | 'id_asc'>(
-    'progress_desc'
-  );
+  const [sortBy, setSortBy] = useState<UnitMonitoringSortBy>('status_priority');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 8;
@@ -251,6 +265,14 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   const [dataSourceMode] = useState<'demo' | 'live'>(() =>
     isDevelopmentPreview ? 'demo' : isGasBackendConfigured() ? 'live' : 'demo'
   );
+  const [activeProgram, setActiveProgram] = useState<'QCC' | 'QCP'>(() => {
+    try {
+      const p = new URLSearchParams(window.location.search).get('program');
+      return String(p || '').trim().toUpperCase() === 'QCP' ? 'QCP' : 'QCC';
+    } catch {
+      return 'QCC';
+    }
+  });
   const [periodeFilter, setPeriodeFilter] = useState<'ALL' | 'Periode 1' | 'Periode 2'>('ALL');
   const [copiedPid, setCopiedPid] = useState<string | null>(null);
   const refreshInFlightRef = useRef(false);
@@ -476,7 +498,12 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
         res.data.assignedPicUnit
       );
       const userAssigned = resolvePicUnit(user.lokasi, user.picUnit);
-      const resolvedAssigned = backendAssigned || userAssigned;
+      const resolvedAssigned =
+        userAssigned &&
+        userAssigned.toUpperCase() !== 'ALL' &&
+        (!backendAssigned || backendAssigned.toUpperCase() === 'ALL')
+          ? userAssigned
+          : backendAssigned || userAssigned;
       setAssignedPicUnit(resolvedAssigned);
       setCircles(res.data.circles);
       if (res.data.circles.length > 0) {
@@ -554,6 +581,71 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     [circles, selectedPid]
   );
 
+  // Read-Only Risalah Full Version (including Abstrak) for BOTH Komite HC and Komite Unit Usaha
+  const [committeeFullVersions, setCommitteeFullVersions] = useState<RisalahFullVersionRecord[]>([]);
+  const [committeeFullVersionsLoading, setCommitteeFullVersionsLoading] = useState(false);
+  const [committeeFullVersionsAccessError, setCommitteeFullVersionsAccessError] = useState<
+    string | null
+  >(null);
+
+  const selectedCircleFilesSignature = useMemo(() => {
+    if (!selectedCircle) return '';
+    return selectedCircle.files
+      .map(f => `${f.evidenceId || f.fileId || f.fileName}:${f.step}:${f.uploadedAt}`)
+      .join('|');
+  }, [selectedCircle]);
+
+  useEffect(() => {
+    if (!detailPid || !selectedCircle) {
+      setCommitteeFullVersions([]);
+      setCommitteeFullVersionsLoading(false);
+      setCommitteeFullVersionsAccessError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setCommitteeFullVersions([]);
+    setCommitteeFullVersionsAccessError(null);
+    setCommitteeFullVersionsLoading(true);
+
+    void loadFullVersionsReadOnlyForCircle({
+      participationId: selectedCircle.participation.participationId,
+      circleId: selectedCircle.participation.circleId,
+      circleName: selectedCircle.participation.circleNameSnapshot,
+      allFiles: selectedCircle.files,
+      actorRole: 'COMMITTEE',
+      actorEmployeeId: user.leaderEmployeeId || user.username
+    })
+      .then(result => {
+        if (cancelled) return;
+        if (!result.ok && result.accessDenied) {
+          setCommitteeFullVersions([]);
+          setCommitteeFullVersionsAccessError(
+            result.error || 'Akses ditolak untuk melihat Risalah Full Version.'
+          );
+          return;
+        }
+        setCommitteeFullVersions(result.snapshots);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setCommitteeFullVersionsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    detailPid,
+    selectedCircle?.participation.participationId,
+    selectedCircle?.participation.circleId,
+    selectedCircle?.participation.circleNameSnapshot,
+    selectedCircleFilesSignature,
+    user.leaderEmployeeId,
+    user.username
+  ]);
+
   // Dynamic list of PIC Units (3 special SS units + all distinct Sub Divisi units from circles)
   const availablePicUnits = useMemo(() => {
     const set = new Set<string>(SS_PIC_UNITS);
@@ -564,29 +656,42 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [circles]);
 
-  // Scope circles by assigned PIC Unit (Unit Usaha) or selected Unit Filter (Committee HC) + Periode QCC
-  const scopedCircles = useMemo(() => {
-    const byUnit = !isCommitteeHc
-      ? circles.filter(
-          c => getCirclePicUnit(c).toUpperCase() === assignedPicUnit.toUpperCase()
-        )
-      : unitFilter === 'ALL'
-      ? circles
-      : circles.filter(c => getCirclePicUnit(c).toUpperCase() === unitFilter.toUpperCase());
+  // Circles scoped by Program (QCC/QCP) + Periode (before Unit filter, used for HC Unit Bar & Data All Circle)
+  const programAndPeriodeCircles = useMemo(() => {
+    const byProgram = circles.filter(c => {
+      const explicitProg = String(c.participation.program || '').trim().toUpperCase();
+      const nameUpper = String(c.participation.circleNameSnapshot || '').trim().toUpperCase();
+      const circleProgram: 'QCC' | 'QCP' =
+        explicitProg === 'QCP' || (!explicitProg && nameUpper.startsWith('QCP ')) ? 'QCP' : 'QCC';
+      return circleProgram === activeProgram;
+    });
 
-    if (periodeFilter === 'ALL') return byUnit;
-    return byUnit.filter(c => {
+    if (periodeFilter === 'ALL') return byProgram;
+    return byProgram.filter(c => {
       const p = String(c.participation.periode || 'Periode 1').trim();
       return p.toLowerCase() === periodeFilter.toLowerCase();
     });
-  }, [circles, isCommitteeHc, assignedPicUnit, unitFilter, periodeFilter]);
+  }, [circles, activeProgram, periodeFilter]);
+
+  // Scope circles by Program (QCC/QCP) + Periode + assigned PIC Unit (Unit Usaha) or selected Unit Filter (Committee HC)
+  const scopedCircles = useMemo(() => {
+    if (!isCommitteeHc) {
+      return programAndPeriodeCircles.filter(
+        c => getCirclePicUnit(c).toUpperCase() === assignedPicUnit.toUpperCase()
+      );
+    }
+    if (unitFilter === 'ALL') return programAndPeriodeCircles;
+    return programAndPeriodeCircles.filter(
+      c => getCirclePicUnit(c).toUpperCase() === unitFilter.toUpperCase()
+    );
+  }, [programAndPeriodeCircles, isCommitteeHc, assignedPicUnit, unitFilter]);
 
   // Derive PIC Unit label cleanly
   const picUnitLabel = useMemo(() => {
     if (!isCommitteeHc) return assignedPicUnit;
     if (unitFilter !== 'ALL') return unitFilter;
-    return 'Semua Unit QCC';
-  }, [isCommitteeHc, assignedPicUnit, unitFilter]);
+    return `Semua Unit ${activeProgram}`;
+  }, [isCommitteeHc, assignedPicUnit, unitFilter, activeProgram]);
 
   const availableDepartments = useMemo(() => {
     const set = new Set<string>();
@@ -622,6 +727,57 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
       avgProgress: total > 0 ? Math.round(totalPct / total) : 0
     };
   }, [scopedCircles, hcSettings]);
+
+  // Prioritas Tindak Lanjut khusus Committee HC — dikelompokkan per Unit Usaha (PIC Komite Unit)
+  const hcUnitPriorityFollowUps = useMemo(() => {
+    if (!isCommitteeHc) return [];
+    const map = new Map<
+      string,
+      {
+        unit: string;
+        circles: GasReviewerCircleItem[];
+        terlambatCount: number;
+        onTrackCount: number;
+        selesaiCount: number;
+      }
+    >();
+
+    scopedCircles.forEach(circle => {
+      const unit = getCirclePicUnit(circle) || 'Support & Others';
+      const key = unit.toUpperCase();
+      if (!map.has(key)) {
+        map.set(key, {
+          unit,
+          circles: [],
+          terlambatCount: 0,
+          onTrackCount: 0,
+          selesaiCount: 0
+        });
+      }
+      const entry = map.get(key)!;
+      entry.circles.push(circle);
+      const h = evaluateCircleHealth(circle, hcSettings);
+      if (h.status === 'TERLAMBAT') entry.terlambatCount += 1;
+      else if (h.status === 'SELESAI') entry.selesaiCount += 1;
+      else entry.onTrackCount += 1;
+    });
+
+    return Array.from(map.values())
+      .filter(item => item.terlambatCount > 0)
+      .map(item => {
+        const contact = findUnitPicWaContact(item.unit, hcSettings);
+        return {
+          ...item,
+          totalCount: item.circles.length,
+          picName: contact?.picName?.trim() || 'Belum diatur',
+          picPhone: contact?.phone?.trim() || ''
+        };
+      })
+      .sort((a, b) => {
+        if (b.terlambatCount !== a.terlambatCount) return b.terlambatCount - a.terlambatCount;
+        return b.totalCount - a.totalCount;
+      });
+  }, [isCommitteeHc, scopedCircles, hcSettings]);
 
   // Prioritas Tindak Lanjut — Circle berstatus Terlambat, serta khusus Unit Usaha menyertakan Circle Belum Submit
   const priorityFollowUps = useMemo(() => {
@@ -664,56 +820,37 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     return buildConsolidatedStepReviews(selectedCircle.files, normalized);
   }, [selectedCircle]);
 
-  // Filtered & sorted list for Unit Usaha Monitoring Circle tab
-  const filteredCircles = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list = scopedCircles.filter(item => {
-      const p = item.participation;
-      if (departmentFilter !== 'ALL' && String(p.departemen || '').trim() !== departmentFilter) {
-        return false;
-      }
-      if (
-        statusFilter !== 'ALL' &&
-        evaluateCircleHealth(item, hcSettings).status !== statusFilter
-      ) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        String(p.circleNameSnapshot || '').toLowerCase().includes(q) ||
-        String(p.circleId || '').toLowerCase().includes(q) ||
-        String(p.departemen || '').toLowerCase().includes(q) ||
-        String(item.leaderEmployee?.namaLengkap || '').toLowerCase().includes(q)
-      );
+  // Unique Facilitator list with Circle counts for Unit Usaha Monitoring Circle filter (Point 6)
+  const availableFacilitators = useMemo(() => {
+    const base = extractUniqueFacilitatorOptions(scopedCircles);
+    const counts = new Map<string, number>();
+    scopedCircles.forEach(c => {
+      const ref = resolveCircleFacilitatorRef(c);
+      if (ref) counts.set(ref.id, (counts.get(ref.id) || 0) + 1);
     });
+    return base.map(opt => ({
+      ...opt,
+      count: counts.get(opt.id) || 0
+    }));
+  }, [scopedCircles]);
 
-    return [...list].sort((a, b) => {
-      if (sortBy === 'progress_desc') {
-        return (
-          evaluateCircleHealth(b, hcSettings).progressPct -
-          evaluateCircleHealth(a, hcSettings).progressPct
-        );
-      }
-      if (sortBy === 'progress_asc') {
-        return (
-          evaluateCircleHealth(a, hcSettings).progressPct -
-          evaluateCircleHealth(b, hcSettings).progressPct
-        );
-      }
-      if (sortBy === 'name_asc') {
-        return String(a.participation.circleNameSnapshot || '').localeCompare(
-          String(b.participation.circleNameSnapshot || '')
-        );
-      }
-      return String(a.participation.circleId || '').localeCompare(
-        String(b.participation.circleId || '')
-      );
-    });
-  }, [scopedCircles, searchQuery, departmentFilter, statusFilter, sortBy, hcSettings]);
+  // Filtered & sorted list for Unit Usaha Monitoring Circle tab (relational Facilitator + Priority Sort)
+  const filteredCircles = useMemo(
+    () =>
+      filterAndSortUnitMonitoringCircles(scopedCircles, {
+        searchQuery,
+        departmentFilter,
+        facilitatorFilter,
+        statusFilter,
+        sortBy,
+        hcSettings
+      }),
+    [scopedCircles, searchQuery, departmentFilter, facilitatorFilter, statusFilter, sortBy, hcSettings]
+  );
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, departmentFilter, statusFilter, sortBy, unitFilter]);
+  }, [searchQuery, departmentFilter, facilitatorFilter, statusFilter, sortBy, unitFilter, periodeFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredCircles.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -722,64 +859,11 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     return filteredCircles.slice(start, start + PAGE_SIZE);
   }, [filteredCircles, safePage]);
 
-  // Ranking progres per Circle (diagram batang horizontal)
-  const circleProgressRanking = useMemo(() => {
-    return scopedCircles
-      .map(c => ({ circle: c, health: evaluateCircleHealth(c, hcSettings) }))
-      .sort((a, b) => b.health.progressPct - a.health.progressPct);
-  }, [scopedCircles, hcSettings]);
-
-  // Distribusi Posisi Bottleneck — 3 Status (Selesai, On Track, Terlambat)
-  const bottleneckSummary = useMemo(() => {
-    const defs: { code: BottleneckCode; label: string; holder: string; color: string }[] = [
-      { code: 'SELESAI', label: 'Selesai', holder: '-', color: '#16A36A' },
-      { code: 'ON_TRACK', label: 'On Track', holder: '-', color: '#8B3FC7' },
-      { code: 'TERLAMBAT', label: 'Terlambat', holder: '-', color: '#DC4C5A' }
-    ];
-    const counts = new Map<BottleneckCode, number>();
-    scopedCircles.forEach(c => {
-      const code = evaluateCircleBottleneck(c, hcSettings).code;
-      counts.set(code, (counts.get(code) || 0) + 1);
-    });
-    const maxCount = Math.max(1, ...defs.map(d => counts.get(d.code) || 0));
-    return defs.map(d => ({ ...d, count: counts.get(d.code) || 0, maxCount }));
-  }, [scopedCircles, hcSettings]);
-
-  // Distribusi Posisi Bottleneck per-Circle untuk Business Unit Committee & HC (sama dengan Fasilitator):
-  // Revisi, Review (belum klik review risalah), Belum Submit
-  const unitCircleBottleneckItems = useMemo(() => {
-    let revisi = 0;
-    let review = 0;
-    let belumSubmit = 0;
-
-    scopedCircles.forEach(c => {
-      const normalizedReviews = normalizeGasReviews(c.reviews);
-      const wf = evaluateFacilitatorEightStepWorkflow(c.files, normalizedReviews);
-      const stepItems: RisalahStepProgressItem[] = wf.steps.map(s => ({
-        step: s.step,
-        title: STEP_TITLES[s.step],
-        rawStatus: s.activeVersion ? s.activeVersion.reviewStatus : 'BELUM_SUBMIT'
-      }));
-      const metrics = computeStepProgressMetrics(stepItems);
-
-      if (metrics.isAllApproved) {
-        return;
-      }
-      if (metrics.awaitingReviewCount > 0) {
-        review += 1;
-      } else if (metrics.revisionCount > 0) {
-        revisi += 1;
-      } else {
-        belumSubmit += 1;
-      }
-    });
-
-    return [
-      { key: 'REVISI', label: 'Revisi', hint: 'Dikembalikan ke Circle', count: revisi, color: '#D97706' },
-      { key: 'REVIEW', label: 'Review', hint: 'Belum klik review risalah', count: review, color: '#8B3FC7' },
-      { key: 'BELUM_SUBMIT', label: 'Belum Submit', hint: 'Menunggu unggahan Circle', count: belumSubmit, color: '#94A3B8' }
-    ];
-  }, [scopedCircles]);
+  // Point 2: Posisi Bottleneck khusus Circle berstatus Terlambat (hanya tampil jika ada yang terlambat)
+  const delayedBottleneckDistribution = useMemo(
+    () => evaluateDelayedBottleneckDistribution(scopedCircles, hcSettings),
+    [scopedCircles, hcSettings]
+  );
 
   const openCircleDetail = (pid: string) => {
     setSelectedPid(pid);
@@ -853,6 +937,69 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
+  // Send 1 consolidated WA digest per Unit Usaha directly to its PIC Komite Unit (Committee HC)
+  const handleSendUnitPriorityWa = async (
+    unitItem: {
+      unit: string;
+      picName: string;
+      picPhone: string;
+      circles: GasReviewerCircleItem[];
+    },
+    e?: React.MouseEvent
+  ) => {
+    if (e) e.stopPropagation();
+    const contact = findUnitPicWaContact(unitItem.unit, hcSettings);
+    const picLabel = contact?.picName?.trim() || unitItem.picName || unitItem.unit;
+    const phone = contact?.phone?.trim() || unitItem.picPhone;
+    const text = buildUnitWeeklyWaDigestText(unitItem.unit, picLabel, unitItem.circles, hcSettings);
+
+    if (waGatewayStatus?.configured && phone && isGasBackendConfigured()) {
+      const key = `UNIT:${unitItem.unit}`;
+      setSendingWaPid(key);
+      try {
+        const isMeta = waGatewayStatus.provider === 'meta_cloud';
+        const res = await gasSendWaDirect({
+          phone,
+          message: text,
+          unit: unitItem.unit,
+          picName: picLabel,
+          actorName: displayName,
+          ...(isMeta
+            ? {
+                templateParams:
+                  waGatewayStatus.metaTemplateName === 'hello_world'
+                    ? []
+                    : buildUnitWeeklyMetaTemplateParams(
+                        unitItem.unit,
+                        picLabel,
+                        unitItem.circles,
+                        hcSettings
+                      )
+              }
+            : {})
+        });
+        if (res.ok) {
+          setNotice(`Notifikasi WA otomatis terkirim ke PIC ${unitItem.unit} (${picLabel}).`);
+        } else {
+          setNotice(
+            `Gagal kirim via WA Gateway ke PIC ${unitItem.unit}: ${res.error || 'Terjadi kesalahan'}.`
+          );
+        }
+      } finally {
+        setSendingWaPid(null);
+      }
+      return;
+    }
+
+    if (!phone) {
+      setNotice(
+        `Nomor WA PIC ${unitItem.unit} (${picLabel}) belum diisi. Membuka WhatsApp Web (wa.me) dengan pesan siap kirim — atau isi nomornya di tab Jadwal & Notif WA.`
+      );
+    }
+    const url = buildWaMeUrl(phone, text);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   const handleCopyWaReminder = async (
     circle: GasReviewerCircleItem,
     e?: React.MouseEvent
@@ -896,16 +1043,18 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
 
   const handleExportCsv = () => {
     exportCirclesToCsv(scopedCircles, hcSettings, picUnitLabel);
-    setNotice(`File CSV monitoring Komite QCC (${picUnitLabel}) berhasil diunduh.`);
+    setNotice(`File CSV monitoring Komite ${activeProgram} (${picUnitLabel}) berhasil diunduh.`);
   };
 
   const topbarMeta: Record<CommitteeTab, { title: string; subtitle: string; icon: React.ReactNode }> =
     {
       dashboard: {
-        title: isCommitteeHc ? 'Dashboard Committee HC (Pusat)' : 'Dashboard Komite QCC Unit',
+        title: isCommitteeHc
+          ? `Dashboard Committee HC (${activeProgram})`
+          : `Dashboard Komite ${activeProgram} Unit`,
         subtitle: isCommitteeHc
-          ? 'Monitoring progres 3 status lintas Unit Usaha dan pengaturan Jadwal Pendampingan & Notif WA.'
-          : 'Monitoring progres Circle sesuai penugasan PIC Unit AICON 2027.',
+          ? `Monitoring progres ${activeProgram} 3 status lintas Unit Usaha dan pengaturan Jadwal Pendampingan & Notif WA.`
+          : `Monitoring progres ${activeProgram} sesuai penugasan PIC Unit AICON 2027.`,
         icon: <Users className="h-5 w-5" />
       },
       monitoring: {
@@ -962,7 +1111,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
         <div>
           <AiconLogo variant="light" height={22} showYear />
           <div className="text-[11px] font-medium text-white/75 mt-1.5 tracking-wide">
-            {isCommitteeHc ? 'Committee HC · Pusat' : 'Komite QCC · Monitoring Unit'}
+            {isCommitteeHc ? `Committee HC · ${activeProgram}` : `Komite ${activeProgram} · Monitoring Unit`}
           </div>
         </div>
         {isMobile && (
@@ -1035,6 +1184,10 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
             <span>Konteks Penugasan</span>
           </div>
           <div className="space-y-1.5 text-[11px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#F1EAF8]/80">Program</span>
+              <span className="font-bold text-white">{activeProgram}</span>
+            </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-[#F1EAF8]/80">Periode</span>
               <span className="font-bold text-white">2026 – 2027</span>
@@ -1248,10 +1401,40 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <div
+              role="tablist"
+              aria-label="Pilih Program QCC atau QCP"
+              className="grid h-9 grid-cols-2 rounded-full bg-[#EFE7FA] p-1 shrink-0"
+            >
+              {(['QCC', 'QCP'] as const).map(prog => {
+                const isSelected = activeProgram === prog;
+                return (
+                  <button
+                    key={prog}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => {
+                      setActiveProgram(prog);
+                      setDetailPid(null);
+                      setCurrentPage(1);
+                    }}
+                    className={`flex h-full items-center justify-center rounded-full px-3 sm:px-4 text-xs font-bold tracking-tight transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7]/40 cursor-pointer whitespace-nowrap ${
+                      isSelected
+                        ? 'bg-[#4B1C75] text-white shadow-[0_4px_12px_-4px_rgba(75,28,117,0.45)]'
+                        : 'bg-transparent text-[#4B1C75] hover:text-[#32114E]'
+                    }`}
+                  >
+                    {prog}
+                  </button>
+                );
+              })}
+            </div>
+
             <UbeSelect
               value={periodeFilter}
               onChange={val => setPeriodeFilter(val as 'ALL' | 'Periode 1' | 'Periode 2')}
-              ariaLabel="Filter Periode QCC"
+              ariaLabel={`Filter Periode ${activeProgram}`}
               alignMenu="right"
               className="w-[128px] sm:w-36"
               buttonClassName="!h-9 !rounded-full !text-xs !font-bold !bg-[#F8F5FC]"
@@ -1308,7 +1491,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
         {/* Global Notice */}
         {notice && (
           <div className="bg-[#F1EAF8] border-b border-[#DDC9EB] px-4 sm:px-6 lg:px-8 py-2.5 text-xs text-[#4B1C75]">
-            <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
+            <div className="w-full flex items-center justify-between gap-3">
               <span className="font-semibold">{notice}</span>
               <button
                 type="button"
@@ -1325,13 +1508,13 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
         {loading && (
           <UbeLoadingState
             variant="overlay"
-            title="Memuat Dashboard Komite QCC..."
+            title={`Memuat Dashboard Komite ${activeProgram}...`}
             subtitle="Mengambil seluruh data Circle dan progres Risalah 8-Step dari Google Sheets"
           />
         )}
 
         {/* Main Workspace Container */}
-        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-6 lg:pb-7 space-y-4">
+        <main className="flex-1 w-full px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-6 lg:pb-7 space-y-4">
           {errorMsg ? (
             <div className="max-w-lg mx-auto rounded-2xl border border-[#FECDD3] bg-white p-8 text-center space-y-3 shadow-2xs">
               <div className="h-12 w-12 rounded-2xl bg-[#FDECEF] text-[#DC4C5A] flex items-center justify-center mx-auto">
@@ -1454,65 +1637,8 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                       </button>
                     </section>
 
-                    {/* 2. Bar Posisi Bottleneck (Per-Circle — Approve, Revisi, Review, Belum Submit) */}
-                    <section
-                      aria-label="Posisi Bottleneck"
-                      className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <BarChart2 className="h-5 w-5 text-[#4B1C75]" />
-                          <div>
-                            <h3 className="text-[15px] font-extrabold text-[#241B2B]">
-                              Posisi Bottleneck
-                            </h3>
-                            <p className="text-[11px] text-[#756B7D]">
-                              Distribusi posisi saat ini dari {stats.total} Circle {picUnitLabel}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="space-y-3.5">
-                        {unitCircleBottleneckItems.map(item => {
-                          const pct =
-                            stats.total > 0 ? Math.round((item.count / stats.total) * 100) : 0;
-                          return (
-                            <div key={item.key} className="space-y-1.5">
-                              <div className="flex items-center justify-between gap-2 text-xs">
-                                <span className="flex items-center gap-2 font-semibold text-[#241B2B]">
-                                  <span
-                                    className="h-2.5 w-2.5 rounded-full shrink-0"
-                                    style={{ backgroundColor: item.color }}
-                                  />
-                                  <span>{item.label}</span>
-                                  <span className="rounded-full bg-[#F8F5FC] border border-[#E8E1EF] px-2 py-0.5 text-[10px] font-semibold text-[#756B7D]">
-                                    {item.hint}
-                                  </span>
-                                </span>
-                                <span className="font-extrabold text-[#241B2B] tabular-nums">
-                                  {item.count} Circle{' '}
-                                  <span className="font-semibold text-[#756B7D]">({pct}%)</span>
-                                </span>
-                              </div>
-                              <div className="h-3 rounded-full bg-[#F1EAF8] overflow-hidden">
-                                <div
-                                  className="h-full rounded-full transition-all duration-700"
-                                  style={{
-                                    width: `${
-                                      stats.total > 0
-                                        ? Math.max(item.count > 0 ? 4 : 0, pct)
-                                        : 0
-                                    }%`,
-                                    backgroundColor: item.color
-                                  }}
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </section>
+                    {/* 2. Bar Posisi Bottleneck (Khusus Circle Terlambat — hanya tampil jika ada Circle terlambat) */}
+                    <DelayedBottleneckCard distribution={delayedBottleneckDistribution} />
                   </div>
                 );
 
@@ -1521,11 +1647,17 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                     {sharedStatusAndBottleneck}
                     <HcExecutiveCharts
                       scopedCircles={scopedCircles}
-                      allCircles={circles}
+                      allCircles={programAndPeriodeCircles}
                       settings={hcSettings}
                       unitFilter={unitFilter}
                       isCommitteeHc={isCommitteeHc}
-                      onSelectUnitFilter={(u) => setUnitFilter(u)}
+                      copiedPid={copiedPid}
+                      onSelectUnitFilter={(u) => {
+                        setUnitFilter(u);
+                        setDepartmentFilter('ALL');
+                      }}
+                      onOpenCircleDetail={openCircleDetail}
+                      onCopyWaReminder={(c, e) => void handleCopyWaReminder(c, e)}
                       onSelectStepFilter={(bucket) => {
                         setHcPreselectedStep(bucket);
                         setHcMonitoringSubView('all');
@@ -1546,8 +1678,15 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                   <div className="flex items-center gap-2.5">
                     <AlertTriangle className="h-5 w-5 text-[#4B1C75]" />
                     <h3 className="text-[15px] font-extrabold text-[#241B2B]">
-                      Prioritas Tindak Lanjut
+                      {isCommitteeHc
+                        ? 'Prioritas Tindak Lanjut (PIC Unit Usaha)'
+                        : 'Prioritas Tindak Lanjut'}
                     </h3>
+                    {isCommitteeHc && hcUnitPriorityFollowUps.length > 0 && (
+                      <span className="rounded-full bg-[#FDECEF] border border-[#FECDD3] px-2.5 py-0.5 text-[11px] font-bold text-[#BE123C] tabular-nums">
+                        {hcUnitPriorityFollowUps.length} Unit
+                      </span>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -1559,7 +1698,78 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                   </button>
                 </div>
 
-                {priorityFollowUps.length === 0 ? (
+                {isCommitteeHc ? (
+                  hcUnitPriorityFollowUps.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[#BBF7D0] bg-[#F0FDF4] p-6 text-center text-xs font-semibold text-[#15803D]">
+                      Tidak ada Unit Usaha yang memiliki Circle berstatus Terlambat pada {picUnitLabel}.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#E8E1EF]">
+                      {hcUnitPriorityFollowUps.map(unitItem => {
+                        const sendingKey = `UNIT:${unitItem.unit}`;
+                        const isSending = sendingWaPid === sendingKey;
+                        return (
+                          <div
+                            key={unitItem.unit}
+                            onClick={() => {
+                              setUnitFilter(unitItem.unit);
+                              setDepartmentFilter('ALL');
+                            }}
+                            title={`Klik untuk memfilter dashboard ke unit ${unitItem.unit}`}
+                            className="py-3 first:pt-1 last:pb-1 flex items-center gap-3 hover:bg-[#F8F5FC] rounded-xl px-2 -mx-2 transition-colors cursor-pointer group"
+                          >
+                            <div className="h-9 w-9 rounded-full bg-[#FDECEF] text-[#DC4C5A] flex items-center justify-center shrink-0">
+                              <Building2 className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-xs font-extrabold text-[#241B2B] group-hover:text-[#32114E] truncate">
+                                  {unitItem.unit}
+                                </span>
+                                <span className="rounded-full border border-[#FECDD3] bg-[#FDECEF] text-[#BE123C] px-2 py-0.5 text-[10px] font-bold whitespace-nowrap tabular-nums">
+                                  {unitItem.terlambatCount} Terlambat
+                                </span>
+                                <span className="rounded-full border border-[#DDC9EB] bg-[#F8F5FD] text-[#4B1C75] px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap tabular-nums">
+                                  {unitItem.totalCount} Circle
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-[#756B7D] truncate mt-0.5">
+                                PIC: <strong className="font-semibold text-[#241B2B]">{unitItem.picName}</strong>
+                                {unitItem.picPhone ? ` (${unitItem.picPhone})` : ' (No. WA belum diisi)'}
+                                {' · '}
+                                {unitItem.onTrackCount} On Track · {unitItem.selesaiCount} Selesai
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={isSending}
+                              onClick={e => void handleSendUnitPriorityWa(unitItem, e)}
+                              title={
+                                waGatewayStatus?.configured && unitItem.picPhone
+                                  ? `Kirim rekap otomatis via WA Gateway ke PIC ${unitItem.unit} (${unitItem.picName})`
+                                  : `Kirim pengingat WhatsApp ke PIC ${unitItem.unit} (${unitItem.picName})`
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] disabled:opacity-60 px-2.5 py-1.5 text-[10.5px] font-bold text-[#4B1C75] shrink-0 transition-colors cursor-pointer"
+                            >
+                              {isSending ? (
+                                <RefreshCw className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <MessageSquare className="h-3 w-3" />
+                              )}
+                              <span>
+                                {isSending
+                                  ? 'Mengirim...'
+                                  : waGatewayStatus?.configured && unitItem.picPhone
+                                  ? 'Kirim Otomatis WA'
+                                  : 'Kirim WA PIC Unit'}
+                              </span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )
+                ) : priorityFollowUps.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-[#BBF7D0] bg-[#F0FDF4] p-6 text-center text-xs font-semibold text-[#15803D]">
                     {isCommitteeHc
                       ? `Tidak ada Circle berstatus Terlambat pada ${picUnitLabel}.`
@@ -1676,78 +1886,17 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
 
               {!isCommitteeHc && (
                 <>
-                  {/* Charts Row 2: Progres per Circle (Diagram Batang Horizontal — Khusus Komite Unit Usaha) */}
-                  <section className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <Layers className="h-5 w-5 text-[#4B1C75]" />
-                    <div>
-                      <h3 className="text-[15px] font-extrabold text-[#241B2B]">
-                        Progres per Circle – {picUnitLabel}
-                      </h3>
-                      <p className="text-[11px] text-[#756B7D]">
-                        Urut dari progres tertinggi · warna batang mengikuti status Circle
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 text-[10.5px] font-semibold text-[#756B7D]">
-                    {[
-                      { label: 'Selesai', color: '#16A36A' },
-                      { label: 'On Track', color: '#8B3FC7' },
-                      { label: 'Terlambat', color: '#DC4C5A' }
-                    ].map(lg => (
-                      <span key={lg.label} className="flex items-center gap-1.5">
-                        <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: lg.color }} />
-                        <span>{lg.label}</span>
-                      </span>
-                    ))}
-                  </div>
-                </div>
+                  {/* Monitoring Facilitator — Khusus Komite Unit Usaha (Point 7) */}
+                  <MonitoringFacilitatorSection
+                    scopedCircles={scopedCircles}
+                    hcSettings={hcSettings}
+                    unitLabel={picUnitLabel}
+                    copiedPid={copiedPid}
+                    onCopyWaReminder={(c, e) => void handleCopyWaReminder(c, e)}
+                    onOpenCircleDetail={openCircleDetail}
+                  />
 
-                {circleProgressRanking.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[#E8E1EF] bg-[#F8F5FD] p-6 text-center text-xs text-[#756B7D]">
-                    Belum ada Circle pada unit {picUnitLabel}.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-2.5">
-                    {circleProgressRanking.map(({ circle, health }) => {
-                      const barColor =
-                        health.status === 'SELESAI'
-                          ? '#16A36A'
-                          : health.status === 'ON_TRACK'
-                          ? '#8B3FC7'
-                          : '#DC4C5A';
-                      return (
-                        <button
-                          key={circle.participation.participationId}
-                          type="button"
-                          onClick={() => openCircleDetail(circle.participation.participationId)}
-                          className="group flex items-center gap-3 rounded-lg px-1.5 py-1 -mx-1.5 text-left hover:bg-[#F8F5FC] transition-colors"
-                        >
-                          <span className="w-28 sm:w-32 shrink-0 text-xs font-bold text-[#241B2B] truncate group-hover:text-[#32114E]">
-                            {circle.participation.circleNameSnapshot}
-                          </span>
-                          <div className="flex-1 h-4 rounded-md bg-[#F1EAF8] overflow-hidden">
-                            <div
-                              className="h-full rounded-md transition-all duration-700"
-                              style={{
-                                width: `${health.progressPct > 0 ? Math.max(4, health.progressPct) : 0}%`,
-                                backgroundColor: barColor
-                              }}
-                            />
-                          </div>
-                          <span className="w-16 shrink-0 text-right text-[11px] font-extrabold text-[#241B2B] tabular-nums">
-                            {health.progressPct}%{' '}
-                            <span className="font-semibold text-[#756B7D]">({health.stepsDone}/8)</span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-
-              {/* Full-Width Monitoring Circle & Bottleneck Table */}
+                  {/* Full-Width Monitoring Circle & Bottleneck Table */}
               <section className="rounded-2xl border border-[#E8E1EF] bg-white shadow-2xs overflow-hidden">
                 <div className="px-5 py-4 flex items-center justify-between gap-3 border-b border-[#E8E1EF]">
                   <div className="flex items-center gap-2.5">
@@ -1900,90 +2049,26 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                 </>
               )}
 
-              {/* Timeline Program (Driven by HC Global Schedule) */}
-              <section className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <Calendar className="h-5 w-5 text-[#4B1C75] shrink-0" aria-hidden="true" />
-                    <h3 className="text-[15px] font-extrabold text-[#241B2B]">
-                      Timeline Program AICON {hcSettings.conventionYear}
-                    </h3>
-                  </div>
-                  {isCommitteeHc && (
-                    <button
-                      type="button"
-                      onClick={openHcSettings}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[#4B1C75] hover:text-[#32114E] transition-colors"
-                    >
-                      <Settings2 className="h-3.5 w-3.5" />
-                      <span>Kelola Jadwal Global</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="pt-2 grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3 items-stretch">
-                  {hcSettings.mainEvents.map((stage, idx) => {
-                    const activeTimelineStageIndex =
-                      stats.total > 0 && stats.selesai === stats.total ? 4 : 2;
-                    const isCompleted = stage.index < activeTimelineStageIndex;
-                    const isActive = stage.index === activeTimelineStageIndex;
-
-                    return (
-                      <button
-                        key={stage.key}
-                        type="button"
-                        onClick={() => setSelectedTimelineModal(stage)}
-                        className={`relative rounded-2xl border p-3.5 shadow-2xs flex flex-col justify-between gap-1.5 text-left transition-all hover:border-[#8B3FC7] hover:shadow-md cursor-pointer group ${
-                          idx === hcSettings.mainEvents.length - 1 ? 'col-span-2 sm:col-span-1' : ''
-                        } ${
-                          isActive
-                            ? 'border-[#8B3FC7] bg-[#F8F5FD]'
-                            : isCompleted
-                              ? 'border-[#DDC9EB] bg-white'
-                              : 'border-[#E8E1EF] bg-white'
-                        }`}
-                      >
-                        {isActive && (
-                          <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-[#8B3FC7] px-2.5 py-0.5 text-[10px] font-bold text-white whitespace-nowrap shadow-xs">
-                            Tahap Saat Ini
-                          </span>
-                        )}
-
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className={`h-8 w-8 rounded-lg shrink-0 flex items-center justify-center text-xs font-extrabold tabular-nums transition-colors ${
-                              isActive
-                                ? 'bg-[#8B3FC7] text-white'
-                                : isCompleted
-                                  ? 'bg-[#4B1C75] text-white'
-                                  : 'bg-[#F1EAF8] text-[#4B1C75]'
-                            }`}
-                          >
-                            {isCompleted ? <Check className="h-4 w-4 stroke-[2.5]" /> : stage.index}
-                          </span>
-
-                          <span className="text-[11px] sm:text-[12px] font-bold text-[#241B2B] group-hover:text-[#32114E] leading-tight min-w-0">
-                            {stage.label}
-                          </span>
-                        </div>
-
-                        <div className="space-y-0.5">
-                          <div
-                            className={`text-[10.5px] leading-snug ${
-                              isActive ? 'text-[#4B1C75] font-medium' : 'text-[#756B7D]'
-                            }`}
-                          >
-                            {stage.subtitle}
-                          </div>
-                          <div className="text-[10px] text-[#756B7D] font-semibold tabular-nums">
-                            {formatIsoDateId(stage.startDate)} – {formatIsoDateId(stage.endDate)}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
+              {/* Timeline Program (Live synced with Committee HC Jadwal Pendampingan, Penyisihan & Final) */}
+              <ProgramScheduleTimeline
+                settings={hcSettings}
+                selectedPeriodeFilter={periodeFilter}
+                programLabel={activeProgram}
+                onManageSchedule={
+                  isCommitteeHc
+                    ? focusSection => {
+                        openHcSettings();
+                        if (focusSection === 'awarding') {
+                          window.setTimeout(() => {
+                            document
+                              .getElementById('awarding-schedule-section')
+                              ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                          }, 120);
+                        }
+                      }
+                    : undefined
+                }
+              />
             </div>
           ) : activeTab === 'monitoring' ? (
             /* ======================== TAB 2: MONITORING CIRCLE ======================== */
@@ -2066,8 +2151,13 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
 
                     {hcMonitoringSubView === 'all' && (
                       <HcAllCirclesView
-                        circles={circles}
+                        circles={programAndPeriodeCircles}
                         availablePicUnits={availablePicUnits}
+                        selectedUnitFilter={unitFilter}
+                        onUnitFilterChange={u => {
+                          setUnitFilter(u);
+                          setDepartmentFilter('ALL');
+                        }}
                         settings={hcSettings}
                         copiedPid={copiedPid}
                         initialStepFilter={hcPreselectedStep}
@@ -2083,8 +2173,8 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                     <HcSlaReadOnlyBanner settings={hcSettings} isHcRole={false} />
 
                     {/* Filter, Sort & View Controls (Committee Unit Usaha) */}
-                    <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(190px,1.35fr)_minmax(145px,1fr)_minmax(130px,0.85fr)_minmax(180px,1.15fr)_auto] gap-2.5 sm:gap-3 items-center">
-                      <div className="relative w-full sm:col-span-2 lg:col-span-1">
+                    <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(165px,1.25fr)_minmax(130px,0.95fr)_minmax(160px,1.05fr)_minmax(118px,0.8fr)_minmax(165px,1.05fr)_auto] gap-2.5 sm:gap-3 items-center">
+                      <div className="relative w-full min-w-0 sm:col-span-2 lg:col-span-1">
                         <Search className="h-4 w-4 text-[#756B7D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="text"
@@ -2099,7 +2189,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                       value={departmentFilter}
                       onChange={setDepartmentFilter}
                       ariaLabel="Filter Departemen"
-                      className="w-full"
+                      className="w-full min-w-0"
                       options={[
                         { value: 'ALL', label: 'Semua Departemen' },
                         ...availableDepartments.map(d => ({ value: d, label: d }))
@@ -2107,10 +2197,24 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                     />
 
                     <UbeSelect
+                      value={facilitatorFilter}
+                      onChange={setFacilitatorFilter}
+                      ariaLabel="Filter Fasilitator"
+                      className="w-full min-w-0"
+                      options={[
+                        { value: 'ALL', label: 'Semua Fasilitator' },
+                        ...availableFacilitators.map(f => ({
+                          value: f.id,
+                          label: `${f.name} (${f.count} Circle)`
+                        }))
+                      ]}
+                    />
+
+                    <UbeSelect
                       value={statusFilter}
                       onChange={v => setStatusFilter(v as 'ALL' | CircleHealthStatus)}
                       ariaLabel="Filter Status"
-                      className="w-full"
+                      className="w-full min-w-0"
                       options={[
                         { value: 'ALL', label: 'Semua Status' },
                         { value: 'SELESAI', label: 'Selesai' },
@@ -2121,14 +2225,11 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
 
                     <UbeSelect
                       value={sortBy}
-                      onChange={v =>
-                        setSortBy(
-                          v as 'progress_desc' | 'progress_asc' | 'name_asc' | 'id_asc'
-                        )
-                      }
+                      onChange={v => setSortBy(v as UnitMonitoringSortBy)}
                       ariaLabel="Urutkan Circle"
-                      className="w-full"
+                      className="w-full min-w-0"
                       options={[
+                        { value: 'status_priority', label: 'Urutkan: Prioritas Status' },
                         { value: 'progress_desc', label: 'Urutkan: Progres (Tertinggi)' },
                         { value: 'progress_asc', label: 'Urutkan: Progres (Terendah)' },
                         { value: 'name_asc', label: 'Urutkan: Nama Circle (A-Z)' },
@@ -2175,6 +2276,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                         onClick={() => {
                           setSearchQuery('');
                           setDepartmentFilter('ALL');
+                          setFacilitatorFilter('ALL');
                           setStatusFilter('ALL');
                         }}
                         className="rounded-xl bg-[#F1EAF8] hover:bg-[#DDC9EB] text-[#4B1C75] px-4 py-2 text-xs font-bold"
@@ -2269,8 +2371,8 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                                 </div>
                               </div>
 
-                              <div className="flex items-end justify-between gap-2">
-                                <div className="min-w-0 flex-1">
+                              <div className="grid grid-cols-2 gap-2">
+                                <div className="min-w-0">
                                   <div className="text-[11px] font-medium text-[#756B7D]">
                                     Circle Leader
                                   </div>
@@ -2278,6 +2380,17 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                                     {leaderName}
                                   </div>
                                 </div>
+                                <div className="min-w-0">
+                                  <div className="text-[11px] font-medium text-[#756B7D]">
+                                    Fasilitator
+                                  </div>
+                                  <div className="text-xs font-extrabold text-[#4B1C75] mt-0.5 truncate">
+                                    {resolveCircleFacilitatorRef(item)?.name || '-'}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-end">
                                 <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] px-2.5 py-1.5 text-[11px] font-bold text-[#241B2B] shrink-0">
                                   <Users className="h-3.5 w-3.5 text-[#4B1C75]" />
                                   <span>{item.members.length} Anggota</span>
@@ -2579,6 +2692,18 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                           </div>
                         </div>
                       </div>
+
+                      {/* Risalah Full Version (Read-Only — termasuk Abstrak, untuk Komite HC & Komite Unit Usaha) */}
+                      <RisalahFullVersionPanel
+                        key={selectedCircle.participation.participationId}
+                        snapshots={committeeFullVersions}
+                        loading={committeeFullVersionsLoading}
+                        readOnly
+                        actorRole="COMMITTEE"
+                        actorEmployeeId={user.leaderEmployeeId || user.username}
+                        accessDeniedMessage={committeeFullVersionsAccessError}
+                        onShowNotice={msg => setNotice(msg)}
+                      />
 
                       {/* Risalah 8-Step — Pure Read-Only Monitoring */}
                       <div className="rounded-2xl border border-[#E8E1EF] bg-white p-5 sm:p-6 shadow-2xs space-y-4">

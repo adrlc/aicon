@@ -77,7 +77,7 @@ export const DocumentVersionHistoryModal: React.FC<DocumentVersionHistoryModalPr
                 Riwayat Versi
               </h3>
               <p className="mt-0.5 text-xs text-[#756B7D] truncate">
-                Step {group.step}
+                {group.step === 0 ? 'Finalisasi QCC' : `Step ${group.step}`}
                 {stepTitle ? ` · ${stepTitle}` : ''} · {group.documentTypeLabel}
               </p>
             </div>

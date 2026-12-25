@@ -26,6 +26,7 @@ const CONFIG = {
   EVIDENCE_FOLDER_NAME: 'Evidence',
   PASSWORD_SALT: 'aicon_2026_qcc_salt_v1',
   SHEETS: {
+    PERSONAL_PROFILE_2: 'Personal_Profile_2',
     PERSONAL_PROFILE: 'Personal Profile',
     EMPLOYEES: 'Employees',
     USERS: 'Users',
@@ -571,18 +572,62 @@ const SS_LOKASI_TO_PIC_UNIT = {
   'SS-TGR': 'SSF SPIN ON'
 };
 
+const SUB_DIVISI_TO_PIC_UNIT = {
+  'PT PANATA JAYA MANDIRI': 'PJM',
+  'PJM': 'PJM',
+  'PT SELAMAT SEMPURNA TBK OTHERS PRODUCT': 'SSO',
+  'SSO': 'SSO',
+  'PT SELAMAT SEMPURNA TBK, HEAT EXCHANGES PRODUCT': 'SS HEP',
+  'SS HEP': 'SS HEP',
+  'PT HYDRAXLE PERKASA KAROSERI': 'HPK / HPSC',
+  'HPK': 'HPK / HPSC',
+  'HPSC': 'HPK / HPSC',
+  'HPK / HPSC': 'HPK / HPSC',
+  'PT HYDRAXLE PERKASA MANUFACTURING ENGINEERING': 'HPME',
+  'HPME': 'HPME',
+  'PT DINAMIKAJAYA BUMIPERSADA': 'DB',
+  'DB': 'DB',
+  'PT RUBBERINDO UNGGUL PERKASA': 'RUP',
+  'RUP': 'RUP',
+  'PT PRIMA HONEYCOMB INTERNATIONAL': 'PHI',
+  'PHI': 'PHI',
+  'PT PRAPAT TUNGGAL CIPTA': 'PTC',
+  'PTC': 'PTC',
+  'PT MANGATUR DHARMA': 'MD',
+  'MD': 'MD',
+  'HC & GA': 'HC & GA',
+  'HC&GA': 'HC & GA'
+};
+
 function resolvePicUnit_(lokasiRaw, subDivisiRaw) {
-  const loc = String(lokasiRaw || '').trim().toUpperCase();
-  if (loc && SS_LOKASI_TO_PIC_UNIT[loc]) {
-    return SS_LOKASI_TO_PIC_UNIT[loc];
-  }
   const sub = String(subDivisiRaw || '').trim();
   const subUpper = sub.toUpperCase();
-  if (!sub || subUpper === 'ALL' || subUpper === 'SEMUA UNIT' || subUpper === 'SEMUA UNIT QCC') {
+  if (subUpper === 'ALL' || subUpper === 'SEMUA UNIT' || subUpper === 'SEMUA UNIT QCC') {
     return '';
   }
-  if (SS_LOKASI_TO_PIC_UNIT[subUpper]) {
+  if (subUpper && SS_LOKASI_TO_PIC_UNIT[subUpper]) {
     return SS_LOKASI_TO_PIC_UNIT[subUpper];
+  }
+
+  const loc = String(lokasiRaw || '').trim().toUpperCase();
+  const mappedLoc = loc ? SS_LOKASI_TO_PIC_UNIT[loc] || '' : '';
+
+  const isSsfOrGenericSub =
+    !subUpper ||
+    subUpper === 'SSF' ||
+    (subUpper.indexOf('SELAMAT SEMPURNA') !== -1 &&
+      subUpper.indexOf('OTHERS') === -1 &&
+      subUpper.indexOf('HEAT EXCHANGES') === -1) ||
+    subUpper === 'SSF ELEMENT' ||
+    subUpper === 'SSF P5' ||
+    subUpper === 'SSF SPIN ON';
+
+  if (mappedLoc && isSsfOrGenericSub) {
+    return mappedLoc;
+  }
+
+  if (subUpper && SUB_DIVISI_TO_PIC_UNIT[subUpper]) {
+    return SUB_DIVISI_TO_PIC_UNIT[subUpper];
   }
   return sub;
 }
@@ -607,12 +652,26 @@ function normalizeLevelJabatan_(pangkat) {
 }
 
 /**
- * Membaca data karyawan langsung dari sheet "Personal Profile" (Single Source of Truth).
- * Fallback ke sheet "Employees" hanya jika sheet "Personal Profile" tidak ada.
+ * Membaca data karyawan langsung dari sheet "Personal_Profile_2" (Single Source of Truth terbaru).
+ * Fallback ke "Personal Profile 2", "Personal Profile", atau "Employees" bila belum tersedia.
  */
 function readMasterEmployees_() {
   const ss = getSpreadsheet_();
-  const ppSheet = ss.getSheetByName(CONFIG.SHEETS.PERSONAL_PROFILE);
+  const candidateSheetNames = [
+    CONFIG.SHEETS.PERSONAL_PROFILE_2,
+    'Personal Profile 2',
+    CONFIG.SHEETS.PERSONAL_PROFILE
+  ];
+  let ppSheet = null;
+  let sourceName = CONFIG.SHEETS.PERSONAL_PROFILE_2;
+  for (let sIdx = 0; sIdx < candidateSheetNames.length; sIdx++) {
+    const candidate = ss.getSheetByName(candidateSheetNames[sIdx]);
+    if (candidate && candidate.getLastRow() > 1) {
+      ppSheet = candidate;
+      sourceName = candidateSheetNames[sIdx];
+      break;
+    }
+  }
 
   if (ppSheet && ppSheet.getLastRow() > 1) {
     const values = ppSheet.getDataRange().getValues();
@@ -635,6 +694,7 @@ function readMasterEmployees_() {
     const idxDept = findCol(['Departemen', 'departemen', 'Department']);
     const idxJabatan = findCol(['Jabatan', 'jabatan']);
     const idxPangkat = findCol(['Pangkat', 'levelJabatan', 'Level Jabatan']);
+    const idxCoy = findCol(['Coy', 'COY', 'coy']);
     const idxLokasi = findCol(['Lokasi', 'LOKASI', 'lokasi', 'Location', 'Lokasi Kerja']);
 
     const list = [];
@@ -647,6 +707,7 @@ function readMasterEmployees_() {
       const panggilanRaw = idxPanggilan >= 0 ? String(row[idxPanggilan] || '').trim() : '';
       const panggilan = panggilanRaw || (nama ? nama.split(/\s+/)[0] : '');
       const pangkat = idxPangkat >= 0 ? String(row[idxPangkat] || '').trim() : '';
+      const coy = idxCoy >= 0 ? String(row[idxCoy] || '').trim() : '';
       const lokasi = idxLokasi >= 0 ? String(row[idxLokasi] || '').trim() : '';
 
       const subDivisiVal = idxSubDivisi >= 0 ? String(row[idxSubDivisi] || '').trim() : '';
@@ -656,6 +717,7 @@ function readMasterEmployees_() {
         nip: nip,
         namaLengkap: nama,
         namaPanggilan: panggilan,
+        coy: coy,
         divisi: idxDivisi >= 0 ? String(row[idxDivisi] || '').trim() : '',
         subDivisi: subDivisiVal,
         departemen: idxDept >= 0 ? String(row[idxDept] || '').trim() : '',
@@ -665,7 +727,7 @@ function readMasterEmployees_() {
         picUnit: resolvePicUnit_(lokasi, subDivisiVal)
       });
     }
-    return { source: CONFIG.SHEETS.PERSONAL_PROFILE, employees: list };
+    return { source: sourceName, employees: list };
   }
 
   return {
@@ -987,9 +1049,24 @@ function syncCommitteePicAccounts() {
     created.push({ username: 'committee_qcc', unit: 'ALL' });
   }
 
-  // 2. Kumpulkan seluruh Unit PIC unik: 3 khusus SS + seluruh Sub Divisi dari Personal Profile
+  // 2. Kumpulkan seluruh Unit PIC unik: 14 unit resmi + Sub Divisi lainnya dari Personal_Profile_2
   const unitSet = {};
-  ['SSF ELEMENT', 'SSF P5', 'SSF SPIN ON'].forEach(function (u) {
+  [
+    'SSF SPIN ON',
+    'SSF ELEMENT',
+    'SSF P5',
+    'PJM',
+    'SSO',
+    'SS HEP',
+    'HPK / HPSC',
+    'HPME',
+    'DB',
+    'RUP',
+    'PHI',
+    'PTC',
+    'MD',
+    'HC & GA'
+  ].forEach(function (u) {
     unitSet[u.toUpperCase()] = u;
   });
 
@@ -1280,6 +1357,14 @@ function handleReviewerSubmitDecision_(payload) {
 
   if (!participationId || !role || !decision) {
     return { ok: false, error: 'participationId, role, dan decision wajib diisi.' };
+  }
+
+  // Komite QCC & Komite HC bersifat read-only pada Abstrak (tidak berwenang approve/revisi Abstrak)
+  if (role === 'COMMITTEE' && /\babstrak\b/i.test(stepLabel)) {
+    return {
+      ok: false,
+      error: 'Akses ditolak: Committee hanya memiliki akses read-only pada dokumen Abstrak.'
+    };
   }
 
   // Komite QCC & Komite HC hanya melakukan review (bukan approval final)
@@ -2570,7 +2655,8 @@ function handleUploadEvidence_(payload) {
   const circleFolder = getOrCreateSubFolder_(folders.evidence, participationId);
 
   const bytes = Utilities.base64Decode(base64Data);
-  const safeName = 'Step' + step + '_' + new Date().getTime() + '_' + fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const filePrefix = step === 0 && /\babstrak\b/i.test(label) ? 'Abstrak_' : 'Step' + step + '_';
+  const safeName = filePrefix + new Date().getTime() + '_' + fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
   const blob = Utilities.newBlob(bytes, mimeType, safeName);
   const file = circleFolder.createFile(blob);
 
@@ -2775,7 +2861,10 @@ function handleCreateFullVersion_(payload) {
     versionTag: versionTag,
     createdAt: now,
     createdBy: String(payload.createdBy || 'Tim Circle'),
-    triggeringStep: Number(payload.triggeringStep || 1),
+    triggeringStep:
+      payload.triggeringStep === 0 || String(payload.triggeringStep) === '0'
+        ? 0
+        : Number(payload.triggeringStep || 1),
     triggeringStepTitle: String(payload.triggeringStepTitle || ''),
     triggeringStepVersionNumber: Number(payload.triggeringStepVersionNumber || 1),
     triggeringStepVersionTag: String(payload.triggeringStepVersionTag || 'V1'),
@@ -3626,43 +3715,64 @@ function seedDummyCirclesAllUnits() {
         ]);
       }
 
-      // Reviews (hanya sampai FACILITATOR_REVIEW)
+      // Reviews berurutan dari Step 1 (sesuai aturan Approve sekuensial 8-Step)
       if (bucketKind === 'SELESAI') {
-        reviewsRows.push([
-          'REV-DMY-' + numStr + '-1',
-          'FACILITATOR_REVIEW',
-          1,
-          pid,
-          'Step 8 (V1) - ' + stepTitles[8],
-          'LULUS_REVIEW',
-          fac.employeeId,
-          fac.namaLengkap || 'Fasilitator QCC',
-          'FACILITATOR',
-          '',
-          'Seluruh 8-Step Risalah lengkap dan standar kerja sudah disosialisasikan. Lulus review (' + periodeLabel + ').',
-          stepDates[8] || nowIso
-        ]);
+        for (let s = 1; s <= 8; s++) {
+          reviewsRows.push([
+            'REV-DMY-' + numStr + '-S' + s,
+            'FACILITATOR_REVIEW',
+            s,
+            pid,
+            'Step ' + s + ' (V1) - ' + stepTitles[s],
+            'LULUS_REVIEW',
+            fac.employeeId,
+            fac.namaLengkap || 'Fasilitator QCC',
+            'FACILITATOR',
+            '',
+            s === 8
+              ? 'Seluruh 8-Step Risalah lengkap dan standar kerja sudah disosialisasikan. Lulus review (' + periodeLabel + ').'
+              : 'Step ' + s + ' sesuai metodologi QCC. Approved oleh Fasilitator (' + periodeLabel + ').',
+            stepDates[s] || nowIso
+          ]);
+        }
       } else if (bucketKind === 'ON_TRACK' && maxStep > 1) {
-        const prevStep = maxStep - 1;
-        reviewsRows.push([
-          'REV-DMY-' + numStr + '-1',
-          'FACILITATOR_REVIEW',
-          1,
-          pid,
-          'Step ' + prevStep + ' (V1) - ' + stepTitles[prevStep],
-          'LULUS_REVIEW',
-          fac.employeeId,
-          fac.namaLengkap || 'Fasilitator QCC',
-          'FACILITATOR',
-          '',
-          'Analisa Step ' + prevStep + ' sudah sesuai metodologi QCC. Dilanjutkan ke Step ' + maxStep + '.',
-          stepDates[prevStep] || nowIso
-        ]);
+        for (let s = 1; s < maxStep; s++) {
+          reviewsRows.push([
+            'REV-DMY-' + numStr + '-S' + s,
+            'FACILITATOR_REVIEW',
+            s,
+            pid,
+            'Step ' + s + ' (V1) - ' + stepTitles[s],
+            'LULUS_REVIEW',
+            fac.employeeId,
+            fac.namaLengkap || 'Fasilitator QCC',
+            'FACILITATOR',
+            '',
+            'Analisa Step ' + s + ' sudah sesuai metodologi QCC. Dilanjutkan ke Step ' + (s + 1) + '.',
+            stepDates[s] || nowIso
+          ]);
+        }
       } else if (bucketKind === 'REVISI' && maxStep > 0) {
+        for (let s = 1; s < maxStep; s++) {
+          reviewsRows.push([
+            'REV-DMY-' + numStr + '-S' + s,
+            'FACILITATOR_REVIEW',
+            s,
+            pid,
+            'Step ' + s + ' (V1) - ' + stepTitles[s],
+            'LULUS_REVIEW',
+            fac.employeeId,
+            fac.namaLengkap || 'Fasilitator QCC',
+            'FACILITATOR',
+            '',
+            'Step ' + s + ' sudah Approved oleh Fasilitator.',
+            stepDates[s] || nowIso
+          ]);
+        }
         reviewsRows.push([
-          'REV-DMY-' + numStr + '-1',
+          'REV-DMY-' + numStr + '-S' + maxStep,
           'FACILITATOR_REVIEW',
-          1,
+          maxStep,
           pid,
           'Step ' + maxStep + ' (V1) - ' + stepTitles[maxStep],
           'PERLU_REVISI',

@@ -40,8 +40,8 @@ export interface StepSourceValidationResult {
  * Uploading a newer version on a Step NEVER mutates this entry in older Full Versions.
  */
 export interface FullVersionStepSnapshot {
-  step: number; // 1..8
-  phase: 'PLAN' | 'DO' | 'CHECK' | 'ACTION';
+  step: number; // 0 = Abstrak (Page 1), 1..8 = Risalah 8-Step
+  phase: 'FINALISASI' | 'PLAN' | 'DO' | 'CHECK' | 'ACTION';
   stepTitle: string;
   available: boolean;
   evidenceId: string | null;
@@ -70,15 +70,19 @@ export interface RisalahFullVersionRecord {
   versionTag: string; // e.g. "V1.0", "V1.1", ..., "V1.9", "V2.0"
   createdAt: string;
   createdBy: string;
-  triggeringStep: number; // 1..8
+  triggeringStep: number; // 0 = Abstrak, 1..8 = Step 1..8
   triggeringStepTitle: string;
   triggeringStepVersionNumber: number;
   triggeringStepVersionTag: string; // e.g. "V1", "V2"
   triggeringEvidenceId: string; // Idempotency key: one upload -> at most one Full Version
   triggeringFileName: string;
-  uploadedStepsCount: number; // 0..8
+  uploadedStepsCount: number; // 0..8 (STRICTLY Steps 1..8; NEVER includes Abstrak)
   missingStepsCount: number; // 0..8
   isComplete: boolean; // uploadedStepsCount === 8
+  /** Optional immutable Abstrak reference (compiled strictly as Page 1 before Step 1 when available). */
+  abstractDoc?: FullVersionStepSnapshot | null;
+  /** Convenience flag indicating whether this immutable snapshot includes an uploaded Abstrak. */
+  hasAbstract?: boolean;
   /** Always ordered Step 1 -> Step 8 (exact length 8). */
   steps: FullVersionStepSnapshot[];
   compilationStatus: FullVersionCompilationStatus;
@@ -93,7 +97,7 @@ export interface RisalahFullVersionRecord {
 }
 
 export interface CompiledStepBlobEntry {
-  step: number;
+  step: number; // 0 = Abstrak, 1..8 = Step 1..8
   stepVersionTag: string;
   fileName: string;
   mimeType: string;
@@ -113,6 +117,8 @@ export interface CompiledFullVersionArtifact {
   blob: Blob;
   blobUrl: string;
   pageCount: number | null;
+  /** True when the compiled artifact starts with Abstrak as Page 1. */
+  includesAbstract?: boolean;
   includedSteps: number[];
   missingSteps: number[];
   warnings: string[];

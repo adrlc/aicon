@@ -225,7 +225,10 @@ export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = (
 
   // Automatically hydrate or compile active snapshot in background (idempotent & deduplicated)
   useEffect(() => {
-    if (!activeSnapshot || activeSnapshot.uploadedStepsCount === 0) return;
+    const hasAnyDoc = Boolean(
+      activeSnapshot && (activeSnapshot.uploadedStepsCount > 0 || activeSnapshot.abstractDoc?.available)
+    );
+    if (!activeSnapshot || !hasAnyDoc) return;
     if (artifactsByVersionId[activeSnapshot.fullVersionId]) return;
     if (attemptedAutoCompileRef.current.has(activeSnapshot.fullVersionId)) return;
     if (readOnly && activeSnapshot.compilationStatus === 'GAGAL_DIKOMPILASI') return;
@@ -269,7 +272,10 @@ export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = (
   );
 
   const handlePreview = async () => {
-    if (!activeSnapshot || activeSnapshot.uploadedStepsCount === 0 || isCompiling) return;
+    const hasAnyDoc = Boolean(
+      activeSnapshot && (activeSnapshot.uploadedStepsCount > 0 || activeSnapshot.abstractDoc?.available)
+    );
+    if (!activeSnapshot || !hasAnyDoc || isCompiling) return;
     if (activeArtifact) {
       setPreviewOpen(true);
       return;
@@ -352,7 +358,9 @@ export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = (
   }
 
   const completenessPct = Math.round((activeSnapshot.uploadedStepsCount / 8) * 100);
-  const canPreview = activeSnapshot.uploadedStepsCount > 0 && !isCompiling;
+  const hasAnySnapshotDoc =
+    activeSnapshot.uploadedStepsCount > 0 || Boolean(activeSnapshot.abstractDoc?.available);
+  const canPreview = hasAnySnapshotDoc && !isCompiling;
   const canDownload = Boolean(activeArtifact) && !isCompiling && !activeFailure;
 
   return (
@@ -406,6 +414,11 @@ export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = (
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-[#4B1C75] tabular-nums">
                     {activeSnapshot.uploadedStepsCount}/8 Step Tersedia
+                    {activeSnapshot.abstractDoc?.available && (
+                      <span className="ml-1.5 font-semibold text-[#15803D]">
+                        · Abstrak {activeSnapshot.abstractDoc.stepVersionTag} (Hal. 1)
+                      </span>
+                    )}
                   </span>
                   <span className="text-[11px] text-[#756B7D] tabular-nums">
                     {completenessPct}%
@@ -430,12 +443,24 @@ export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = (
                   •
                 </span>
                 <span className="text-[#756B7D]">
-                  Terakhir diperbarui melalui Step {activeSnapshot.triggeringStep} –{' '}
-                  {activeSnapshot.triggeringStepTitle} (
-                  <span className="font-semibold text-[#4B1C75] tabular-nums">
-                    {activeSnapshot.triggeringStepVersionTag}
-                  </span>
-                  )
+                  {activeSnapshot.triggeringStep === 0 ? (
+                    <>
+                      Terakhir diperbarui melalui Abstrak (
+                      <span className="font-semibold text-[#4B1C75] tabular-nums">
+                        {activeSnapshot.triggeringStepVersionTag}
+                      </span>
+                      )
+                    </>
+                  ) : (
+                    <>
+                      Terakhir diperbarui melalui Step {activeSnapshot.triggeringStep} –{' '}
+                      {activeSnapshot.triggeringStepTitle} (
+                      <span className="font-semibold text-[#4B1C75] tabular-nums">
+                        {activeSnapshot.triggeringStepVersionTag}
+                      </span>
+                      )
+                    </>
+                  )}
                 </span>
               </div>
             </div>
@@ -529,7 +554,7 @@ export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = (
                             className="flex flex-wrap items-baseline gap-1.5 leading-snug"
                           >
                             <span className="font-bold tabular-nums">
-                              Step {st.step} ({st.stepVersionTag})
+                              {st.step === 0 ? `Abstrak (${st.stepVersionTag})` : `Step ${st.step} (${st.stepVersionTag})`}
                             </span>
                             <span className="inline-flex items-center rounded border border-[#F7C6C6] bg-white px-1.5 py-0.25 text-[10px] font-semibold text-[#991B1B]">
                               {st.statusLabel}

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -20,13 +20,22 @@ import { CircleTabKey } from './CircleSidebar';
 import { WorkspaceMockConfig } from '../../data/mockCircleWorkspace';
 import { type GasReviewRecord } from '../../services/gasApi';
 import {
+  ABSTRAK_STEP_NUMBER,
   buildConsolidatedStepReviews,
   type ConsolidatedStepReview,
+  evaluateAbstrakWorkflow,
   normalizeGasReviews,
   normalizeMockReviews,
   type RawDocumentRecord
 } from '../../utils/risalahDocumentVersioning';
 import { RisalahStepProgress } from '../common/RisalahStepProgress';
+import { ProgramScheduleTimeline } from '../common/ProgramScheduleTimeline';
+import type { HcQccSettings } from '../../types/hcSettings';
+import {
+  loadHcQccSettings,
+  readLocalHcSettings,
+  subscribeHcQccSettings
+} from '../../services/hcSettingsService';
 
 interface OverviewTabProps {
   participation: CircleParticipation;
@@ -427,14 +436,32 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   const [guideModalOpen, setGuideModalOpen] = useState(false);
 
   // Consolidated review status from Facilitator & Committee reviews
+  const [hcSettings, setHcSettings] = useState<HcQccSettings>(() => readLocalHcSettings());
+
+  useEffect(() => {
+    let active = true;
+    void loadHcQccSettings().then(res => {
+      if (active) setHcSettings(res.settings);
+    });
+    const unsubscribe = subscribeHcQccSettings(updated => {
+      setHcSettings(updated);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
   const reviewState = useMemo(() => {
     const allowedReviews =
       reviews && reviews.length > 0
         ? normalizeGasReviews(reviews)
         : normalizeMockReviews(mockConfig.reviewFeedbacks);
     const consolidated = buildConsolidatedStepReviews(evidenceFiles, allowedReviews);
+    const abstrak = evaluateAbstrakWorkflow(evidenceFiles, allowedReviews);
     return {
       consolidated,
+      abstrak,
       totalAllowedReviews: allowedReviews.length
     };
   }, [evidenceFiles, reviews, mockConfig.reviewFeedbacks]);
@@ -510,9 +537,25 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       };
     }
 
-    // 3. All uploaded steps are approved: show highest approved step and CTA to proceed sequentially
+    // 3. All uploaded steps are approved: show highest approved step (8/8 = Selesai; Abstrak optional for Full Version)
     if (approvedSteps.length > 0) {
       const highestApproved = approvedSteps[approvedSteps.length - 1];
+      if (approvedSteps.length === 8) {
+        const ab = reviewState.abstrak;
+        if (ab.activeVersion) {
+          return {
+            statusText: 'Seluruh 8-Step Approved dan Abstrak sudah terunggah (masuk Risalah Full Version).',
+            ctaLabel: 'Semua 8 Langkah Approved – Buka Risalah & Abstrak',
+            targetStep: ABSTRAK_STEP_NUMBER
+          };
+        }
+        return {
+          statusText:
+            'Seluruh 8-Step telah Approved (Selesai). Anda dapat mengunggah Abstrak agar masuk halaman 1 Risalah Full Version.',
+          ctaLabel: 'Unggah Abstrak (Opsional) / Buka Risalah',
+          targetStep: ABSTRAK_STEP_NUMBER
+        };
+      }
       const nextStep =
         highestApproved.step < 8
           ? RISALAH_STEPS.find((s) => s.step === highestApproved.step + 1) || null
@@ -566,7 +609,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   };
 
   return (
-    <div className="box-border w-full max-w-[1200px] mx-auto px-2 sm:px-0 space-y-5 text-[#241B2B]">
+    <div className="box-border w-full space-y-5 text-[#241B2B]">
       {/* ROW 1: Summary Information Cards — Circle Information (Left) + Facilitator Information (Right) */}
       <section
         aria-label="Ringkasan Circle dan Fasilitator"
@@ -641,76 +684,14 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
         />
       </section>
 
-      {/* ROW 3: Full-Width Timeline Program */}
-      <section className="rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-6 shadow-[0_1px_2px_rgba(36,27,43,0.03)]">
-        <div className="flex items-center gap-2">
-          <Calendar className="h-5 w-5 text-[#4B1C75] shrink-0" aria-hidden="true" />
-          <h2 className="text-[18px] font-semibold text-[#241B2B] font-heading leading-[1.4]">
-            Timeline Program
-          </h2>
-        </div>
-
-        <div className="mt-6 pt-2 grid grid-cols-1 gap-y-6 gap-x-4 sm:grid-cols-2 lg:grid-cols-3 xl:flex xl:items-center xl:gap-2">
-          {PROGRAM_TIMELINE_STAGES.map((stage, idx) => {
-            const isCompleted = stage.index < activeTimelineStageIndex;
-            const isActive = stage.index === activeTimelineStageIndex;
-
-            return (
-              <React.Fragment key={stage.num}>
-                <button
-                  type="button"
-                  onClick={() => handleTimelineStageClick(stage)}
-                  className={`relative group flex flex-1 min-w-0 items-center gap-3 rounded-xl border px-4 py-4 text-left transition-colors ${
-                    isActive
-                      ? 'border-[#8B3FC7] bg-[#F3EAF9] shadow-[0_2px_8px_rgba(75,28,117,0.08)]'
-                      : isCompleted
-                        ? 'border-[#DDC9EB] bg-white hover:border-[#C5A4DD] hover:bg-[#F8F5FC]'
-                        : 'border-[#E8E1EF] bg-white hover:border-[#DDC9EB] hover:bg-[#F8F5FC]'
-                  }`}
-                >
-                  {isActive && (
-                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-[#8B3FC7] px-2.5 py-0.5 text-[11px] font-semibold text-white whitespace-nowrap shadow-sm">
-                      Tahap Saat Ini
-                    </span>
-                  )}
-
-                  <span
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-bold tabular-nums transition-colors ${
-                      isActive
-                        ? 'bg-[#8B3FC7] text-white'
-                        : isCompleted
-                          ? 'bg-[#4B1C75] text-white'
-                          : 'bg-[#F1EAF8] text-[#32114E] group-hover:bg-[#DDC9EB]'
-                    }`}
-                  >
-                    {isCompleted ? <Check className="h-4 w-4 stroke-[2.5]" /> : stage.num}
-                  </span>
-
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[14px] font-bold text-[#241B2B] leading-[1.35]">
-                      {stage.title}
-                    </span>
-                    <span
-                      className={`block text-[12px] leading-[1.35] mt-0.5 ${
-                        isActive ? 'text-[#32114E]' : 'text-[#756B7D]'
-                      }`}
-                    >
-                      {stage.subtitle}
-                    </span>
-                  </span>
-                </button>
-
-                {idx < PROGRAM_TIMELINE_STAGES.length - 1 && (
-                  <ArrowRight
-                    className="hidden xl:block h-4 w-4 text-[#A77BCB] shrink-0"
-                    aria-hidden="true"
-                  />
-                )}
-              </React.Fragment>
-            );
-          })}
-        </div>
-      </section>
+      {/* ROW 3: Full-Width Timeline Program (Live synced with Committee HC Jadwal) */}
+      <ProgramScheduleTimeline
+        settings={hcSettings}
+        lockedPeriode={participation.periode}
+        programLabel={
+          String(participation.program || 'QCC').trim().toUpperCase() === 'QCP' ? 'QCP' : 'QCC'
+        }
+      />
 
       {/* Panduan AICON Modal */}
       {guideModalOpen && (

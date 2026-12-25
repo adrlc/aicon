@@ -15,6 +15,7 @@ import {
   FileText,
   History,
   Loader2,
+  Lock,
   MessageSquare,
   Plus,
   Presentation,
@@ -23,6 +24,12 @@ import {
   X
 } from 'lucide-react';
 import { CircleParticipation, ProjectData } from '../../types/circle';
+import { getJudgingLockStatus, type HcQccSettings } from '../../types/hcSettings';
+import {
+  loadHcQccSettings,
+  readLocalHcSettings,
+  subscribeHcQccSettings
+} from '../../services/hcSettingsService';
 import { WorkspaceMockConfig } from '../../data/mockCircleWorkspace';
 import {
   gasListEvidence,
@@ -34,20 +41,28 @@ import {
 import { UbeLoadingState } from '../common/UbeLoadingState';
 import { DocumentVersionHistoryModal } from '../common/DocumentVersionHistoryModal';
 import {
+  ABSTRAK_DOCUMENT_TYPE_KEY,
+  ABSTRAK_DOCUMENT_TYPE_LABEL,
+  ABSTRAK_STEP_NUMBER,
   PRIMARY_DOCUMENT_TYPE_KEY,
   PRIMARY_DOCUMENT_TYPE_LABEL,
   type ConsolidatedStepReview,
   type DocumentTypeGroup,
   type RawDocumentRecord,
   type RisalahDocumentVersion,
+  buildAbstrakUploadLabel,
   buildConsolidatedStepReviews,
   buildStepDocumentGroups,
   buildUploadLabel,
+  calculateApprovedProgressPct,
+  evaluateAbstrakWorkflow,
   formatDateShortId,
   formatDateTimeId,
   formatFileSize,
+  formatProgressPct,
   getEffectiveDocumentReviewStatus,
   getReviewStatusMeta,
+  isAbstrakDocument,
   isPresentationFile,
   normalizeDocumentType,
   normalizeGasReviews,
@@ -174,10 +189,19 @@ function getLocalStorageKey(participationId: string): string {
 }
 
 function normalizeRemoteFile(raw: GasEvidenceFile & Record<string, unknown>): StoredStepFile {
-  const parsedStep = Number(raw.step || 1);
-  const step = parsedStep >= 1 && parsedStep <= 8 ? parsedStep : 1;
-  const label = String(raw.label || `Step ${step} - ${EIGHT_STEPS[step - 1]?.title || 'Risalah'}`);
-  const docType = normalizeDocumentType(step, label, String(raw.documentType || ''));
+  const isAbstrak = isAbstrakDocument(raw as RawDocumentRecord);
+  const parsedStep = isAbstrak ? ABSTRAK_STEP_NUMBER : Number(raw.step || 1);
+  const step = isAbstrak
+    ? ABSTRAK_STEP_NUMBER
+    : parsedStep >= 1 && parsedStep <= 8
+      ? parsedStep
+      : 1;
+  const label = isAbstrak
+    ? String(raw.label || buildAbstrakUploadLabel())
+    : String(raw.label || `Step ${step} - ${EIGHT_STEPS[step - 1]?.title || 'Risalah'}`);
+  const docType = isAbstrak
+    ? { key: ABSTRAK_DOCUMENT_TYPE_KEY, label: ABSTRAK_DOCUMENT_TYPE_LABEL }
+    : normalizeDocumentType(step, label, String(raw.documentType || ''));
 
   return {
     id: String(raw.evidenceId || raw.driveFileId || raw.fileId || `EVD-${Date.now()}`),
@@ -185,7 +209,7 @@ function normalizeRemoteFile(raw: GasEvidenceFile & Record<string, unknown>): St
     label,
     documentType: docType.label,
     fileId: String(raw.driveFileId || raw.fileId || ''),
-    fileName: String(raw.fileName || 'Risalah'),
+    fileName: String(raw.fileName || (isAbstrak ? 'Abstrak' : 'Risalah')),
     mimeType: String(raw.mimeType || ''),
     sizeBytes: Number(raw.sizeBytes || 0),
     viewUrl: String(raw.driveViewUrl || raw.viewUrl || ''),
@@ -211,7 +235,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
   const replaceFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [activeStep, setActiveStep] = useState<number>(() =>
-    initialStep && initialStep >= 1 && initialStep <= 8 ? initialStep : 1
+    initialStep !== undefined && initialStep >= 0 && initialStep <= 8 ? initialStep : 1
   );
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -221,6 +245,26 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
   const [pendingReplacement, setPendingReplacement] = useState<PendingReplacement | null>(null);
 
   const [uploading, setUploading] = useState(false);
+  const [hcSettings, setHcSettings] = useState<HcQccSettings>(() => readLocalHcSettings());
+
+  useEffect(() => {
+    let active = true;
+    void loadHcQccSettings().then((res) => {
+      if (active) setHcSettings(res.settings);
+    });
+    const unsubscribe = subscribeHcQccSettings((updated) => {
+      setHcSettings(updated);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const judgingLock = useMemo(
+    () => getJudgingLockStatus(participation.periode, hcSettings),
+    [participation.periode, hcSettings]
+  );
   const [loadingList, setLoadingList] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [allFiles, setAllFiles] = useState<StoredStepFile[]>(() =>
@@ -246,7 +290,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
   const [previewItem, setPreviewItem] = useState<RisalahDocumentVersion | null>(null);
 
   useEffect(() => {
-    if (initialStep && initialStep >= 1 && initialStep <= 8) {
+    if (initialStep !== undefined && initialStep >= 0 && initialStep <= 8) {
       setActiveStep(initialStep);
     }
   }, [initialStep]);
@@ -271,11 +315,18 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
       : normalizeMockReviews(mockConfig.reviewFeedbacks);
   }, [reviews, mockConfig.reviewFeedbacks]);
 
+  const isViewingAbstrak = activeStep === ABSTRAK_STEP_NUMBER;
   const currentStepDef = EIGHT_STEPS.find((s) => s.step === activeStep) || EIGHT_STEPS[0];
 
   // Authoritative consolidated 8-Step status (includes Facilitator cascading status resets)
   const consolidatedReview = useMemo(
     () => buildConsolidatedStepReviews(allFiles, normalizedReviews),
+    [allFiles, normalizedReviews]
+  );
+
+  // Authoritative Abstrak finalization workflow state (strictly separate from 8-Step progress)
+  const abstrakState = useMemo(
+    () => evaluateAbstrakWorkflow(allFiles, normalizedReviews),
     [allFiles, normalizedReviews]
   );
 
@@ -293,15 +344,23 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
     return map;
   }, [allFiles, normalizedReviews]);
 
-  const activeStepGroups = stepGroupsByStep.get(activeStep) || [];
-  const primaryGroup =
-    activeStepGroups.find((g) => g.documentTypeKey === PRIMARY_DOCUMENT_TYPE_KEY) || null;
-  const activeConsolidatedStep = consolidatedStepByNum.get(activeStep);
+  const activeStepGroups = isViewingAbstrak
+    ? abstrakState.docGroup
+      ? [abstrakState.docGroup]
+      : []
+    : stepGroupsByStep.get(activeStep) || [];
+  const primaryGroup = isViewingAbstrak
+    ? abstrakState.docGroup
+    : activeStepGroups.find((g) => g.documentTypeKey === PRIMARY_DOCUMENT_TYPE_KEY) || null;
+  const activeConsolidatedStep = isViewingAbstrak
+    ? undefined
+    : consolidatedStepByNum.get(activeStep);
 
   const activeHistoryGroup = useMemo(() => {
     if (!historyGroupKey) return null;
+    if (historyGroupKey === ABSTRAK_DOCUMENT_TYPE_KEY) return abstrakState.docGroup;
     return activeStepGroups.find((g) => g.documentTypeKey === historyGroupKey) || null;
-  }, [activeStepGroups, historyGroupKey]);
+  }, [activeStepGroups, historyGroupKey, abstrakState.docGroup]);
 
   const completedStepNumbers = useMemo(
     () =>
@@ -309,7 +368,9 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
     [stepGroupsByStep]
   );
   const completedStepsCount = completedStepNumbers.length;
-  const progressPercent = Math.round((completedStepsCount / 8) * 100);
+  // Strictly 0..8 (max 100%) — Abstrak NEVER counted in 8-Step progress
+  const approvedStepsCount = consolidatedReview.summary.approvedCount;
+  const approvedProgressPct = calculateApprovedProgressPct(approvedStepsCount);
 
   useEffect(() => {
     onCompletedStepsChange?.(completedStepsCount);
@@ -349,6 +410,14 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
       const saved = localStorage.getItem(getLocalStorageKey(participation.participationId));
       const parsed = saved ? (JSON.parse(saved) as StoredStepFile[]) : [];
       const normalized = parsed.map((f) => {
+        if (isAbstrakDocument(f)) {
+          return {
+            ...f,
+            step: ABSTRAK_STEP_NUMBER,
+            label: f.label || buildAbstrakUploadLabel(),
+            documentType: ABSTRAK_DOCUMENT_TYPE_LABEL
+          };
+        }
         const step = Number(f.step || 1);
         const docType = normalizeDocumentType(step, f.label, f.documentType);
         return {
@@ -473,6 +542,10 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
   };
 
   const triggerReplaceForGroup = (group: DocumentTypeGroup) => {
+    if (judgingLock.locked) {
+      setErrorMsg(judgingLock.reason);
+      return;
+    }
     setErrorMsg(null);
     setReplaceTargetGroup(group);
     if (replaceFileInputRef.current) {
@@ -514,13 +587,16 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
     setErrorMsg(null);
     setUploading(true);
 
-    const uploadLabel = buildUploadLabel(activeStep, currentStepDef.title, documentTypeLabel);
+    const targetStep = isViewingAbstrak ? ABSTRAK_STEP_NUMBER : activeStep;
+    const uploadLabel = isViewingAbstrak
+      ? buildAbstrakUploadLabel()
+      : buildUploadLabel(activeStep, currentStepDef.title, documentTypeLabel);
 
     try {
       if (isGasBackendConfigured()) {
         const res = await gasUploadEvidence({
           participationId: participation.participationId,
-          step: activeStep,
+          step: targetStep,
           label: uploadLabel,
           file,
           uploadedBy: participation.circleNameSnapshot
@@ -538,7 +614,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
 
         const newItem = normalizeRemoteFile({
           ...(res.data as GasEvidenceFile & Record<string, unknown>),
-          step: activeStep,
+          step: targetStep,
           label: uploadLabel,
           documentType: documentTypeLabel,
           uploadedBy: participation.circleNameSnapshot
@@ -577,7 +653,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
         emitStatusSyncEvent({
           type: 'DOCUMENT_UPLOADED',
           participationId: participation.participationId,
-          step: activeStep,
+          step: targetStep,
           evidence: {
             evidenceId: newItem.id,
             fileId: newItem.fileId,
@@ -595,9 +671,13 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
           actorRole: 'CIRCLE'
         });
         onShowNotice(
-          isReplacement
-            ? `Dokumen berhasil diganti ke V${nextVersionNumber} ("${newItem.fileName}"). Risalah Full Version diperbarui ke ${fvResult.snapshot.versionTag}.`
-            : `Step ${activeStep}: "${newItem.fileName}" berhasil diunggah (V1). Risalah Full Version ${fvResult.snapshot.versionTag} terbentuk.`
+          isViewingAbstrak
+            ? isReplacement
+              ? `Abstrak berhasil diperbarui ke V${nextVersionNumber} ("${newItem.fileName}"). Risalah Full Version diperbarui ke ${fvResult.snapshot.versionTag}.`
+              : `Abstrak "${newItem.fileName}" berhasil diunggah (V1). Risalah Full Version ${fvResult.snapshot.versionTag} terbentuk dengan Abstrak di Halaman 1.`
+            : isReplacement
+              ? `Dokumen berhasil diganti ke V${nextVersionNumber} ("${newItem.fileName}"). Risalah Full Version diperbarui ke ${fvResult.snapshot.versionTag}.`
+              : `Step ${activeStep}: "${newItem.fileName}" berhasil diunggah (V1). Risalah Full Version ${fvResult.snapshot.versionTag} terbentuk.`
         );
         return true;
       }
@@ -607,7 +687,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
       const localEvidenceId = `LOCAL-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const localItem: StoredStepFile = {
         id: localEvidenceId,
-        step: activeStep,
+        step: targetStep,
         label: uploadLabel,
         documentType: documentTypeLabel,
         fileId: '',
@@ -657,16 +737,20 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
       emitStatusSyncEvent({
         type: 'DOCUMENT_UPLOADED',
         participationId: participation.participationId,
-        step: activeStep,
+        step: targetStep,
         evidence: localItem,
         actorRole: 'CIRCLE'
       });
       setUploading(false);
 
       onShowNotice(
-        isReplacement
-          ? `Dokumen berhasil diganti ke V${nextVersionNumber} ("${localItem.fileName}"). Risalah Full Version diperbarui ke ${fvResult.snapshot.versionTag}.`
-          : `Step ${activeStep}: "${localItem.fileName}" berhasil disimpan (V1). Risalah Full Version ${fvResult.snapshot.versionTag} terbentuk.`
+        isViewingAbstrak
+          ? isReplacement
+            ? `Abstrak berhasil diperbarui ke V${nextVersionNumber} ("${localItem.fileName}"). Risalah Full Version diperbarui ke ${fvResult.snapshot.versionTag}.`
+            : `Abstrak "${localItem.fileName}" berhasil disimpan (V1). Risalah Full Version ${fvResult.snapshot.versionTag} terbentuk dengan Abstrak di Halaman 1.`
+          : isReplacement
+            ? `Dokumen berhasil diganti ke V${nextVersionNumber} ("${localItem.fileName}"). Risalah Full Version diperbarui ke ${fvResult.snapshot.versionTag}.`
+            : `Step ${activeStep}: "${localItem.fileName}" berhasil disimpan (V1). Risalah Full Version ${fvResult.snapshot.versionTag} terbentuk.`
       );
       return true;
     } catch (err) {
@@ -679,10 +763,16 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
   };
 
   const handleUploadInitialDocument = async () => {
+    if (judgingLock.locked) {
+      setErrorMsg(judgingLock.reason);
+      return;
+    }
     if (!selectedFile) return;
     const ok = await executeDocumentUpload({
       file: selectedFile,
-      documentTypeLabel: PRIMARY_DOCUMENT_TYPE_LABEL,
+      documentTypeLabel: isViewingAbstrak
+        ? ABSTRAK_DOCUMENT_TYPE_LABEL
+        : PRIMARY_DOCUMENT_TYPE_LABEL,
       isReplacement: false,
       nextVersionNumber: 1
     });
@@ -693,6 +783,11 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
   };
 
   const handleConfirmReplacement = async () => {
+    if (judgingLock.locked) {
+      setPendingReplacement(null);
+      setErrorMsg(judgingLock.reason);
+      return;
+    }
     if (!pendingReplacement) return;
     const { group, file } = pendingReplacement;
     const nextVersionNumber = group.activeVersion.versionNumber + 1;
@@ -709,13 +804,13 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
     });
   };
 
-
-
   const handleSaveAndContinue = async () => {
     if (selectedFile && !primaryGroup) {
       const ok = await executeDocumentUpload({
         file: selectedFile,
-        documentTypeLabel: PRIMARY_DOCUMENT_TYPE_LABEL,
+        documentTypeLabel: isViewingAbstrak
+          ? ABSTRAK_DOCUMENT_TYPE_LABEL
+          : PRIMARY_DOCUMENT_TYPE_LABEL,
         isReplacement: false,
         nextVersionNumber: 1
       });
@@ -723,10 +818,18 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
       setSelectedFile(null);
       if (initialFileInputRef.current) initialFileInputRef.current.value = '';
     }
+    if (isViewingAbstrak) {
+      onShowNotice(
+        abstrakState.isApprovedForFinalization
+          ? 'Abstrak telah disetujui. QCC telah selesai.'
+          : 'Dokumen Abstrak tersimpan untuk tahap finalisasi QCC.'
+      );
+      return;
+    }
     if (activeStep < 8) {
       handleSelectStep(activeStep + 1);
     } else {
-      onShowNotice('Anda telah mencapai Step 8 (tahap akhir Risalah).');
+      handleSelectStep(ABSTRAK_STEP_NUMBER);
     }
   };
 
@@ -738,14 +841,19 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
 
   const renderActiveDocumentCard = (group: DocumentTypeGroup) => {
     const active = group.activeVersion;
+    const isAbstrakCard = group.documentTypeKey === ABSTRAK_DOCUMENT_TYPE_KEY;
     const isPpt = isPresentationFile(active.fileName, active.mimeType);
-    const effectiveCardReviewStatus = getEffectiveDocumentReviewStatus(
-      active,
-      activeConsolidatedStep
-    );
+    const effectiveCardReviewStatus = isAbstrakCard
+      ? abstrakState.status === 'LULUS_APPROVE'
+        ? 'DISETUJUI'
+        : abstrakState.status === 'PERLU_REVISI'
+          ? 'PERLU_REVISI'
+          : 'MENUNGGU_REVIEW'
+      : getEffectiveDocumentReviewStatus(active, activeConsolidatedStep);
     const reviewMeta = getReviewStatusMeta(effectiveCardReviewStatus);
-    const latestReview =
-      active.associatedReviews.length > 0
+    const latestReview = isAbstrakCard
+      ? abstrakState.latestRevisionRecord
+      : active.associatedReviews.length > 0
         ? active.associatedReviews[active.associatedReviews.length - 1]
         : null;
 
@@ -766,17 +874,27 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span
-              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${reviewMeta.badgeClass}`}
-            >
-              {reviewMeta.parentLabel}
-            </span>
-            {reviewMeta.subLabel && reviewMeta.subBadgeClass && (
+            {isAbstrakCard ? (
               <span
-                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${reviewMeta.subBadgeClass}`}
+                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${abstrakState.badgeClass}`}
               >
-                {reviewMeta.subLabel}
+                {abstrakState.label}
               </span>
+            ) : (
+              <>
+                <span
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${reviewMeta.badgeClass}`}
+                >
+                  {reviewMeta.parentLabel}
+                </span>
+                {reviewMeta.subLabel && reviewMeta.subBadgeClass && (
+                  <span
+                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${reviewMeta.subBadgeClass}`}
+                  >
+                    {reviewMeta.subLabel}
+                  </span>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -819,15 +937,39 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                 <span className="leading-relaxed">&ldquo;{latestReview.comment}&rdquo;</span>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onNavigateFeedback}
-              className="text-[11px] font-bold text-[#B45309] hover:text-[#78350F] underline underline-offset-2 shrink-0 self-start sm:self-center"
-            >
-              Lihat Review
-            </button>
+            {!isAbstrakCard && (
+              <button
+                type="button"
+                onClick={onNavigateFeedback}
+                className="text-[11px] font-bold text-[#B45309] hover:text-[#78350F] underline underline-offset-2 shrink-0 self-start sm:self-center"
+              >
+                Lihat Review
+              </button>
+            )}
           </div>
         )}
+
+        {/* Approval Metadata for Approved Abstrak */}
+        {isAbstrakCard &&
+          abstrakState.status === 'LULUS_APPROVE' &&
+          abstrakState.latestApprovalRecord && (
+            <div className="rounded-xl border border-[#C6F0D8] bg-[#ECFBF3] px-3.5 py-2.5 text-xs text-[#15803D] flex items-start gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <span className="font-semibold">
+                  Disetujui oleh {abstrakState.latestApprovalRecord.reviewerName}
+                </span>{' '}
+                <span className="tabular-nums">
+                  · {formatDateTimeId(abstrakState.latestApprovalRecord.timestamp)}
+                </span>
+                {abstrakState.latestApprovalRecord.comment && (
+                  <p className="mt-0.5 text-[#166534]">
+                    &ldquo;{abstrakState.latestApprovalRecord.comment}&rdquo;
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
 
         {/* Compact Action Row */}
         <div className="pt-2 border-t border-[#F8F5FD] flex flex-wrap items-center justify-between gap-2.5">
@@ -870,12 +1012,13 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
 
           <button
             type="button"
-            disabled={uploading}
+            disabled={uploading || judgingLock.locked}
+            title={judgingLock.locked ? judgingLock.reason : undefined}
             onClick={() => triggerReplaceForGroup(group)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-3.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-3.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Upload className="h-3.5 w-3.5" />
-            <span>Ganti Dokumen</span>
+            {judgingLock.locked ? <Lock className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5" />}
+            <span>{judgingLock.locked ? 'Terkunci (Penjurian)' : 'Ganti Dokumen'}</span>
           </button>
         </div>
       </article>
@@ -907,13 +1050,39 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
       {loadingList ? (
         <UbeLoadingState
           variant="inline"
-          title={`Memuat dokumen Step ${currentStepDef.step}...`}
+          title={
+            isViewingAbstrak
+              ? 'Memuat dokumen Abstrak...'
+              : `Memuat dokumen Step ${currentStepDef.step}...`
+          }
           subtitle="Mengambil versi aktif dokumen dari Google Drive"
           className="py-10"
         />
       ) : activeStepGroups.length === 0 ? (
         /* EMPTY STATE: Initial Upload Dropzone */
         <div className="space-y-4">
+          {judgingLock.locked ? (
+            <div className="rounded-2xl border border-[#FECDD3] bg-[#FFF5F7] p-5 flex items-start gap-3">
+              <div className="h-10 w-10 rounded-xl bg-[#FFE4E6] text-[#BE123C] flex items-center justify-center shrink-0">
+                <Lock className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <div className="text-sm font-extrabold text-[#9F1239]">
+                  Submit Risalah Dikunci — Masa{' '}
+                  {judgingLock.stage === 'PENGANUGERAHAN'
+                    ? 'Penganugerahan'
+                    : judgingLock.stage === 'FINAL'
+                      ? 'Presentasi Final'
+                      : 'Penyisihan'}{' '}
+                  (Penjurian)
+                </div>
+                <p className="text-xs text-[#9F1239]/85 leading-relaxed">
+                  {judgingLock.reason}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -956,7 +1125,9 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                   <CloudUpload className="h-6 w-6" />
                 </div>
                 <div className="text-sm font-bold text-[#241B2B]">
-                  Unggah dokumen PDF / PPT untuk Step {currentStepDef.step}
+                  {isViewingAbstrak
+                    ? 'Unggah dokumen PDF / PPT Abstrak QCC'
+                    : `Unggah dokumen PDF / PPT untuk Step ${currentStepDef.step}`}
                 </div>
                 <div className="text-xs text-[#756B7D]">
                   Format <strong>PDF atau PPT/PPTX</strong>, maksimal <strong>10 MB</strong>.
@@ -976,7 +1147,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
             <button
               type="button"
               onClick={() => void handleUploadInitialDocument()}
-              disabled={!selectedFile || uploading}
+              disabled={!selectedFile || uploading || judgingLock.locked}
               className="inline-flex items-center gap-2 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-4 py-2 text-xs font-semibold transition-colors disabled:bg-[#E8E1EF] disabled:text-[#756B7D] disabled:cursor-not-allowed"
             >
               {uploading ? (
@@ -987,11 +1158,13 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
               ) : (
                 <>
                   <CloudUpload className="h-3.5 w-3.5" />
-                  <span>Upload PDF / PPT</span>
+                  <span>{isViewingAbstrak ? 'Upload Abstrak' : 'Upload PDF / PPT'}</span>
                 </>
               )}
             </button>
           </div>
+            </>
+          )}
         </div>
       ) : (
         /* POPULATED STATE: Single Active File Card per Document Type */
@@ -999,7 +1172,9 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-xs sm:text-sm font-bold text-[#241B2B]">
-                Dokumen Aktif — Step {currentStepDef.step}
+                {isViewingAbstrak
+                  ? 'Dokumen Aktif — Abstrak'
+                  : `Dokumen Aktif — Step ${currentStepDef.step}`}
               </h3>
               <p className="text-[11px] text-[#756B7D] mt-0.5">
                 Menampilkan versi terbaru tiap jenis dokumen. Versi lama tersimpan di Riwayat Versi.
@@ -1058,8 +1233,11 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
             <span className="text-[11px] font-bold tracking-wider uppercase text-[#4B1C75]">
               RISALAH 8-STEP
             </span>
-            <span className="text-[11px] font-bold text-[#4B1C75] bg-[#F1EAF8] px-2.5 py-0.5 rounded-full tabular-nums">
-              {completedStepsCount}/8
+            <span
+              title={`${approvedStepsCount} dari 8 Step Lulus Review (${formatProgressPct(approvedProgressPct)})`}
+              className="text-[11px] font-bold text-[#4B1C75] bg-[#F1EAF8] px-2.5 py-0.5 rounded-full tabular-nums"
+            >
+              {approvedStepsCount}/8 · {formatProgressPct(approvedProgressPct)}
             </span>
           </div>
 
@@ -1136,66 +1314,195 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
               );
             })}
           </nav>
+
+          {/* FINALISASI QCC — ABSTRAK (Strictly separated from Steps 1..8, NOT Step 9) */}
+          <div className="mt-3 pt-3 border-t border-[#E8E1EF]">
+            <div className="flex items-center justify-between px-1 pb-2">
+              <span className="text-[10.5px] font-bold tracking-wider uppercase text-[#4B1C75]">
+                FINALISASI QCC
+              </span>
+              <span className="text-[10px] font-bold text-[#4B1C75] bg-[#F1EAF8] px-2 py-0.5 rounded-full">
+                Wajib
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleSelectStep(ABSTRAK_STEP_NUMBER)}
+              className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left border transition-colors ${
+                isViewingAbstrak
+                  ? 'bg-[#F1EAF8] border-[#DDC9EB] text-[#4B1C75]'
+                  : 'bg-[#FAF8FC] border-[#EFE8F6] hover:bg-[#F8F5FC] text-[#241B2B]'
+              }`}
+            >
+              <span
+                className={`h-7 w-7 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                  isViewingAbstrak
+                    ? 'bg-[#8B3FC7] text-white shadow-2xs'
+                    : abstrakState.status === 'LULUS_APPROVE'
+                      ? 'bg-[#E6F8EE] text-[#15803D]'
+                      : abstrakState.status === 'PERLU_REVISI'
+                        ? 'bg-[#FEF5E7] text-[#B45309] border border-[#FDE68A]'
+                        : abstrakState.activeVersion
+                          ? 'bg-[#F1EAF8] text-[#4B1C75]'
+                          : 'bg-white border border-[#DDC9EB] text-[#756B7D]'
+                }`}
+              >
+                <FileText className="h-3.5 w-3.5" />
+              </span>
+
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-bold leading-snug text-[#241B2B] truncate">
+                  Abstrak
+                </div>
+                <div className="text-[11px] mt-0.5 flex items-center gap-1.5 text-[#756B7D] truncate">
+                  {abstrakState.activeVersion ? (
+                    <>
+                      <span className="font-semibold text-[#4B1C75] tabular-nums">
+                        {abstrakState.activeVersion.versionTag}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        className={`truncate ${
+                          abstrakState.status === 'LULUS_APPROVE'
+                            ? 'text-[#059669] font-semibold'
+                            : abstrakState.status === 'PERLU_REVISI'
+                              ? 'text-[#B45309] font-semibold'
+                              : 'text-[#4B1C75]'
+                        }`}
+                      >
+                        {abstrakState.label}
+                      </span>
+                    </>
+                  ) : (
+                    <span>Belum Diunggah</span>
+                  )}
+                </div>
+              </div>
+            </button>
+          </div>
         </aside>
 
-        {/* Right Active Step Panel */}
+        {/* Right Active Step / Abstrak Panel */}
         <section className="rounded-2xl border border-[#E8E1EF] bg-white p-6 sm:p-7 space-y-5 min-w-0">
           {/* Header */}
           <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E8E1EF]">
             <div>
-              <div className="text-xs font-bold tracking-wider uppercase text-[#4B1C75]">
-                STEP {currentStepDef.step} DARI 8
-              </div>
-              <h2 className="mt-1 text-2xl font-bold text-[#241B2B] font-heading">
-                {currentStepDef.title}
-              </h2>
-              <p className="mt-1 text-xs sm:text-sm text-[#756B7D] leading-relaxed">
-                {currentStepDef.description}
-              </p>
+              {isViewingAbstrak ? (
+                <>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold tracking-wider uppercase text-[#4B1C75]">
+                      TAHAP FINALISASI QCC
+                    </span>
+                    <span className="inline-flex items-center rounded-full bg-[#F1EAF8] px-2 py-0.5 text-[10px] font-bold text-[#4B1C75]">
+                      Wajib
+                    </span>
+                  </div>
+                  <h2 className="mt-1 text-2xl font-bold text-[#241B2B] font-heading">
+                    Abstrak
+                  </h2>
+                  <p className="mt-1 text-xs sm:text-sm text-[#756B7D] leading-relaxed">
+                    Dokumen wajib untuk finalisasi QCC. Dapat diunggah kapan saja dalam format PDF
+                    atau PPT/PPTX, dan otomatis ditempatkan sebagai Halaman 1 pada Risalah Full
+                    Version.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="text-xs font-bold tracking-wider uppercase text-[#4B1C75]">
+                    STEP {currentStepDef.step} DARI 8
+                  </div>
+                  <h2 className="mt-1 text-2xl font-bold text-[#241B2B] font-heading">
+                    {currentStepDef.title}
+                  </h2>
+                  <p className="mt-1 text-xs sm:text-sm text-[#756B7D] leading-relaxed">
+                    {currentStepDef.description}
+                  </p>
+                </>
+              )}
             </div>
 
             <div className="shrink-0 flex items-center gap-1.5 flex-wrap justify-end">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border ${activeStepHeaderStatus.badgeClass}`}
-              >
-                {activeEffectiveReviewStatus === 'DISETUJUI' && (
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                )}
-                <span>{activeStepHeaderStatus.parentLabel}</span>
-              </span>
-              {activeStepHeaderStatus.subLabel && activeStepHeaderStatus.subBadgeClass && (
+              {isViewingAbstrak ? (
                 <span
-                  className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold border ${activeStepHeaderStatus.subBadgeClass}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border ${abstrakState.badgeClass}`}
                 >
-                  {activeStepHeaderStatus.subLabel}
+                  {abstrakState.status === 'LULUS_APPROVE' && (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  )}
+                  <span>{abstrakState.label}</span>
                 </span>
+              ) : (
+                <>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border ${activeStepHeaderStatus.badgeClass}`}
+                  >
+                    {activeEffectiveReviewStatus === 'DISETUJUI' && (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    )}
+                    <span>{activeStepHeaderStatus.parentLabel}</span>
+                  </span>
+                  {activeStepHeaderStatus.subLabel && activeStepHeaderStatus.subBadgeClass && (
+                    <span
+                      className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold border ${activeStepHeaderStatus.subBadgeClass}`}
+                    >
+                      {activeStepHeaderStatus.subLabel}
+                    </span>
+                  )}
+                </>
               )}
             </div>
           </div>
 
+          {/* Concise Contextual Awareness Notice (Section 11.1 — shown cleanly when 8/8 Approved or Abstrak selected) */}
+          {abstrakState.awarenessNotice && (isViewingAbstrak || approvedStepsCount === 8) && (
+            <div
+              className={`rounded-xl border px-4 py-3 text-xs font-medium flex items-center justify-between gap-3 ${
+                abstrakState.status === 'LULUS_APPROVE'
+                  ? 'border-[#C6F0D8] bg-[#ECFBF3] text-[#15803D]'
+                  : abstrakState.status === 'PERLU_REVISI'
+                    ? 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]'
+                    : 'border-[#DDC9EB] bg-[#F8F5FD] text-[#4B1C75]'
+              }`}
+            >
+              <span>{abstrakState.awarenessNotice}</span>
+              {!isViewingAbstrak && !abstrakState.isApprovedForFinalization && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectStep(ABSTRAK_STEP_NUMBER)}
+                  className="shrink-0 font-bold underline underline-offset-2 hover:opacity-80"
+                >
+                  Buka Abstrak
+                </button>
+              )}
+            </div>
+          )}
+
           {renderStepDocumentBody()}
 
-          {/* Bottom Prev / Save & Continue Navigation (Preserved) */}
+          {/* Bottom Prev / Save & Continue Navigation */}
           <div className="pt-4 border-t border-[#E8E1EF] flex items-center justify-between gap-3">
             <button
               type="button"
-              disabled={activeStep <= 1}
-              onClick={() => handleSelectStep(activeStep - 1)}
+              disabled={!isViewingAbstrak && activeStep <= 1}
+              onClick={() => handleSelectStep(isViewingAbstrak ? 8 : activeStep - 1)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] px-4 py-2.5 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
             >
               <ArrowLeft className="h-4 w-4" />
-              <span>Step Sebelumnya</span>
+              <span>{isViewingAbstrak ? 'Kembali ke Step 8' : 'Step Sebelumnya'}</span>
             </button>
 
-            <button
-              type="button"
-              disabled={uploading}
-              onClick={() => void handleSaveAndContinue()}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-5 py-2.5 text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50"
-            >
-              <span>{activeStep < 8 ? 'Simpan dan Lanjutkan' : 'Selesai (Step 8)'}</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
+            {!isViewingAbstrak && (
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => void handleSaveAndContinue()}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-5 py-2.5 text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50"
+              >
+                <span>{activeStep < 8 ? 'Simpan dan Lanjutkan' : 'Lanjut ke Abstrak'}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </section>
       </div>
@@ -1206,13 +1513,13 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-bold text-[#241B2B]">Progres Risalah</span>
             <span className="text-[11px] font-bold text-[#4B1C75] bg-[#F1EAF8] px-2.5 py-0.5 rounded-full tabular-nums">
-              {completedStepsCount}/8
+              {approvedStepsCount}/8 · {formatProgressPct(approvedProgressPct)}
             </span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-[#F1EAF8]">
             <div
               className="h-full rounded-full bg-[#8B3FC7] transition-all"
-              style={{ width: `${Math.max(progressPercent, completedStepsCount > 0 ? 4 : 0)}%` }}
+              style={{ width: `${Math.max(approvedProgressPct, approvedStepsCount > 0 ? 4 : 0)}%` }}
             />
           </div>
         </div>
@@ -1293,7 +1600,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                       onClick={() => void handleSaveAndContinue()}
                       className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] text-white py-3 px-4 text-xs font-semibold transition-colors disabled:opacity-50"
                     >
-                      <span>{activeStep < 8 ? 'Simpan dan Lanjutkan' : 'Selesai (Step 8)'}</span>
+                      <span>{activeStep < 8 ? 'Simpan dan Lanjutkan' : 'Lanjut ke Abstrak'}</span>
                       <ArrowRight className="h-4 w-4" />
                     </button>
                   </div>
@@ -1301,6 +1608,94 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
               </div>
             );
           })}
+
+          {/* Mobile Finalisasi QCC — Abstrak Accordion Card (Right after Step 8) */}
+          <div className="pt-2">
+            <div className="flex items-center justify-between px-1 pb-2">
+              <span className="text-[11px] font-bold tracking-wider uppercase text-[#4B1C75]">
+                FINALISASI QCC
+              </span>
+              <span className="text-[10px] font-bold text-[#4B1C75] bg-[#F1EAF8] px-2 py-0.5 rounded-full">
+                Wajib
+              </span>
+            </div>
+
+            <div
+              className={`rounded-2xl border bg-white overflow-hidden transition-colors ${
+                isViewingAbstrak ? 'border-[#DDC9EB]' : 'border-[#E8E1EF]'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => handleSelectStep(ABSTRAK_STEP_NUMBER)}
+                className="w-full flex items-center justify-between gap-3 p-4 text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className={`h-7 w-7 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                      isViewingAbstrak
+                        ? 'bg-[#8B3FC7] text-white shadow-2xs'
+                        : abstrakState.status === 'LULUS_APPROVE'
+                          ? 'bg-[#E6F8EE] text-[#15803D]'
+                          : abstrakState.status === 'PERLU_REVISI'
+                            ? 'bg-[#FEF5E7] text-[#B45309] border border-[#FDE68A]'
+                            : abstrakState.activeVersion
+                              ? 'bg-[#F1EAF8] text-[#4B1C75]'
+                              : 'bg-[#F8F5FD] border border-[#E8E1EF] text-[#756B7D]'
+                    }`}
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <span className="block text-xs sm:text-sm font-bold text-[#241B2B] truncate">
+                      Abstrak
+                    </span>
+                    <span className="block text-[11px] text-[#756B7D] tabular-nums">
+                      {abstrakState.activeVersion
+                        ? `${abstrakState.activeVersion.versionTag} · ${formatDateShortId(abstrakState.activeVersion.uploadedAt)}`
+                        : 'Dokumen wajib untuk finalisasi QCC'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${abstrakState.badgeClass}`}
+                  >
+                    {abstrakState.label}
+                  </span>
+                  {isViewingAbstrak ? (
+                    <ChevronDown className="h-4 w-4 text-[#4B1C75]" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4 text-[#756B7D]" />
+                  )}
+                </div>
+              </button>
+
+              {isViewingAbstrak && (
+                <div className="px-4 pb-4 pt-2 border-t border-[#E8E1EF] space-y-4">
+                  <p className="text-xs text-[#756B7D] leading-relaxed">
+                    Dokumen wajib untuk finalisasi QCC. Otomatis ditempatkan sebagai Halaman 1 pada
+                    Risalah Full Version.
+                  </p>
+                  {abstrakState.awarenessNotice && (
+                    <div
+                      className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                        abstrakState.status === 'LULUS_APPROVE'
+                          ? 'border-[#C6F0D8] bg-[#ECFBF3] text-[#15803D]'
+                          : abstrakState.status === 'PERLU_REVISI'
+                            ? 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]'
+                            : 'border-[#DDC9EB] bg-[#F8F5FD] text-[#4B1C75]'
+                      }`}
+                    >
+                      {abstrakState.awarenessNotice}
+                    </div>
+                  )}
+                  {renderStepDocumentBody()}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1398,7 +1793,11 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
       <DocumentVersionHistoryModal
         isOpen={Boolean(activeHistoryGroup)}
         group={activeHistoryGroup}
-        stepTitle={currentStepDef.title}
+        stepTitle={
+          activeHistoryGroup?.documentTypeKey === ABSTRAK_DOCUMENT_TYPE_KEY
+            ? 'Abstrak – Finalisasi QCC'
+            : currentStepDef.title
+        }
         onClose={() => setHistoryGroupKey(null)}
         onPreviewVersion={(ver) => setPreviewItem(ver)}
       />
@@ -1407,7 +1806,11 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
       {uploading && (
         <UbeLoadingState
           variant="overlay"
-          title={`Mengunggah Risalah Step ${currentStepDef.step}...`}
+          title={
+            isViewingAbstrak
+              ? 'Mengunggah Dokumen Abstrak...'
+              : `Mengunggah Risalah Step ${currentStepDef.step}...`
+          }
           subtitle="Menyimpan versi dokumen baru ke Google Drive & Google Sheets AICON 2027"
         />
       )}
@@ -1426,7 +1829,9 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-[#E8E1EF] bg-[#F8F5FC]">
               <div className="text-sm font-bold text-[#241B2B] truncate">
-                Step {previewItem.step} · {previewItem.versionTag} · {previewItem.fileName}
+                {previewItem.step === ABSTRAK_STEP_NUMBER
+                  ? `Abstrak · ${previewItem.versionTag} · ${previewItem.fileName}`
+                  : `Step ${previewItem.step} · ${previewItem.versionTag} · ${previewItem.fileName}`}
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {previewItem.viewUrl && (

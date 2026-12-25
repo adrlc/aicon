@@ -13,7 +13,18 @@ import {
   evaluateCircleHealth,
   getCirclePicUnit
 } from './circleHealthUtils';
-import { AlertTriangle, BarChart2, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  BarChart2,
+  Building2,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Eye,
+  User,
+  X
+} from 'lucide-react';
 
 interface HcExecutiveChartsProps {
   scopedCircles: GasReviewerCircleItem[];
@@ -21,8 +32,11 @@ interface HcExecutiveChartsProps {
   settings: HcQccSettings;
   unitFilter: string;
   isCommitteeHc?: boolean;
+  copiedPid?: string | null;
   onSelectUnitFilter: (unit: string) => void;
   onSelectStepFilter?: (step: StepBucketKey | 'ALL') => void;
+  onOpenCircleDetail?: (pid: string) => void;
+  onCopyWaReminder?: (circle: GasReviewerCircleItem, e?: React.MouseEvent) => void;
 }
 
 export const HcExecutiveCharts: React.FC<HcExecutiveChartsProps> = ({
@@ -30,10 +44,14 @@ export const HcExecutiveCharts: React.FC<HcExecutiveChartsProps> = ({
   settings,
   unitFilter,
   isCommitteeHc = true,
+  copiedPid = null,
   onSelectUnitFilter,
-  onSelectStepFilter
+  onSelectStepFilter,
+  onOpenCircleDetail,
+  onCopyWaReminder
 }) => {
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  const [modalSelectedUnit, setModalSelectedUnit] = useState<string | null>(null);
 
   // Close Detail Pop-Up Modal on Escape key & lock background scroll while open
   useEffect(() => {
@@ -101,6 +119,45 @@ export const HcExecutiveCharts: React.FC<HcExecutiveChartsProps> = ({
 
     return list;
   }, [scopedCircles, settings]);
+
+  // Auto-select active unit inside Detail Modal whenever opened
+  useEffect(() => {
+    if (!isDetailModalOpen) return;
+    if (unitFilter !== 'ALL') {
+      setModalSelectedUnit(unitFilter);
+    } else if (unitPerformanceData.length > 0) {
+      setModalSelectedUnit(prev =>
+        prev && unitPerformanceData.some(u => u.unit.toUpperCase() === prev.toUpperCase())
+          ? prev
+          : unitPerformanceData[0].unit
+      );
+    } else {
+      setModalSelectedUnit(null);
+    }
+  }, [isDetailModalOpen, unitFilter, unitPerformanceData]);
+
+  // Circles & PIC metadata for the currently inspected unit in the Detail Modal
+  const modalUnitDetail = useMemo(() => {
+    if (!modalSelectedUnit) return null;
+    const upper = modalSelectedUnit.toUpperCase();
+    const picContact = (settings.unitPicContacts || []).find(
+      c => c.unit.trim().toUpperCase() === upper
+    );
+    const list = scopedCircles
+      .filter(c => (getCirclePicUnit(c) || 'Support & Others').toUpperCase() === upper)
+      .map(circle => {
+        const health = evaluateCircleHealth(circle, settings);
+        return { circle, health };
+      })
+      .sort((a, b) => b.health.progressPct - a.health.progressPct);
+
+    return {
+      unit: modalSelectedUnit,
+      picName: picContact?.picName?.trim() || 'Belum diatur',
+      picPhone: picContact?.phone?.trim() || '',
+      items: list
+    };
+  }, [modalSelectedUnit, scopedCircles, settings]);
 
   // Aggregate Sudah Selesai vs Belum Selesai totals for main summary legend
   const overallCompletionSummary = useMemo(() => {
@@ -412,73 +469,262 @@ export const HcExecutiveCharts: React.FC<HcExecutiveChartsProps> = ({
                     </div>
                   </div>
 
-                  {/* Modal Body: Full 3-Status Stacked Bar List */}
-                  <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3.5">
-                    {unitPerformanceData.map(item => {
-                      const total = Math.max(1, item.total);
-                      const pSelesai = (item.selesai / total) * 100;
-                      const pOnTrack = (item.onTrack / total) * 100;
-                      const pTerlambat = (item.terlambat / total) * 100;
-                      const isSelected = unitFilter.toUpperCase() === item.unit.toUpperCase();
+                  {/* Modal Body: Full 3-Status Stacked Bar List + Selected Unit PIC & Circle Table */}
+                  <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+                    <div className="space-y-2.5">
+                      {unitPerformanceData.map(item => {
+                        const total = Math.max(1, item.total);
+                        const pSelesai = (item.selesai / total) * 100;
+                        const pOnTrack = (item.onTrack / total) * 100;
+                        const pTerlambat = (item.terlambat / total) * 100;
+                        const isInspected =
+                          modalSelectedUnit?.toUpperCase() === item.unit.toUpperCase();
 
-                      return (
-                        <div
-                          key={item.unit}
-                          onClick={() => {
-                            if (isSelected) onSelectUnitFilter('ALL');
-                            else onSelectUnitFilter(item.unit);
-                            setIsDetailModalOpen(false);
-                          }}
-                          className={`flex items-center gap-3 p-1.5 rounded-xl cursor-pointer transition-colors ${
-                            isSelected ? 'bg-[#F1EAF8] ring-1 ring-[#8B3FC7]' : 'hover:bg-slate-50'
-                          }`}
-                          title={`Klik untuk memfilter unit ${item.unit}`}
-                        >
-                          <div className="w-36 sm:w-48 lg:w-56 shrink-0 text-xs font-semibold text-slate-700 text-right truncate">
-                            {item.unit}
+                        return (
+                          <div
+                            key={item.unit}
+                            onClick={() => setModalSelectedUnit(item.unit)}
+                            className={`flex items-center gap-3 p-1.5 rounded-xl cursor-pointer transition-colors ${
+                              isInspected
+                                ? 'bg-[#F1EAF8] ring-1 ring-[#8B3FC7]'
+                                : 'hover:bg-slate-50'
+                            }`}
+                            title={`Klik untuk melihat PIC & daftar Circle unit ${item.unit}`}
+                          >
+                            <div className="w-36 sm:w-48 lg:w-56 shrink-0 text-xs font-semibold text-slate-700 text-right truncate">
+                              {item.unit}
+                            </div>
+
+                            <div className="flex-1 h-6 bg-slate-100 rounded-md overflow-hidden flex items-center p-[2px] gap-[2px]">
+                              {item.selesai > 0 && (
+                                <div
+                                  style={{ width: `${pSelesai}%` }}
+                                  title={`Selesai (8/8 Approved): ${item.selesai} Circle`}
+                                  className="h-full bg-[#10B981] rounded-xs flex items-center justify-center text-[10px] font-bold text-white transition-all tabular-nums"
+                                >
+                                  {pSelesai >= 5 ? item.selesai : ''}
+                                </div>
+                              )}
+                              {item.onTrack > 0 && (
+                                <div
+                                  style={{ width: `${pOnTrack}%` }}
+                                  title={`On Track: ${item.onTrack} Circle`}
+                                  className="h-full bg-[#8B3FC7] rounded-xs flex items-center justify-center text-[10px] font-bold text-white transition-all tabular-nums"
+                                >
+                                  {pOnTrack >= 5 ? item.onTrack : ''}
+                                </div>
+                              )}
+                              {item.terlambat > 0 && (
+                                <div
+                                  style={{ width: `${pTerlambat}%` }}
+                                  title={`Terlambat: ${item.terlambat} Circle`}
+                                  className="h-full bg-[#EF4444] rounded-xs flex items-center justify-center text-[10px] font-bold text-white transition-all tabular-nums"
+                                >
+                                  {pTerlambat >= 5 ? item.terlambat : ''}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="w-8 shrink-0 text-xs font-extrabold text-slate-800 text-right tabular-nums">
+                              {item.total}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Detail Unit, PIC Komite Unit, and Daftar Circle Table */}
+                    {modalUnitDetail && (
+                      <div className="rounded-2xl border border-[#E8E1EF] bg-[#FAF8FC] overflow-hidden">
+                        {/* Unit & PIC Header */}
+                        <div className="px-4 py-3.5 bg-white border-b border-[#E8E1EF] flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex flex-wrap items-center gap-3">
+                            <div className="flex items-center gap-2">
+                              <span className="h-8 w-8 rounded-lg bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0">
+                                <Building2 className="h-4 w-4" />
+                              </span>
+                              <div>
+                                <div className="text-xs sm:text-sm font-extrabold text-[#241B2B]">
+                                  Monitoring Circle – {modalUnitDetail.unit}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#756B7D] mt-0.5">
+                                  <span className="inline-flex items-center gap-1 font-semibold text-[#4B1C75]">
+                                    <User className="h-3 w-3 shrink-0" />
+                                    PIC Unit: {modalUnitDetail.picName}
+                                  </span>
+                                  {modalUnitDetail.picPhone && (
+                                    <span className="text-[#756B7D] tabular-nums">
+                                      · {modalUnitDetail.picPhone}
+                                    </span>
+                                  )}
+                                  <span className="font-semibold text-[#241B2B]">
+                                    · {modalUnitDetail.items.length} Circle
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
                           </div>
 
-                          <div className="flex-1 h-6 bg-slate-100 rounded-md overflow-hidden flex items-center p-[2px] gap-[2px]">
-                            {item.selesai > 0 && (
-                              <div
-                                style={{ width: `${pSelesai}%` }}
-                                title={`Selesai (8/8 Approved): ${item.selesai} Circle`}
-                                className="h-full bg-[#10B981] rounded-xs flex items-center justify-center text-[10px] font-bold text-white transition-all tabular-nums"
-                              >
-                                {pSelesai >= 5 ? item.selesai : ''}
-                              </div>
-                            )}
-                            {item.onTrack > 0 && (
-                              <div
-                                style={{ width: `${pOnTrack}%` }}
-                                title={`On Track: ${item.onTrack} Circle`}
-                                className="h-full bg-[#8B3FC7] rounded-xs flex items-center justify-center text-[10px] font-bold text-white transition-all tabular-nums"
-                              >
-                                {pOnTrack >= 5 ? item.onTrack : ''}
-                              </div>
-                            )}
-                            {item.terlambat > 0 && (
-                              <div
-                                style={{ width: `${pTerlambat}%` }}
-                                title={`Terlambat: ${item.terlambat} Circle`}
-                                className="h-full bg-[#EF4444] rounded-xs flex items-center justify-center text-[10px] font-bold text-white transition-all tabular-nums"
-                              >
-                                {pTerlambat >= 5 ? item.terlambat : ''}
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="w-8 shrink-0 text-xs font-extrabold text-slate-800 text-right tabular-nums">
-                            {item.total}
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSelectUnitFilter(modalUnitDetail.unit);
+                              setIsDetailModalOpen(false);
+                            }}
+                            className="rounded-lg border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#EFE7FA] px-3 py-1.5 text-[11px] font-bold text-[#4B1C75] transition-colors cursor-pointer"
+                          >
+                            Filter Dashboard ke {modalUnitDetail.unit}
+                          </button>
                         </div>
-                      );
-                    })}
+
+                        {/* Circle Table (Matching Unit Usaha Monitoring Circle Table) */}
+                        <div className="overflow-x-auto bg-white">
+                          <table className="w-full text-left border-collapse min-w-[720px]">
+                            <thead>
+                              <tr className="border-b border-[#E8E1EF] bg-[#FAF8FC] text-[11px] font-bold text-[#4B1C75]">
+                                <th className="py-2.5 pl-4 pr-2 w-10">No.</th>
+                                <th className="py-2.5 px-3">Nama Circle</th>
+                                <th className="py-2.5 px-3">Departemen</th>
+                                <th className="py-2.5 px-3">Progres 8-Step</th>
+                                <th className="py-2.5 px-3">Status</th>
+                                <th className="py-2.5 px-3">Fasilitator</th>
+                                <th className="py-2.5 pl-3 pr-4 text-right">Tindak Lanjut</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#F1EAF8] text-xs">
+                              {modalUnitDetail.items.map(({ circle, health }, idx) => {
+                                const p = circle.participation;
+                                const leaderName =
+                                  circle.leaderEmployee?.namaPanggilan ||
+                                  circle.leaderEmployee?.namaLengkap ||
+                                  p.leaderEmployeeId;
+                                const facName =
+                                  circle.facilitatorEmployee?.namaLengkap ||
+                                  p.facilitatorEmployeeId ||
+                                  'Belum ditentukan';
+                                const isCopied = copiedPid === p.participationId;
+
+                                return (
+                                  <tr
+                                    key={p.participationId}
+                                    className="hover:bg-[#FAF7FD] transition-colors"
+                                  >
+                                    <td className="py-2.5 pl-4 pr-2 text-[#756B7D] font-semibold tabular-nums">
+                                      {idx + 1}
+                                    </td>
+                                    <td className="py-2.5 px-3">
+                                      <div className="font-bold text-[#241B2B] leading-snug">
+                                        {p.circleNameSnapshot}
+                                      </div>
+                                      <div className="text-[11px] text-[#756B7D]">
+                                        {p.circleId} · {leaderName}
+                                      </div>
+                                    </td>
+                                    <td className="py-2.5 px-3 text-[#4A3E54]">
+                                      {p.departemen || '-'}
+                                    </td>
+                                    <td className="py-2.5 px-3">
+                                      <div className="flex items-center gap-2.5 min-w-[130px]">
+                                        <div className="flex-1 h-2 rounded-full bg-[#EFE7FA] overflow-hidden">
+                                          <div
+                                            style={{ width: `${health.progressPct}%` }}
+                                            className={`h-full rounded-full ${
+                                              health.status === 'SELESAI'
+                                                ? 'bg-[#10B981]'
+                                                : health.status === 'TERLAMBAT'
+                                                  ? 'bg-[#EF4444]'
+                                                  : 'bg-[#8B3FC7]'
+                                            }`}
+                                          />
+                                        </div>
+                                        <span className="font-bold text-[#241B2B] tabular-nums w-10 text-right">
+                                          {health.progressPct}%
+                                        </span>
+                                      </div>
+                                    </td>
+                                    <td className="py-2.5 px-3">
+                                      {health.status === 'SELESAI' ? (
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F8F0] border border-[#BBF7D0] px-2.5 py-0.5 text-[11px] font-bold text-[#15803D] whitespace-nowrap">
+                                          <CheckCircle2 className="h-3 w-3" />
+                                          Selesai
+                                        </span>
+                                      ) : health.status === 'TERLAMBAT' ? (
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-[#FDECEF] border border-[#FECDD3] px-2.5 py-0.5 text-[11px] font-bold text-[#BE123C] whitespace-nowrap">
+                                          <AlertTriangle className="h-3 w-3" />
+                                          Terlambat
+                                        </span>
+                                      ) : (
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-[#F3EAF9] border border-[#DDC9EB] px-2.5 py-0.5 text-[11px] font-bold text-[#4B1C75] whitespace-nowrap">
+                                          <Clock className="h-3 w-3" />
+                                          On Track
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="py-2.5 px-3 text-[#241B2B] font-medium">
+                                      {facName}
+                                    </td>
+                                    <td className="py-2.5 pl-3 pr-4">
+                                      <div className="flex items-center justify-end gap-1.5">
+                                        {onCopyWaReminder && (
+                                          <button
+                                            type="button"
+                                            onClick={e => onCopyWaReminder(circle, e)}
+                                            className="inline-flex items-center gap-1 rounded-lg border border-[#DDC9EB] bg-white hover:bg-[#F3EAF9] px-2.5 py-1 text-[11px] font-bold text-[#4B1C75] transition-colors cursor-pointer whitespace-nowrap"
+                                          >
+                                            {isCopied ? (
+                                              <>
+                                                <Check className="h-3 w-3 text-[#15803D]" />
+                                                <span className="text-[#15803D]">Tersalin</span>
+                                              </>
+                                            ) : (
+                                              <>
+                                                <Copy className="h-3 w-3" />
+                                                <span>Salin WA</span>
+                                              </>
+                                            )}
+                                          </button>
+                                        )}
+                                        {onOpenCircleDetail && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setIsDetailModalOpen(false);
+                                              onOpenCircleDetail(p.participationId);
+                                            }}
+                                            title="Lihat detail Risalah 8-Step Circle"
+                                            aria-label={`Lihat detail ${p.circleNameSnapshot}`}
+                                            className="h-7 w-7 rounded-lg border border-[#DDC9EB] bg-white hover:bg-[#F3EAF9] text-[#4B1C75] inline-flex items-center justify-center transition-colors cursor-pointer"
+                                          >
+                                            <Eye className="h-3.5 w-3.5" />
+                                          </button>
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                              {modalUnitDetail.items.length === 0 && (
+                                <tr>
+                                  <td
+                                    colSpan={7}
+                                    className="py-6 text-center text-xs text-[#756B7D]"
+                                  >
+                                    Tidak ada Circle pada unit {modalUnitDetail.unit}.
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Modal Footer */}
                   <div className="px-5 py-3.5 border-t border-slate-100 bg-[#F8F5FD]/60 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-500">
-                    <span>Tips: Klik pada baris unit usaha untuk memfilter data dashboard lintas unit.</span>
+                    <span>
+                      Tips: Klik baris unit usaha di atas untuk melihat PIC &amp; daftar Circle-nya di bawah.
+                    </span>
                     <div className="flex items-center gap-3">
                       <span className="font-semibold text-[#4B1C75]">
                         {unitPerformanceData.length} Unit Usaha Aktif

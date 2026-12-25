@@ -258,14 +258,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       return;
     }
 
-    // 3. Offline / local prototype fallback (strictly QCC only & enforces role/scope separation)
-    if (activeProgram !== 'qcc') {
-      setPrototypeNotice(
-        'Akses ditolak: Workspace untuk program QCP – Quality Control Project belum tersedia.'
-      );
-      return;
-    }
-
+    // 3. Offline / local prototype fallback (QCC & QCP identical flow, enforces role/scope separation)
     if (selectedRole === 'circle') {
       setPrototypeNotice(null);
       onOpenCircleWorkspace?.();

@@ -17,10 +17,12 @@ import {
   DEFAULT_STEP_SCHEDULES,
   DEFAULT_UNIT_PIC_CONTACTS,
   DEFAULT_WEEKLY_WA_CONFIG,
+  type AwardingSchedule,
   type HcQccSettings,
   type MainEventMilestone,
   type PendampinganWindow,
   type PeriodPendampinganSchedule,
+  type ScheduleDateRange,
   type StepScheduleRule,
   type UnitPicWaContact,
   type WeeklyWaConfig
@@ -62,14 +64,78 @@ function normalizeWindow(
   };
 }
 
+function normalizeDateRange(
+  raw: Partial<ScheduleDateRange> | undefined,
+  def: ScheduleDateRange
+): ScheduleDateRange {
+  const startDate = isValidIsoDate(raw?.startDate) ? raw!.startDate.trim() : def.startDate;
+  const endDate = isValidIsoDate(raw?.endDate) ? raw!.endDate.trim() : def.endDate;
+  const note =
+    typeof raw?.note === 'string' && raw.note.trim() ? raw.note.trim() : def.note;
+  return {
+    startDate,
+    endDate: endDate >= startDate ? endDate : def.endDate >= startDate ? def.endDate : startDate,
+    ...(note ? { note } : {})
+  };
+}
+
+function normalizeAwardingSchedule(
+  raw: Partial<AwardingSchedule> | undefined,
+  def: AwardingSchedule
+): AwardingSchedule {
+  const mode = raw?.mode === 'TBA' ? 'TBA' : raw?.mode === 'SCHEDULED' ? 'SCHEDULED' : def.mode;
+  const rawStart = isValidIsoDate(raw?.startDate) ? raw!.startDate.trim() : '';
+  const rawEnd = isValidIsoDate(raw?.endDate) ? raw!.endDate.trim() : '';
+
+  const startDate = mode === 'TBA' ? rawStart : rawStart || def.startDate;
+  const endDate =
+    mode === 'TBA'
+      ? rawEnd
+      : rawEnd && rawEnd >= startDate
+        ? rawEnd
+        : startDate || def.endDate;
+
+  const timeLabel =
+    typeof raw?.timeLabel === 'string' ? raw.timeLabel.trim() : def.timeLabel || '';
+  const location =
+    typeof raw?.location === 'string' ? raw.location.trim() : def.location || '';
+  const note = typeof raw?.note === 'string' ? raw.note.trim() : def.note || '';
+  const isCombinedPeriods =
+    typeof raw?.isCombinedPeriods === 'boolean'
+      ? raw.isCombinedPeriods
+      : Boolean(def.isCombinedPeriods);
+
+  return {
+    mode,
+    startDate,
+    endDate,
+    timeLabel,
+    location,
+    note,
+    isCombinedPeriods
+  };
+}
+
 function normalizePeriodSchedule(
-  raw: Partial<PeriodPendampinganSchedule> | undefined,
+  raw:
+    | (Partial<PeriodPendampinganSchedule> & {
+        finalKonvensi?: Partial<ScheduleDateRange>;
+        presentasiFinal?: Partial<ScheduleDateRange>;
+      })
+    | undefined,
   def: PeriodPendampinganSchedule
 ): PeriodPendampinganSchedule {
+  // Backward-compatible migration: map legacy `finalKonvensi` or `presentasiFinal` -> `final`
+  const rawFinal = raw?.final || raw?.presentasiFinal || raw?.finalKonvensi;
   return {
     periode: def.periode,
+    registrasi: normalizeDateRange(raw?.registrasi, def.registrasi),
+    risalah8Step: normalizeDateRange(raw?.risalah8Step, def.risalah8Step),
     pendampingan1: normalizeWindow(raw?.pendampingan1, def.pendampingan1),
-    pendampingan2: normalizeWindow(raw?.pendampingan2, def.pendampingan2)
+    pendampingan2: normalizeWindow(raw?.pendampingan2, def.pendampingan2),
+    penyisihan: normalizeDateRange(raw?.penyisihan, def.penyisihan),
+    final: normalizeDateRange(rawFinal, def.final),
+    penganugerahan: normalizeAwardingSchedule(raw?.penganugerahan, def.penganugerahan)
   };
 }
 

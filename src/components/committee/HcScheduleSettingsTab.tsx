@@ -258,8 +258,8 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
 
   const updatePendampinganField = (
     periodKey: 'periode1' | 'periode2',
-    phaseKey: 'pendampingan1' | 'pendampingan2',
-    field: 'startDate' | 'endDate',
+    phaseKey: 'registrasi' | 'risalah8Step' | 'pendampingan1' | 'pendampingan2' | 'penyisihan' | 'final',
+    field: 'startDate' | 'endDate' | 'note',
     value: string
   ) => {
     setDraft(prev => ({
@@ -277,6 +277,59 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
     }));
     setValidationError(null);
     setFeedback(null);
+  };
+
+  const updateAwardingField = (
+    periodKey: 'periode1' | 'periode2',
+    patch: Partial<PeriodPendampinganSchedule['penganugerahan']>
+  ) => {
+    setDraft(prev => {
+      const current = prev.pendampinganSchedules[periodKey].penganugerahan;
+      const next = { ...current, ...patch };
+      // Allow 1-day event cleanly: if user sets startDate and endDate is empty or earlier, sync endDate
+      if (patch.startDate && (!next.endDate || next.endDate < patch.startDate)) {
+        next.endDate = patch.startDate;
+      }
+      return {
+        ...prev,
+        pendampinganSchedules: {
+          ...prev.pendampinganSchedules,
+          [periodKey]: {
+            ...prev.pendampinganSchedules[periodKey],
+            penganugerahan: next
+          }
+        }
+      };
+    });
+    setValidationError(null);
+    setFeedback(null);
+  };
+
+  const handleApplyAwardingToBothPeriods = (sourcePeriodKey: 'periode1' | 'periode2') => {
+    setDraft(prev => {
+      const sourceAwarding = {
+        ...prev.pendampinganSchedules[sourcePeriodKey].penganugerahan,
+        isCombinedPeriods: true
+      };
+      return {
+        ...prev,
+        pendampinganSchedules: {
+          periode1: {
+            ...prev.pendampinganSchedules.periode1,
+            penganugerahan: { ...sourceAwarding }
+          },
+          periode2: {
+            ...prev.pendampinganSchedules.periode2,
+            penganugerahan: { ...sourceAwarding }
+          }
+        }
+      };
+    });
+    setValidationError(null);
+    setFeedback({
+      type: 'success',
+      text: 'Jadwal Penganugerahan (Awarding) telah disalin ke Periode 1 & Periode 2. Klik "Simpan Jadwal & Notif WA" untuk menyimpan.'
+    });
   };
 
   const updateMainEventField = (
@@ -298,6 +351,12 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
       candidate.pendampinganSchedules.periode2
     ];
     for (const p of periods) {
+      if (p.registrasi?.startDate && p.registrasi?.endDate && p.registrasi.endDate < p.registrasi.startDate) {
+        return `Tanggal selesai Sesi Registrasi (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
+      }
+      if (p.risalah8Step?.startDate && p.risalah8Step?.endDate && p.risalah8Step.endDate < p.risalah8Step.startDate) {
+        return `Tanggal selesai Risalah 8-Step (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
+      }
       if (!p.pendampingan1.startDate || !p.pendampingan1.endDate) {
         return `Tanggal mulai dan akhir Pendampingan 1 (${p.periode}) wajib diisi.`;
       }
@@ -309,6 +368,27 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
       }
       if (p.pendampingan2.endDate < p.pendampingan2.startDate) {
         return `Tanggal selesai Pendampingan 2 (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
+      }
+      if (!p.penyisihan?.startDate || !p.penyisihan?.endDate) {
+        return `Tanggal mulai dan akhir Penyisihan (${p.periode}) wajib diisi.`;
+      }
+      if (p.penyisihan.endDate < p.penyisihan.startDate) {
+        return `Tanggal selesai Penyisihan (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
+      }
+      if (!p.final?.startDate || !p.final?.endDate) {
+        return `Tanggal mulai dan akhir Presentasi Final (${p.periode}) wajib diisi.`;
+      }
+      if (p.final.endDate < p.final.startDate) {
+        return `Tanggal selesai Presentasi Final (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
+      }
+      if (p.penganugerahan?.mode === 'SCHEDULED') {
+        if (!p.penganugerahan.startDate) {
+          return `Tanggal mulai Penganugerahan (${p.periode}) wajib diisi pada mode "Tetapkan Tanggal", atau pilih mode TBA.`;
+        }
+        const effectiveEnd = p.penganugerahan.endDate || p.penganugerahan.startDate;
+        if (effectiveEnd < p.penganugerahan.startDate) {
+          return `Tanggal selesai Penganugerahan (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
+        }
       }
     }
 
@@ -777,6 +857,72 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
         </div>
 
         <div className="space-y-3">
+          {/* Sesi Registrasi & Risalah 8-Step */}
+          <div className="rounded-xl border border-[#E8E1EF] bg-white p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-[#241B2B]">
+                Sesi Registrasi &amp; Risalah 8-Step
+              </span>
+              <span className="text-[10.5px] font-bold text-[#4B1C75] bg-[#F1EAF8] px-2 py-0.5 rounded-full">
+                Tahap Persiapan
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label className="block space-y-1">
+                <span className="text-[10.5px] font-semibold text-[#756B7D]">
+                  Mulai Registrasi
+                </span>
+                <input
+                  type="date"
+                  value={sched.registrasi?.startDate || ''}
+                  onChange={e =>
+                    updatePendampinganField(periodKey, 'registrasi', 'startDate', e.target.value)
+                  }
+                  className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[10.5px] font-semibold text-[#756B7D]">
+                  Akhir Registrasi
+                </span>
+                <input
+                  type="date"
+                  value={sched.registrasi?.endDate || ''}
+                  onChange={e =>
+                    updatePendampinganField(periodKey, 'registrasi', 'endDate', e.target.value)
+                  }
+                  className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[10.5px] font-semibold text-[#756B7D]">
+                  Mulai Risalah 8-Step
+                </span>
+                <input
+                  type="date"
+                  value={sched.risalah8Step?.startDate || ''}
+                  onChange={e =>
+                    updatePendampinganField(periodKey, 'risalah8Step', 'startDate', e.target.value)
+                  }
+                  className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[10.5px] font-semibold text-[#756B7D]">
+                  Akhir Risalah 8-Step
+                </span>
+                <input
+                  type="date"
+                  value={sched.risalah8Step?.endDate || ''}
+                  onChange={e =>
+                    updatePendampinganField(periodKey, 'risalah8Step', 'endDate', e.target.value)
+                  }
+                  className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
+                />
+              </label>
+            </div>
+          </div>
+
           {/* Pendampingan 1 */}
           <div className="rounded-xl border border-[#E8E1EF] bg-white p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -850,6 +996,260 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
                   className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
                 />
               </label>
+            </div>
+          </div>
+
+          {/* Penyisihan (Masa Penjurian — Lock Submit & Approve) */}
+          <div className="rounded-xl border border-[#FECDD3] bg-[#FFF5F7] p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-[#9F1239]">
+                Penyisihan (Masa Penjurian)
+              </span>
+              <span className="text-[10.5px] font-bold text-[#BE123C] bg-white border border-[#FECDD3] px-2 py-0.5 rounded-full">
+                Kunci Submit &amp; Approve
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label className="block space-y-1">
+                <span className="text-[10.5px] font-semibold text-[#9F1239]/80">
+                  Tanggal Mulai (Mulai Dikunci)
+                </span>
+                <input
+                  type="date"
+                  value={sched.penyisihan.startDate}
+                  onChange={e =>
+                    updatePendampinganField(periodKey, 'penyisihan', 'startDate', e.target.value)
+                  }
+                  className="w-full h-9 rounded-lg border border-[#FECDD3] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#BE123C] focus:ring-2 focus:ring-[#BE123C]/20"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[10.5px] font-semibold text-[#9F1239]/80">
+                  Tanggal Selesai Penyisihan
+                </span>
+                <input
+                  type="date"
+                  value={sched.penyisihan.endDate}
+                  onChange={e =>
+                    updatePendampinganField(periodKey, 'penyisihan', 'endDate', e.target.value)
+                  }
+                  className="w-full h-9 rounded-lg border border-[#FECDD3] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#BE123C] focus:ring-2 focus:ring-[#BE123C]/20"
+                />
+              </label>
+            </div>
+            <p className="text-[10.5px] text-[#9F1239]/85 leading-relaxed">
+              Mulai tanggal ini, Circle tidak dapat lagi Submit/Ganti Risalah dan Fasilitator tidak dapat Approve/Revisi karena sudah masuk masa penjurian.
+            </p>
+          </div>
+
+          {/* Presentasi Final (Penjurian Final Makalah) */}
+          <div className="rounded-xl border border-[#DDD6FE] bg-[#F5F3FF]/60 p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-[#4C1D95]">
+                Presentasi Final
+              </span>
+              <span className="text-[10.5px] font-bold text-[#5B21B6] bg-white border border-[#DDD6FE] px-2 py-0.5 rounded-full">
+                Penjurian Final Makalah
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label className="block space-y-1">
+                <span className="text-[10.5px] font-semibold text-[#4C1D95]/80">
+                  Tanggal Mulai Presentasi Final
+                </span>
+                <input
+                  type="date"
+                  value={sched.final.startDate}
+                  onChange={e =>
+                    updatePendampinganField(periodKey, 'final', 'startDate', e.target.value)
+                  }
+                  className="w-full h-9 rounded-lg border border-[#DDD6FE] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[10.5px] font-semibold text-[#4C1D95]/80">
+                  Tanggal Selesai Presentasi Final
+                </span>
+                <input
+                  type="date"
+                  value={sched.final.endDate}
+                  onChange={e =>
+                    updatePendampinganField(periodKey, 'final', 'endDate', e.target.value)
+                  }
+                  className="w-full h-9 rounded-lg border border-[#DDD6FE] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20"
+                />
+              </label>
+            </div>
+            <label className="block space-y-1">
+              <span className="text-[10.5px] font-semibold text-[#4C1D95]/80">
+                Keterangan Singkat Presentasi Final
+              </span>
+              <input
+                type="text"
+                value={sched.final.note || ''}
+                onChange={e =>
+                  updatePendampinganField(periodKey, 'final', 'note', e.target.value)
+                }
+                placeholder="Penjurian final makalah & presentasi. Penganugerahan dilaksanakan di lain waktu."
+                className="w-full h-9 rounded-lg border border-[#DDD6FE] bg-white px-2.5 text-xs text-[#241B2B] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20"
+              />
+            </label>
+          </div>
+
+          {/* Penganugerahan (Awarding — Terpisah dari Presentasi Final, mendukung mode TBA) */}
+          <div
+            id={periodKey === 'periode1' ? 'awarding-schedule-section' : undefined}
+            className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3.5 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-[#92400E]">
+                Penganugerahan (Awarding)
+              </span>
+              <span className="text-[10.5px] font-bold text-[#B45309] bg-white border border-[#FDE68A] px-2 py-0.5 rounded-full">
+                Piala, Sertifikat &amp; Hadiah
+              </span>
+            </div>
+
+            {/* Mode Jadwal Radio / Toggle */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  updateAwardingField(periodKey, {
+                    mode: 'SCHEDULED',
+                    startDate: sched.penganugerahan.startDate || '2027-09-10',
+                    endDate:
+                      sched.penganugerahan.endDate ||
+                      sched.penganugerahan.startDate ||
+                      '2027-09-10'
+                  })
+                }
+                className={`rounded-lg border px-3 py-2 text-left text-[11px] font-bold transition-colors cursor-pointer ${
+                  sched.penganugerahan.mode === 'SCHEDULED'
+                    ? 'border-[#D97706] bg-[#FEF3C7] text-[#78350F]'
+                    : 'border-[#FDE68A] bg-white text-[#92400E]/80 hover:bg-[#FEF3C7]/40'
+                }`}
+              >
+                Tetapkan Tanggal
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  updateAwardingField(periodKey, {
+                    mode: 'TBA'
+                  })
+                }
+                className={`rounded-lg border px-3 py-2 text-left text-[11px] font-bold transition-colors cursor-pointer ${
+                  sched.penganugerahan.mode === 'TBA'
+                    ? 'border-[#D97706] bg-[#FEF3C7] text-[#78350F]'
+                    : 'border-[#FDE68A] bg-white text-[#92400E]/80 hover:bg-[#FEF3C7]/40'
+                }`}
+              >
+                Dilaksanakan di Lain Waktu (TBA)
+              </button>
+            </div>
+
+            {sched.penganugerahan.mode === 'SCHEDULED' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <label className="block space-y-1">
+                  <span className="text-[10.5px] font-semibold text-[#92400E]/80">
+                    Tanggal Mulai Awarding
+                  </span>
+                  <input
+                    type="date"
+                    value={sched.penganugerahan.startDate}
+                    onChange={e =>
+                      updateAwardingField(periodKey, { startDate: e.target.value })
+                    }
+                    className="w-full h-9 rounded-lg border border-[#FDE68A] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#D97706] focus:ring-2 focus:ring-[#D97706]/20"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[10.5px] font-semibold text-[#92400E]/80">
+                    Tanggal Selesai (boleh sama = 1 hari)
+                  </span>
+                  <input
+                    type="date"
+                    value={sched.penganugerahan.endDate}
+                    onChange={e =>
+                      updateAwardingField(periodKey, { endDate: e.target.value })
+                    }
+                    className="w-full h-9 rounded-lg border border-[#FDE68A] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#D97706] focus:ring-2 focus:ring-[#D97706]/20"
+                  />
+                </label>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-dashed border-[#FCD34D] bg-white/80 px-3 py-2 text-[11px] text-[#92400E]">
+                Mode <strong>TBA / Di Lain Waktu</strong> aktif: tanggal tidak wajib diisi. Semua role akan melihat label <strong>Jadwal Menyusul (Dilaksanakan di Lain Waktu)</strong>.
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label className="block space-y-1">
+                <span className="text-[10.5px] font-semibold text-[#92400E]/80">
+                  Waktu Acara (opsional)
+                </span>
+                <input
+                  type="text"
+                  value={sched.penganugerahan.timeLabel || ''}
+                  onChange={e =>
+                    updateAwardingField(periodKey, { timeLabel: e.target.value })
+                  }
+                  placeholder="08.00 – 12.20 WIB"
+                  className="w-full h-9 rounded-lg border border-[#FDE68A] bg-white px-2.5 text-xs text-[#241B2B] focus:outline-none focus:border-[#D97706] focus:ring-2 focus:ring-[#D97706]/20"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[10.5px] font-semibold text-[#92400E]/80">
+                  Lokasi / Tempat (opsional)
+                </span>
+                <input
+                  type="text"
+                  value={sched.penganugerahan.location || ''}
+                  onChange={e =>
+                    updateAwardingField(periodKey, { location: e.target.value })
+                  }
+                  placeholder="Puncak Konvensi AICON 2027"
+                  className="w-full h-9 rounded-lg border border-[#FDE68A] bg-white px-2.5 text-xs text-[#241B2B] focus:outline-none focus:border-[#D97706] focus:ring-2 focus:ring-[#D97706]/20"
+                />
+              </label>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-[10.5px] font-semibold text-[#92400E]/80">
+                Catatan / Informasi Penganugerahan
+              </span>
+              <textarea
+                rows={2}
+                value={sched.penganugerahan.note || ''}
+                onChange={e =>
+                  updateAwardingField(periodKey, { note: e.target.value })
+                }
+                placeholder="Penganugerahan gabungan Periode 1 & Periode 2 — piala, sertifikat, dan uang pembinaan."
+                className="w-full rounded-lg border border-[#FDE68A] bg-white px-2.5 py-2 text-xs text-[#241B2B] focus:outline-none focus:border-[#D97706] focus:ring-2 focus:ring-[#D97706]/20"
+              />
+            </label>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#FDE68A]/80">
+              <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-[#78350F] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(sched.penganugerahan.isCombinedPeriods)}
+                  onChange={e =>
+                    updateAwardingField(periodKey, { isCombinedPeriods: e.target.checked })
+                  }
+                  className="rounded border-[#D97706] text-[#D97706] focus:ring-[#D97706]"
+                />
+                <span>Acara puncak gabungan Periode 1 &amp; Periode 2</span>
+              </label>
+
+              <button
+                type="button"
+                onClick={() => handleApplyAwardingToBothPeriods(periodKey)}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#F59E0B] bg-white hover:bg-[#FEF3C7] px-2.5 py-1 text-[10.5px] font-bold text-[#92400E] transition-colors cursor-pointer"
+              >
+                <span>Terapkan ke Periode 1 &amp; Periode 2</span>
+              </button>
             </div>
           </div>
         </div>

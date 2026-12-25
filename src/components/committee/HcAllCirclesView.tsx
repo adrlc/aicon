@@ -35,6 +35,8 @@ import {
 interface HcAllCirclesViewProps {
   circles: GasReviewerCircleItem[];
   availablePicUnits: string[];
+  selectedUnitFilter?: string;
+  onUnitFilterChange?: (unit: string) => void;
   settings: HcQccSettings;
   copiedPid: string | null;
   initialStepFilter?: StepBucketKey | 'ALL';
@@ -49,6 +51,8 @@ const PAGE_SIZE = 10;
 export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
   circles,
   availablePicUnits,
+  selectedUnitFilter,
+  onUnitFilterChange,
   settings,
   copiedPid,
   initialStepFilter = 'ALL',
@@ -58,7 +62,12 @@ export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
   onNotice
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [unitFilter, setUnitFilter] = useState<string>('ALL');
+  const [localUnitFilter, setLocalUnitFilter] = useState<string>(selectedUnitFilter ?? 'ALL');
+  const unitFilter = selectedUnitFilter !== undefined ? selectedUnitFilter : localUnitFilter;
+  const setUnitFilter = (next: string) => {
+    setLocalUnitFilter(next);
+    onUnitFilterChange?.(next);
+  };
   const [statusFilter, setStatusFilter] = useState<'ALL' | CircleHealthStatus>('ALL');
   const [stepFilter, setStepFilter] = useState<'ALL' | StepBucketKey>(initialStepFilter);
   const [monthFilter, setMonthFilter] = useState<string>('ALL');

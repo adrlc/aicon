@@ -57,18 +57,24 @@ import {
   type StepProgressMetrics
 } from '../common/RisalahStepProgress';
 import {
+  ABSTRAK_APPROVAL_LOCK_MESSAGE,
+  ABSTRAK_STEP_NUMBER,
   type CircleCompletionStatus,
   type CircleCompletionStatusResult,
   type DocumentTypeGroup,
+  buildAbstrakReviewStepLabel,
+  calculateAverageProgressPct,
+  evaluateAbstrakWorkflow,
   evaluateCircleCompletionStatus,
   evaluateFacilitatorEightStepWorkflow,
   formatDateShortId,
+  formatProgressPct,
   formatDateTimeId,
   formatFileSize,
+  isAbstrakDocument,
   normalizeGasReviews
 } from '../../utils/risalahDocumentVersioning';
 import { CircleUser } from '../../types/circle';
-import { type CanonicalStepFilter } from '../../types/risalahDomain';
 import {
   gasChangePassword,
   gasGetReviewerCircles,
@@ -89,13 +95,20 @@ import {
 import { normalizeFacilitatorEmpKey } from '../../services/facilitatorReassignmentService';
 import type { RisalahFullVersionRecord } from '../../types/risalahFullVersion';
 import { loadFullVersionsReadOnlyForCircle } from '../../services/risalahFullVersionStore';
-import type { HcQccSettings } from '../../types/hcSettings';
+import { getJudgingLockStatus, type HcQccSettings } from '../../types/hcSettings';
 import {
   loadHcQccSettings,
   readLocalHcSettings,
   subscribeHcQccSettings
 } from '../../services/hcSettingsService';
-import { evaluateCircleHealth } from '../committee/circleHealthUtils';
+import {
+  evaluateCircleHealth,
+  evaluateDelayedBottleneckDistribution,
+  type CircleHealthEvaluation,
+  type CircleHealthStatus
+} from '../committee/circleHealthUtils';
+import { DelayedBottleneckCard } from '../common/DelayedBottleneckCard';
+import { ProgramScheduleTimeline } from '../common/ProgramScheduleTimeline';
 import { RisalahFullVersionPanel } from '../circle/RisalahFullVersionPanel';
 
 interface ReviewerDashboardProps {
@@ -173,8 +186,9 @@ function isPptFile(fileName: string, mimeType: string): boolean {
 function countUploadedSteps(files: GasEvidenceFile[]): number {
   const set = new Set<number>();
   files.forEach(f => {
-    const s = Number(f.step || 1);
-    if (s >= 1 && s <= 8) set.add(s);
+    if (isAbstrakDocument(f)) return;
+    const s = Number(f.step);
+    if (Number.isInteger(s) && s >= 1 && s <= 8) set.add(s);
   });
   return set.size;
 }
@@ -205,8 +219,12 @@ function readFacilitatorUrlState(): {
   const params = new URLSearchParams(window.location.search);
   const rawCircle = (params.get('circle') || '').trim();
   const rawTab = (params.get('tab') || '').trim();
-  const rawStep = Number(params.get('step') || '1');
-  const step = Number.isInteger(rawStep) && rawStep >= 1 && rawStep <= 8 ? rawStep : 1;
+  const rawStepParam = (params.get('step') || '1').trim().toLowerCase();
+  const rawStep = rawStepParam === 'abstrak' ? ABSTRAK_STEP_NUMBER : Number(rawStepParam);
+  const step =
+    rawStep === ABSTRAK_STEP_NUMBER || (Number.isInteger(rawStep) && rawStep >= 1 && rawStep <= 8)
+      ? rawStep
+      : 1;
   const tab: ReviewerTab = rawTab === 'data-circle' || rawCircle ? 'data-circle' : 'overview';
   return {
     tab,
@@ -226,7 +244,9 @@ function syncFacilitatorUrl(
     params.set('tab', 'data-circle');
     if (circlePid) {
       params.set('circle', circlePid);
-      if (step >= 1 && step <= 8) {
+      if (step === ABSTRAK_STEP_NUMBER) {
+        params.set('step', 'abstrak');
+      } else if (step >= 1 && step <= 8) {
         params.set('step', String(step));
       }
     }
@@ -415,7 +435,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const [detailPid, setDetailPid] = useState<string | null>(initialUrlState.circlePid);
   const [searchQuery, setSearchQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
-  const [statusFilter, setStatusFilter] = useState<CanonicalStepFilter>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | CircleHealthStatus>('ALL');
   const [sortBy, setSortBy] = useState<'progress_desc' | 'progress_asc' | 'name_asc' | 'id_asc'>('progress_desc');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -439,7 +459,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [submittingStep, setSubmittingStep] = useState<number | null>(null);
 
-  // Load & subscribe to HC Pendampingan schedule so Status Progres (Selesai / On Track / Terlambat) stays synced
+  // Load & subscribe in real-time to HC official schedule so Timeline & Status Progres stay synced across tabs/devices
   useEffect(() => {
     let active = true;
     void loadHcQccSettings().then(result => {
@@ -653,8 +673,11 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
   // Smooth scroll to target step when navigating from "Menunggu Review" CTA
   useEffect(() => {
-    if (activeTab !== 'data-circle' || !detailPid || !focusStepTarget) return;
-    if (focusStepTarget >= 1 && focusStepTarget <= 8) {
+    if (activeTab !== 'data-circle' || !detailPid || focusStepTarget === null) return;
+    if (
+      focusStepTarget === ABSTRAK_STEP_NUMBER ||
+      (focusStepTarget >= 1 && focusStepTarget <= 8)
+    ) {
       setActiveFacStep(focusStepTarget);
     }
     const timer = window.setTimeout(() => {
@@ -779,6 +802,24 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     [circleEvaluationsByPid]
   );
 
+  const circleHealthByPid = useMemo(() => {
+    const map = new Map<string, CircleHealthEvaluation>();
+    circles.forEach(c => {
+      map.set(c.participation.participationId, evaluateCircleHealth(c, hcSettings));
+    });
+    return map;
+  }, [circles, hcSettings]);
+
+  const getCircleHealth = useCallback(
+    (circle: GasReviewerCircleItem): CircleHealthEvaluation => {
+      return (
+        circleHealthByPid.get(circle.participation.participationId) ||
+        evaluateCircleHealth(circle, hcSettings)
+      );
+    },
+    [circleHealthByPid, hcSettings]
+  );
+
   const filteredCircles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = circles.filter(item => {
@@ -787,32 +828,8 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         return false;
       }
       if (statusFilter !== 'ALL') {
-        const evalRes = getCircleEval(item);
-        if (statusFilter === 'BELUM_SUBMIT' && evalRes.canonicalStatus !== 'BELUM_SUBMIT') {
-          return false;
-        }
-        if (statusFilter === 'BELUM_APPROVE' && evalRes.canonicalStatus !== 'BELUM_APPROVE') {
-          return false;
-        }
-        if (
-          statusFilter === 'BELUM_DIREVIEW' &&
-          !(
-            evalRes.canonicalStatus === 'BELUM_APPROVE' &&
-            evalRes.canonicalSubStatus === 'BELUM_DIREVIEW'
-          )
-        ) {
-          return false;
-        }
-        if (
-          statusFilter === 'REVISI' &&
-          !(
-            evalRes.canonicalStatus === 'BELUM_APPROVE' &&
-            evalRes.canonicalSubStatus === 'REVISI'
-          )
-        ) {
-          return false;
-        }
-        if (statusFilter === 'APPROVED' && evalRes.canonicalStatus !== 'APPROVED') {
+        const health = getCircleHealth(item);
+        if (health.status !== statusFilter) {
           return false;
         }
       }
@@ -841,7 +858,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         String(b.participation.circleId || '')
       );
     });
-  }, [circles, searchQuery, departmentFilter, statusFilter, sortBy, getCircleEval]);
+  }, [circles, searchQuery, departmentFilter, statusFilter, sortBy, getCircleEval, getCircleHealth]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -864,11 +881,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     []
   );
 
-  // Facilitator Overview model: consumes the exact same authoritative circleEvaluationsByPid as Data Circle
+  // Facilitator Overview model: consumes the exact same authoritative circleHealthByPid & circleEvaluationsByPid as Data Circle
   const facilitatorOverviewData = useMemo(() => {
     type FacOverviewItem = {
       circle: GasReviewerCircleItem;
       category: CircleCompletionStatus;
+      healthStatus: CircleHealthStatus;
       priorityRank: number;
       stepsDone: number;
       currentStepLabel: string;
@@ -916,8 +934,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     let progressSelesaiCount = 0;
     let progressOnTrackCount = 0;
     let progressTerlambatCount = 0;
-    let totalPct = 0;
-    let totalApprovedPct = 0;
+    const circleProgressValues: number[] = [];
 
     const priorityActionItems: FacPriorityActionItem[] = [];
 
@@ -927,14 +944,13 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       const stepMetrics = computeStepProgressMetrics(stepItems);
       const stepsDone = stepMetrics.approvedCount;
       const progressPct = evalRes.progressPct;
-      const approvedPct = Math.round((stepMetrics.approvedCount / 8) * 100);
-      totalPct += progressPct;
-      totalApprovedPct += approvedPct;
+      const approvedPct = evalRes.progressPct;
+      circleProgressValues.push(progressPct);
       totalSubmittedSteps += stepMetrics.submittedCount;
       totalApprovedSteps += stepMetrics.approvedCount;
       totalNotSubmittedSteps += stepMetrics.notSubmittedCount;
 
-      const health = evaluateCircleHealth(circle, hcSettings);
+      const health = getCircleHealth(circle);
       if (health.status === 'SELESAI') {
         progressSelesaiCount += 1;
       } else if (health.status === 'TERLAMBAT') {
@@ -953,13 +969,19 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       }
 
       // Mutually-exclusive per-Circle bottleneck classification:
-      // Total === Approved (8/8) + Review (awaiting facilitator) + Revisi (returned to circle) + Belum Submit (waiting circle upload)
-      if (stepMetrics.isAllApproved) {
+      // Total === Selesai (8/8 + Abstrak Approved) + Review + Revisi + Belum Submit
+      if (evalRes.isFinalized) {
         approvedCircleCount += 1;
-      } else if (stepMetrics.awaitingReviewCount > 0) {
+      } else if (
+        stepMetrics.awaitingReviewCount > 0 ||
+        (stepMetrics.isAllApproved && evalRes.abstrak.status === 'MENUNGGU_REVIEW')
+      ) {
         belumApproveCount += 1;
         belumDireviewCount += 1;
-      } else if (stepMetrics.revisionCount > 0) {
+      } else if (
+        stepMetrics.revisionCount > 0 ||
+        (stepMetrics.isAllApproved && evalRes.abstrak.status === 'PERLU_REVISI')
+      ) {
         belumApproveCount += 1;
         revisiCount += 1;
       } else {
@@ -1024,32 +1046,55 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         });
       });
 
+      // 2b. Perlu Review Abstrak: ketika seluruh Step 1-8 sudah Lulus Approve dan Abstrak menunggu review
+      if (evalRes.abstrak.isEightStepsAllApproved && evalRes.abstrak.status === 'MENUNGGU_REVIEW') {
+        const activeAbstrak = evalRes.abstrak.activeVersion;
+        priorityActionItems.push({
+          id: `${circle.participation.participationId}-review-abstrak`,
+          participationId: circle.participation.participationId,
+          circleName: circle.participation.circleNameSnapshot,
+          step: ABSTRAK_STEP_NUMBER,
+          stepTitle: 'Abstrak (Finalisasi QCC)',
+          actionType: 'PERLU_REVIEW',
+          statusLabel: 'Perlu Review',
+          reason: `Seluruh Step 1–8 telah Lulus Approve. Dokumen Abstrak${activeAbstrak ? ` (${activeAbstrak.versionTag})` : ''} menunggu review & persetujuan Fasilitator agar status Circle menjadi Selesai.`,
+          priorityRank: 2,
+          uploadedAtMs: activeAbstrak ? parseValidTimestampMs(activeAbstrak.uploadedAt) : null
+        });
+      }
+
       const firstIncompleteStep = evalRes.workflow.steps.find(
         stepItem => stepItem.facState.status !== 'LULUS_REVIEW'
       );
       const currentStepLabel = firstIncompleteStep
         ? `Step ${firstIncompleteStep.step} dari 8`
-        : 'Selesai (8 dari 8)';
+        : evalRes.isFinalized
+          ? 'Selesai (8/8 + Abstrak)'
+          : `Finalisasi Abstrak (${evalRes.abstrak.label})`;
+
+      const healthPriorityRank =
+        health.status === 'TERLAMBAT' ? 1 : health.status === 'ON_TRACK' ? 2 : 3;
 
       return {
         circle,
         category: evalRes.status,
-        priorityRank: evalRes.priorityRank,
+        healthStatus: health.status,
+        priorityRank: healthPriorityRank,
         stepsDone,
         currentStepLabel,
         progressPct,
         approvedPct,
         stepItems,
         stepMetrics,
-        badgeLabel: evalRes.label,
-        badgeCls: evalRes.badgeClass,
-        statusTitle: evalRes.statusTitle,
+        badgeLabel: health.label,
+        badgeCls: health.badgeCls,
+        statusTitle: health.reason,
         latestActivityMs,
         awaitingSteps
       };
     });
 
-    // Dynamic urgency sorting: Belum Submit / Terlambat (1) -> Belum Direview (2) -> Revisi (3) -> On-Track (4) -> Approved (5)
+    // Synchronized status sorting: Terlambat (1) -> On Track (2) -> Selesai (3), then highest progress
     items.sort((a, b) => {
       if (a.priorityRank !== b.priorityRank) {
         return a.priorityRank - b.priorityRank;
@@ -1067,16 +1112,65 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
     priorityActionItems.sort((a, b) => {
       if (a.priorityRank !== b.priorityRank) return a.priorityRank - b.priorityRank;
-      if (a.uploadedAtMs !== null && b.uploadedAtMs !== null && a.uploadedAtMs !== b.uploadedAtMs) {
-        return a.uploadedAtMs - b.uploadedAtMs;
-      }
-      if (a.step !== b.step) return a.step - b.step;
-      return a.circleName.localeCompare(b.circleName);
+      const circleCmp = a.circleName.localeCompare(b.circleName);
+      if (circleCmp !== 0) return circleCmp;
+      const stepOrderA = a.step === ABSTRAK_STEP_NUMBER ? 99 : a.step;
+      const stepOrderB = b.step === ABSTRAK_STEP_NUMBER ? 99 : b.step;
+      return stepOrderA - stepOrderB;
     });
 
+    // Group priority items per Circle (1 kelompok = 1 Circle, dengan Step 1..8 berurutan)
+    const groupedMap = new Map<
+      string,
+      {
+        participationId: string;
+        circleName: string;
+        highestPriorityRank: number;
+        hasTerlambat: boolean;
+        items: FacPriorityActionItem[];
+      }
+    >();
+    priorityActionItems.forEach(item => {
+      if (!groupedMap.has(item.participationId)) {
+        groupedMap.set(item.participationId, {
+          participationId: item.participationId,
+          circleName: item.circleName,
+          highestPriorityRank: item.priorityRank,
+          hasTerlambat: item.actionType === 'TERLAMBAT',
+          items: []
+        });
+      }
+      const grp = groupedMap.get(item.participationId)!;
+      if (item.priorityRank < grp.highestPriorityRank) {
+        grp.highestPriorityRank = item.priorityRank;
+      }
+      if (item.actionType === 'TERLAMBAT') {
+        grp.hasTerlambat = true;
+      }
+      grp.items.push(item);
+    });
+
+    const priorityActionGroups = Array.from(groupedMap.values())
+      .map(grp => ({
+        ...grp,
+        items: [...grp.items].sort((a, b) => {
+          const orderA = a.step === ABSTRAK_STEP_NUMBER ? 99 : a.step;
+          const orderB = b.step === ABSTRAK_STEP_NUMBER ? 99 : b.step;
+          return orderA - orderB;
+        })
+      }))
+      .sort((a, b) => {
+        if (a.highestPriorityRank !== b.highestPriorityRank) {
+          return a.highestPriorityRank - b.highestPriorityRank;
+        }
+        return a.circleName.localeCompare(b.circleName);
+      });
+
     const total = circles.length;
-    const avgProgress = total > 0 ? Math.round(totalPct / total) : 0;
-    const avgApprovedProgress = total > 0 ? Math.round(totalApprovedPct / total) : 0;
+    const avgProgress = calculateAverageProgressPct(circleProgressValues);
+    const avgApprovedProgress = avgProgress;
+
+    const delayedBottleneck = evaluateDelayedBottleneckDistribution(circles, hcSettings);
 
     return {
       stats: {
@@ -1104,10 +1198,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         avgProgress,
         avgApprovedProgress
       },
+      delayedBottleneck,
       items,
-      priorityActionItems
+      priorityActionItems,
+      priorityActionGroups
     };
-  }, [circles, getCircleEval, getCircleStepItems, hcSettings]);
+  }, [circles, getCircleEval, getCircleHealth, getCircleStepItems, hcSettings]);
 
   const openOverview = () => {
     setActiveTab('overview');
@@ -1124,8 +1220,11 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     const isSwitchingCircle = detailPid !== pid;
     setSelectedPid(pid);
     setDetailPid(pid);
-    if (focusStep && focusStep >= 1 && focusStep <= 8) {
-      setActiveFacStep(focusStep);
+    const hasValidFocusStep =
+      focusStep !== undefined &&
+      (focusStep === ABSTRAK_STEP_NUMBER || (focusStep >= 1 && focusStep <= 8));
+    if (hasValidFocusStep) {
+      setActiveFacStep(focusStep!);
     } else if (isSwitchingCircle) {
       setActiveFacStep(1);
     }
@@ -1136,12 +1235,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       setHistoryGroup(null);
       setNotice(null);
     }
-    setFocusStepTarget(focusStep ?? null);
+    setFocusStepTarget(hasValidFocusStep ? focusStep! : null);
     setActiveTab('data-circle');
     setIsDataCircleSubmenuOpen(true);
     setProfileMenuOpen(false);
     setMobileStepListOpen(false);
-    if (!focusStep) {
+    if (!hasValidFocusStep) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
@@ -1171,6 +1270,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     stepNum: number
   ) => {
     if (!selectedCircle || submitting) return;
+
+    const judgingLock = getJudgingLockStatus(selectedCircle.participation.periode, hcSettings);
+    if (judgingLock.locked) {
+      setNotice(judgingLock.reason);
+      return;
+    }
 
     const normalizedRevs = normalizeGasReviews(selectedCircle.reviews);
     const facWorkflow = evaluateFacilitatorEightStepWorkflow(
@@ -1286,6 +1391,147 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         cascadedStepNumbers.length > 0
           ? `Step ${stepNum}${activeVersionTag ? ` (${activeVersionTag})` : ''} untuk ${selectedCircle.participation.circleNameSnapshot} diubah menjadi Belum Approve • Revisi. Status Step ${cascadedStepNumbers.join(', ')} otomatis dikembalikan menjadi Belum Approve • Belum Direview.`
           : `Step ${stepNum}${activeVersionTag ? ` (${activeVersionTag})` : ''} untuk ${selectedCircle.participation.circleNameSnapshot} ditandai Belum Approve • Revisi.`
+      );
+    }
+  };
+
+  const handleAbstrakDecision = async (decision: 'LULUS_REVIEW' | 'PERLU_REVISI') => {
+    if (!selectedCircle || submitting) return;
+
+    const judgingLock = getJudgingLockStatus(selectedCircle.participation.periode, hcSettings);
+    if (judgingLock.locked) {
+      setNotice(judgingLock.reason);
+      return;
+    }
+
+    const normalizedRevs = normalizeGasReviews(selectedCircle.reviews);
+    const facWorkflow = evaluateFacilitatorEightStepWorkflow(
+      selectedCircle.files,
+      normalizedRevs
+    );
+    const abstrakState = evaluateAbstrakWorkflow(
+      selectedCircle.files,
+      normalizedRevs,
+      facWorkflow
+    );
+    const activeVersion = abstrakState.activeVersion;
+
+    if (!activeVersion) {
+      setNotice('Circle belum mengunggah dokumen Abstrak.');
+      return;
+    }
+
+    // Strict business rule: Facilitator review & approval of Abstrak is LOCKED until all Step 1-8 are Lulus Approve.
+    if (!abstrakState.isEightStepsAllApproved) {
+      setNotice(ABSTRAK_APPROVAL_LOCK_MESSAGE);
+      return;
+    }
+
+    if (decision === 'LULUS_REVIEW' && abstrakState.status === 'LULUS_APPROVE') {
+      setNotice(
+        `Abstrak (${activeVersion.versionTag}) sudah berstatus Lulus Approve untuk versi ini.`
+      );
+      return;
+    }
+
+    const note = String(stepComments[ABSTRAK_STEP_NUMBER] || '').trim();
+    if (decision === 'PERLU_REVISI' && !note) {
+      const msg =
+        'Harap isi catatan revisi pada Abstrak agar Circle mengetahui bagian yang perlu diperbaiki.';
+      setStepCommentErrors(prev => ({
+        ...prev,
+        [ABSTRAK_STEP_NUMBER]: 'Catatan feedback wajib diisi saat memilih Perlu Revisi.'
+      }));
+      setNotice(msg);
+      return;
+    }
+
+    setStepCommentErrors(prev => {
+      if (!prev[ABSTRAK_STEP_NUMBER]) return prev;
+      const next = { ...prev };
+      delete next[ABSTRAK_STEP_NUMBER];
+      return next;
+    });
+
+    const stepLabel = buildAbstrakReviewStepLabel(activeVersion.versionTag);
+    setSubmitting(true);
+    setSubmittingStep(ABSTRAK_STEP_NUMBER);
+    setNotice(null);
+
+    let incomingRecords: GasReviewRecord[] = [];
+    if (isGasBackendConfigured()) {
+      const res = await gasSubmitReviewerDecision({
+        participationId: selectedCircle.participation.participationId,
+        role,
+        decision,
+        comment:
+          note ||
+          `Abstrak (${activeVersion.versionTag}) telah memperoleh Lulus Approve oleh Facilitator.`,
+        actorId: user.leaderEmployeeId || user.username,
+        actorName: displayName,
+        stepLabel
+      });
+      setSubmitting(false);
+      setSubmittingStep(null);
+
+      if (!res.ok || !res.data?.record) {
+        setNotice(res.error || 'Gagal menyimpan keputusan review Abstrak ke Google Sheets.');
+        return;
+      }
+      incomingRecords = [
+        res.data.record,
+        ...(Array.isArray(res.data.cascadedRecords) ? res.data.cascadedRecords : [])
+      ];
+    } else {
+      // Local preview fallback when GAS backend is not configured
+      const localRecord: GasReviewRecord = {
+        recordId: `REV-ABSTRAK-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        participationId: selectedCircle.participation.participationId,
+        versionId: stepLabel,
+        recordType: 'REVIEW',
+        sequence: (selectedCircle.reviews.length || 0) + 1,
+        actorRole: role,
+        actorId: user.leaderEmployeeId || user.username,
+        actorName: displayName,
+        decision,
+        comment:
+          note ||
+          `Abstrak (${activeVersion.versionTag}) telah memperoleh Lulus Approve oleh Facilitator.`,
+        timestamp: new Date().toISOString()
+      };
+      setSubmitting(false);
+      setSubmittingStep(null);
+      incomingRecords = [localRecord];
+    }
+
+    circlesFingerprintRef.current = '';
+    setCircles(prev =>
+      prev.map(c => {
+        if (c.participation.participationId !== selectedCircle.participation.participationId) {
+          return c;
+        }
+        return {
+          ...c,
+          reviews: mergeReviewRecordsIdempotent(c.reviews, incomingRecords)
+        };
+      })
+    );
+    emitStatusSyncEvent({
+      type: 'REVIEW_SUBMITTED',
+      participationId: selectedCircle.participation.participationId,
+      step: ABSTRAK_STEP_NUMBER,
+      records: incomingRecords,
+      actorRole: role
+    });
+    setStepComments(prev => ({ ...prev, [ABSTRAK_STEP_NUMBER]: '' }));
+
+    if (decision === 'LULUS_REVIEW') {
+      setNotice(
+        `Abstrak (${activeVersion.versionTag}) untuk ${selectedCircle.participation.circleNameSnapshot} berstatus Lulus Approve. Status Circle kini Selesai.`
+      );
+    } else {
+      setNotice(
+        `Abstrak (${activeVersion.versionTag}) untuk ${selectedCircle.participation.circleNameSnapshot} ditandai Perlu Revisi.`
       );
     }
   };
@@ -1666,7 +1912,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         {/* Global Notice */}
         {notice && (
           <div className="bg-[#F1EAF8] border-b border-[#DDC9EB] px-4 sm:px-6 lg:px-8 py-2.5 text-xs text-[#4B1C75]">
-            <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
+            <div className="w-full flex items-center justify-between gap-3">
               <span className="font-semibold leading-snug">{notice}</span>
               <button
                 type="button"
@@ -1690,7 +1936,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         )}
 
         {/* Main Workspace Container */}
-        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-6 lg:pb-7 space-y-4">
+        <main className="flex-1 w-full px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-6 lg:pb-7 space-y-4">
           {errorMsg ? (
             <div className="max-w-lg mx-auto rounded-2xl border border-[#FECDD3] bg-white p-8 text-center space-y-3 shadow-2xs">
               <div className="h-12 w-12 rounded-2xl bg-[#FDECEF] text-[#DC4C5A] flex items-center justify-center mx-auto">
@@ -1740,7 +1986,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setStatusFilter('ALL');
+                      setStatusFilter('ON_TRACK');
                       openDataCircleDirectory();
                     }}
                     className="text-left rounded-2xl border border-[#D8B4FE] bg-[#F3E8FF]/65 hover:border-[#8B3FC7] hover:bg-[#F3E8FF] px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
@@ -1765,7 +2011,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setStatusFilter('ALL');
+                      setStatusFilter('TERLAMBAT');
                       openDataCircleDirectory();
                     }}
                     className="text-left rounded-2xl border border-[#FECDD3] bg-[#FDECEF]/70 hover:border-[#FDA4AF] hover:bg-[#FDECEF] px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
@@ -1790,7 +2036,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setStatusFilter('APPROVED');
+                      setStatusFilter('SELESAI');
                       openDataCircleDirectory();
                     }}
                     className="text-left rounded-2xl border border-emerald-200 bg-emerald-50/60 hover:border-emerald-300 hover:bg-emerald-50 px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
@@ -1813,93 +2059,8 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                 </div>
               </section>
 
-              {/* C. Posisi Bottleneck Card (Per-Circle: Approve, Revisi, Review, Belum Submit) */}
-              {(() => {
-                const { stats } = facilitatorOverviewData;
-                const totalCircles = Math.max(0, stats.total);
-                const bottleneckItems = [
-                  {
-                    key: 'REVISI',
-                    label: 'Revisi',
-                    hint: 'Dikembalikan ke Circle',
-                    count: stats.revisi,
-                    color: '#D97706'
-                  },
-                  {
-                    key: 'REVIEW',
-                    label: 'Review',
-                    hint: 'Belum klik review risalah',
-                    count: stats.belumDireview,
-                    color: '#8B3FC7'
-                  },
-                  {
-                    key: 'BELUM_SUBMIT',
-                    label: 'Belum Submit',
-                    hint: 'Menunggu unggahan Circle',
-                    count: stats.belumSubmit,
-                    color: '#94A3B8'
-                  }
-                ];
-
-                return (
-                  <section
-                    aria-label="Posisi Bottleneck"
-                    className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <BarChart2 className="h-5 w-5 text-[#4B1C75]" />
-                        <div>
-                          <h3 className="text-[15px] font-extrabold text-[#241B2B]">
-                            Posisi Bottleneck
-                          </h3>
-                          <p className="text-[11px] text-[#756B7D]">
-                            Distribusi posisi saat ini dari {totalCircles} Circle bimbingan
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-3.5">
-                      {bottleneckItems.map(item => {
-                        const pct =
-                          totalCircles > 0
-                            ? Math.round((item.count / totalCircles) * 100)
-                            : 0;
-                        return (
-                          <div key={item.key} className="space-y-1.5">
-                            <div className="flex items-center justify-between gap-2 text-xs">
-                              <span className="flex items-center gap-2 font-semibold text-[#241B2B]">
-                                <span
-                                  className="h-2.5 w-2.5 rounded-full shrink-0"
-                                  style={{ backgroundColor: item.color }}
-                                />
-                                <span>{item.label}</span>
-                                <span className="rounded-full bg-[#F8F5FC] border border-[#E8E1EF] px-2 py-0.5 text-[10px] font-semibold text-[#756B7D]">
-                                  {item.hint}
-                                </span>
-                              </span>
-                              <span className="font-extrabold text-[#241B2B] tabular-nums">
-                                {item.count} Circle{' '}
-                                <span className="font-semibold text-[#756B7D]">({pct}%)</span>
-                              </span>
-                            </div>
-                            <div className="h-3 rounded-full bg-[#F1EAF8] overflow-hidden">
-                              <div
-                                className="h-full rounded-full transition-all duration-700"
-                                style={{
-                                  width: `${totalCircles > 0 ? Math.max(item.count > 0 ? 4 : 0, pct) : 0}%`,
-                                  backgroundColor: item.color
-                                }}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </section>
-                );
-              })()}
+              {/* C. Posisi Bottleneck Card (Khusus Circle Terlambat: Revisi, Review, Belum Submit) */}
+              <DelayedBottleneckCard distribution={facilitatorOverviewData.delayedBottleneck} />
 
               {/* Main Full-Width Vertical Sections: 1. Prioritas Tindak Lanjut -> 2. Daftar Circle Pendampingan -> 3. Progres Keseluruhan Pendampingan */}
               {circles.length === 0 ? (
@@ -1932,9 +2093,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                         >
                           Prioritas Tindak Lanjut
                         </h3>
-                        {facilitatorOverviewData.priorityActionItems.length > 0 && (
+                        {facilitatorOverviewData.priorityActionGroups.length > 0 && (
                           <span className="inline-flex items-center rounded-full bg-[#F1EAF8] px-2.5 py-0.5 text-[11px] font-bold text-[#4B1C75] tabular-nums">
-                            {facilitatorOverviewData.priorityActionItems.length} Item
+                            {facilitatorOverviewData.priorityActionGroups.length} Circle ·{' '}
+                            {facilitatorOverviewData.priorityActionItems.length} Step
                           </span>
                         )}
                       </div>
@@ -1972,64 +2134,111 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                         </div>
                       </div>
                     ) : (
-                      <div className="max-h-[360px] sm:max-h-[320px] overflow-y-auto px-4 sm:px-6 py-4 space-y-3 [scrollbar-gutter:stable] [scrollbar-width:thin] [scrollbar-color:#DDC9EB_transparent]">
-                        {facilitatorOverviewData.priorityActionItems.map(item => {
-                          const isTerlambat = item.actionType === 'TERLAMBAT';
-                          const rowAccentCls = isTerlambat
-                            ? 'border-[#FECACA] hover:border-[#DC2626] bg-[#FEF2F2]/40 hover:bg-[#FEF2F2]/75'
-                            : 'border-[#FDE68A] hover:border-[#D97706] bg-[#FEF3C7]/30 hover:bg-[#FEF3C7]/60';
-                          const stepChipCls = isTerlambat
-                            ? 'bg-[#FEE2E2] text-[#991B1B]'
-                            : 'bg-[#FEF3C7] text-[#92400E]';
-                          const statusBadgeCls = isTerlambat
-                            ? 'bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]'
-                            : 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]';
-
+                      <div className="max-h-[420px] overflow-y-auto px-4 sm:px-6 py-4 space-y-3.5 [scrollbar-gutter:stable] [scrollbar-width:thin] [scrollbar-color:#DDC9EB_transparent]">
+                        {facilitatorOverviewData.priorityActionGroups.map(group => {
+                          const firstStepItem = group.items[0];
                           return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => openCircleDetail(item.participationId, item.step)}
-                              className={`w-full min-h-[44px] text-left rounded-xl border px-3.5 sm:px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors group ${rowAccentCls}`}
+                            <div
+                              key={group.participationId}
+                              className={`rounded-2xl border overflow-hidden ${
+                                group.hasTerlambat
+                                  ? 'border-[#FECACA] bg-[#FEF2F2]/25'
+                                  : 'border-[#FDE68A] bg-[#FFFBEB]/40'
+                              }`}
                             >
-                              <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
-                                <span
-                                  className={`inline-flex items-center justify-center min-w-[60px] rounded-lg px-2.5 py-1 text-[11px] font-bold shrink-0 tabular-nums ${stepChipCls}`}
-                                >
-                                  Step {item.step}
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
-                                    <span className="text-[13px] font-extrabold text-[#241B2B] group-hover:text-[#32114E] transition-colors">
-                                      {item.circleName}
-                                    </span>
-                                    <span className="text-[#756B7D]" aria-hidden="true">
-                                      ·
-                                    </span>
-                                    <span className="text-xs font-semibold text-[#4B1C75]">
-                                      {item.stepTitle}
-                                    </span>
-                                  </div>
-                                  <p className="text-xs text-[#6B6174] mt-1 leading-relaxed">
-                                    {item.reason}
-                                  </p>
+                              {/* Header Kelompok 1 Circle */}
+                              <div className="px-4 py-3 bg-white/90 border-b border-[#E8E1EF] flex flex-wrap items-center justify-between gap-2.5">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className="text-[13.5px] font-extrabold text-[#241B2B] truncate">
+                                    {group.circleName}
+                                  </span>
+                                  <span
+                                    className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold whitespace-nowrap ${
+                                      group.hasTerlambat
+                                        ? 'bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]'
+                                        : 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]'
+                                    }`}
+                                  >
+                                    {group.hasTerlambat ? 'Terlambat' : 'Perlu Review'}
+                                  </span>
+                                  <span className="rounded-full bg-[#F1EAF8] px-2 py-0.5 text-[10.5px] font-bold text-[#4B1C75] tabular-nums whitespace-nowrap">
+                                    {group.items.length} Step Berurutan
+                                  </span>
                                 </div>
+
+                                {firstStepItem && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      openCircleDetail(firstStepItem.participationId, firstStepItem.step)
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-lg bg-[#8B3FC7] hover:bg-[#762EAA] text-white px-3 py-1.5 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                                  >
+                                    <span>
+                                      Review Mulai{' '}
+                                      {firstStepItem.step === ABSTRAK_STEP_NUMBER
+                                        ? 'Abstrak'
+                                        : `Step ${firstStepItem.step}`}
+                                    </span>
+                                    <ArrowRight className="h-3 w-3" />
+                                  </button>
+                                )}
                               </div>
 
-                              <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-0 sm:pl-2">
-                                <span
-                                  className={`inline-flex items-center justify-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold whitespace-nowrap ${statusBadgeCls}`}
-                                >
-                                  {isTerlambat ? (
-                                    <AlertTriangle className="h-3 w-3 text-[#DC2626] shrink-0" />
-                                  ) : (
-                                    <Clock className="h-3 w-3 text-[#D97706] shrink-0" />
-                                  )}
-                                  <span>{item.statusLabel}</span>
-                                </span>
-                                <ChevronRight className="h-4 w-4 text-[#756B7D] group-hover:text-[#32114E] shrink-0 transition-colors" />
+                              {/* Daftar Step Berurutan (Step 1 -> Step 8 -> Abstrak) */}
+                              <div className="divide-y divide-[#E8E1EF]/80">
+                                {group.items.map(item => {
+                                  const isTerlambat = item.actionType === 'TERLAMBAT';
+                                  const stepChipCls = isTerlambat
+                                    ? 'bg-[#FEE2E2] text-[#991B1B]'
+                                    : 'bg-[#FEF3C7] text-[#92400E]';
+                                  const statusBadgeCls = isTerlambat
+                                    ? 'bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]'
+                                    : 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]';
+
+                                  return (
+                                    <button
+                                      key={item.id}
+                                      type="button"
+                                      onClick={() => openCircleDetail(item.participationId, item.step)}
+                                      className="w-full text-left px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-white/80 transition-colors group cursor-pointer"
+                                    >
+                                      <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                                        <span
+                                          className={`inline-flex items-center justify-center min-w-[60px] rounded-lg px-2 py-1 text-[11px] font-bold shrink-0 tabular-nums ${stepChipCls}`}
+                                        >
+                                          {item.step === ABSTRAK_STEP_NUMBER
+                                            ? 'Abstrak'
+                                            : `Step ${item.step}`}
+                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                          <div className="text-xs font-bold text-[#4B1C75] group-hover:text-[#32114E]">
+                                            {item.stepTitle}
+                                          </div>
+                                          <p className="text-[11px] text-[#6B6174] mt-0.5 leading-snug">
+                                            {item.reason}
+                                          </p>
+                                        </div>
+                                      </div>
+
+                                      <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                                        <span
+                                          className={`inline-flex items-center justify-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold whitespace-nowrap ${statusBadgeCls}`}
+                                        >
+                                          {isTerlambat ? (
+                                            <AlertTriangle className="h-3 w-3 text-[#DC2626] shrink-0" />
+                                          ) : (
+                                            <Clock className="h-3 w-3 text-[#D97706] shrink-0" />
+                                          )}
+                                          <span>{item.statusLabel}</span>
+                                        </span>
+                                        <ChevronRight className="h-4 w-4 text-[#756B7D] group-hover:text-[#32114E] shrink-0 transition-colors" />
+                                      </div>
+                                    </button>
+                                  );
+                                })}
                               </div>
-                            </button>
+                            </div>
                           );
                         })}
                       </div>
@@ -2067,7 +2276,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                         (
                           {
                             circle,
-                            category,
+                            healthStatus,
                             currentStepLabel,
                             progressPct,
                             badgeLabel,
@@ -2111,20 +2320,14 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                   title={statusTitle}
                                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${badgeCls}`}
                                 >
-                                  {category === 'SELESAI' && (
-                                    <Check className="h-3 w-3 text-[#059669] shrink-0" />
+                                  {healthStatus === 'SELESAI' && (
+                                    <Check className="h-3 w-3 text-[#15803D] shrink-0" />
                                   )}
-                                  {category === 'ON_TRACK' && (
-                                    <CheckCircle2 className="h-3 w-3 text-[#9333EA] shrink-0" />
+                                  {healthStatus === 'ON_TRACK' && (
+                                    <CheckCircle2 className="h-3 w-3 text-[#4B1C75] shrink-0" />
                                   )}
-                                  {category === 'PERLU_REVIEW' && (
-                                    <Clock className="h-3 w-3 text-[#D97706] shrink-0" />
-                                  )}
-                                  {category === 'PERLU_REVISI' && (
-                                    <AlertCircle className="h-3 w-3 text-[#D97706] shrink-0" />
-                                  )}
-                                  {category === 'TERLAMBAT' && (
-                                    <AlertTriangle className="h-3 w-3 text-[#DC2626] shrink-0" />
+                                  {healthStatus === 'TERLAMBAT' && (
+                                    <AlertTriangle className="h-3 w-3 text-[#BE123C] shrink-0" />
                                   )}
                                   <span>{badgeLabel}</span>
                                 </span>
@@ -2136,7 +2339,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                     Progres 8-Step · <strong className="text-[#241B2B]">{currentStepLabel}</strong>
                                   </span>
                                   <span className="font-extrabold text-[#241B2B] tabular-nums">
-                                    {progressPct}%
+                                    {formatProgressPct(progressPct)}
                                   </span>
                                 </div>
                                 <div className="w-full h-2 rounded-full bg-[#E8E1EF] overflow-hidden">
@@ -2196,7 +2399,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                             (
                               {
                                 circle,
-                                category,
+                                healthStatus,
                                 currentStepLabel,
                                 progressPct,
                                 badgeLabel,
@@ -2248,8 +2451,8 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                           }}
                                         />
                                       </div>
-                                      <span className="w-10 text-right text-xs font-bold text-[#241B2B] tabular-nums shrink-0">
-                                        {progressPct}%
+                                      <span className="w-11 text-right text-xs font-bold text-[#241B2B] tabular-nums whitespace-nowrap shrink-0">
+                                        {formatProgressPct(progressPct)}
                                       </span>
                                     </div>
                                   </td>
@@ -2261,20 +2464,14 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                       title={statusTitle}
                                       className={`inline-flex items-center justify-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold whitespace-nowrap ${badgeCls}`}
                                     >
-                                      {category === 'SELESAI' && (
-                                        <Check className="h-3 w-3 text-[#059669] shrink-0" />
+                                      {healthStatus === 'SELESAI' && (
+                                        <Check className="h-3 w-3 text-[#15803D] shrink-0" />
                                       )}
-                                      {category === 'ON_TRACK' && (
-                                        <CheckCircle2 className="h-3 w-3 text-[#9333EA] shrink-0" />
+                                      {healthStatus === 'ON_TRACK' && (
+                                        <CheckCircle2 className="h-3 w-3 text-[#4B1C75] shrink-0" />
                                       )}
-                                      {category === 'PERLU_REVIEW' && (
-                                        <Clock className="h-3 w-3 text-[#D97706] shrink-0" />
-                                      )}
-                                      {category === 'PERLU_REVISI' && (
-                                        <AlertCircle className="h-3 w-3 text-[#D97706] shrink-0" />
-                                      )}
-                                      {category === 'TERLAMBAT' && (
-                                        <AlertTriangle className="h-3 w-3 text-[#DC2626] shrink-0" />
+                                      {healthStatus === 'TERLAMBAT' && (
+                                        <AlertTriangle className="h-3 w-3 text-[#BE123C] shrink-0" />
                                       )}
                                       <span>{badgeLabel}</span>
                                     </span>
@@ -2315,7 +2512,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                     <div className="p-4 sm:p-6 space-y-3">
                       <div className="flex items-baseline justify-between gap-3">
                         <span className="text-4xl sm:text-[42px] font-extrabold text-[#241B2B] leading-none tabular-nums">
-                          {facilitatorOverviewData.stats.avgProgress}%
+                          {formatProgressPct(facilitatorOverviewData.stats.avgProgress)}
                         </span>
                         <span className="text-xs sm:text-sm font-semibold text-[#756B7D] tabular-nums">
                           {facilitatorOverviewData.stats.total} Circle
@@ -2328,7 +2525,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                         aria-valuenow={facilitatorOverviewData.stats.avgProgress}
                         aria-valuemin={0}
                         aria-valuemax={100}
-                        aria-label={`Rata-rata progres 8-Step ${facilitatorOverviewData.stats.avgProgress}%`}
+                        aria-label={`Rata-rata progres 8-Step ${formatProgressPct(facilitatorOverviewData.stats.avgProgress)}`}
                       >
                         <div
                           className="h-full rounded-full bg-[#8B3FC7] transition-all duration-700"
@@ -2348,6 +2545,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   </section>
                 </div>
               )}
+
+              {/* Unified 5-Stage Program Timeline (Driven by HC Schedule — Read-Only for Facilitator) */}
+              <ProgramScheduleTimeline settings={hcSettings} />
             </div>
           ) : (
             /* ======================== TAB 2: DATA CIRCLE (DIRECTORY + REVIEW WORKSPACE) ======================== */
@@ -2383,16 +2583,14 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                     {/* Status Filter */}
                     <UbeSelect
                       value={statusFilter}
-                      onChange={val => setStatusFilter(val as CanonicalStepFilter)}
+                      onChange={val => setStatusFilter(val as 'ALL' | CircleHealthStatus)}
                       ariaLabel="Filter Status"
                       className="w-full"
                       options={[
                         { value: 'ALL', label: 'Semua Status' },
-                        { value: 'BELUM_SUBMIT', label: 'Belum Submit' },
-                        { value: 'BELUM_APPROVE', label: 'Belum Approve (Semua)' },
-                        { value: 'BELUM_DIREVIEW', label: 'Belum Approve • Belum Direview' },
-                        { value: 'REVISI', label: 'Belum Approve • Revisi' },
-                        { value: 'APPROVED', label: 'Approved' }
+                        { value: 'TERLAMBAT', label: 'Terlambat' },
+                        { value: 'ON_TRACK', label: 'On Track' },
+                        { value: 'SELESAI', label: 'Selesai' }
                       ]}
                     />
 
@@ -2443,6 +2641,47 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                     </div>
                   </section>
 
+                  {/* 3-Color Legend for 8-Step Risalah Progress Bar */}
+                  <div
+                    role="note"
+                    aria-label="Legenda warna status Risalah 8-Step"
+                    className="flex flex-wrap items-center gap-x-5 gap-y-2 px-1 text-xs font-medium text-[#5B5263]"
+                  >
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-[#756B7D]">
+                      Status Step Risalah:
+                    </span>
+                    <span
+                      title="Step sudah disetujui Facilitator"
+                      className="inline-flex items-center gap-2"
+                    >
+                      <span
+                        className="h-2.5 w-5 rounded-full bg-emerald-500 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="font-semibold text-[#241B2B]">Approved</span>
+                    </span>
+                    <span
+                      title="Step sudah disubmit atau disubmit ulang setelah revisi, dan belum Approved"
+                      className="inline-flex items-center gap-2"
+                    >
+                      <span
+                        className="h-2.5 w-5 rounded-full bg-amber-500 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="font-semibold text-[#241B2B]">Menunggu Review</span>
+                    </span>
+                    <span
+                      title="Step belum memiliki unggahan dari Circle"
+                      className="inline-flex items-center gap-2"
+                    >
+                      <span
+                        className="h-2.5 w-5 rounded-full bg-slate-200 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="font-semibold text-[#241B2B]">Belum Submit</span>
+                    </span>
+                  </div>
+
                   {/* Directory Empty / Cards / List */}
                   {circles.length === 0 ? (
                     <div className="rounded-2xl border border-[#E8E1EF] bg-white p-10 text-center space-y-2.5 shadow-2xs">
@@ -2483,9 +2722,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                     <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
                       {paginatedCircles.map(item => {
                         const evalRes = getCircleEval(item);
+                        const health = getCircleHealth(item);
                         const pid = item.participation.participationId;
                         const stepItems = getCircleStepItems(evalRes);
-                        const stepMetrics = computeStepProgressMetrics(stepItems);
+                        const stepMetrics = computeStepProgressMetrics(stepItems, 'circle-3state');
                         const leaderName =
                           item.leaderEmployee?.namaLengkap ||
                           item.participation.leaderEmployeeId ||
@@ -2505,36 +2745,25 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                             }}
                             className="group rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-2xs hover:border-[#8B3FC7] hover:shadow-md hover:shadow-[#4B1C75]/10 transition-all cursor-pointer flex flex-col justify-between gap-4"
                           >
-                            {/* Top Row: Circle Name + Status Pill */}
+                            {/* Top Row: Circle Name + Synchronized Overall Circle Status Pill */}
                             <div className="flex items-start justify-between gap-2">
                               <h3 className="text-[15px] font-extrabold text-[#32114E] transition-colors truncate">
                                 {item.participation.circleNameSnapshot}
                               </h3>
                               <span
-                                title={evalRes.statusTitle}
-                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold shrink-0 ${evalRes.canonicalBadgeClass}`}
+                                title={health.reason}
+                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold shrink-0 whitespace-nowrap ${health.badgeCls}`}
                               >
-                                {stepMetrics.isAllApproved && (
-                                  <Check className="h-3 w-3 text-[#15803D]" />
+                                {health.status === 'SELESAI' && (
+                                  <Check className="h-3 w-3 text-[#15803D] shrink-0" />
                                 )}
-                                {!stepMetrics.isAllApproved &&
-                                  evalRes.canonicalStatus === 'BELUM_APPROVE' &&
-                                  evalRes.canonicalSubStatus === 'BELUM_DIREVIEW' && (
-                                    <Clock className="h-3 w-3 text-[#4B1C75]" />
-                                  )}
-                                {!stepMetrics.isAllApproved &&
-                                  evalRes.canonicalStatus === 'BELUM_APPROVE' &&
-                                  evalRes.canonicalSubStatus === 'REVISI' && (
-                                    <AlertCircle className="h-3 w-3 text-[#B45309]" />
-                                  )}
-                                {stepMetrics.isAllBelumSubmit && (
-                                  <FileText className="h-3 w-3 text-[#756B7D]" />
+                                {health.status === 'ON_TRACK' && (
+                                  <CheckCircle2 className="h-3 w-3 text-[#4B1C75] shrink-0" />
                                 )}
-                                <span>
-                                  {stepMetrics.isAllApproved
-                                    ? '8/8 Approved (Selesai)'
-                                    : evalRes.canonicalLabel}
-                                </span>
+                                {health.status === 'TERLAMBAT' && (
+                                  <AlertTriangle className="h-3 w-3 text-[#BE123C] shrink-0" />
+                                )}
+                                <span>{health.label}</span>
                               </span>
                             </div>
 
@@ -2575,11 +2804,15 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                               </div>
                             </div>
 
-                            {/* Bottom Row: Shared RisalahStepProgress + Dynamic Quick Action */}
-                            <div className="space-y-3 pt-1">
+                            {/* Bottom Row: Clean 3-Color 8-Step Bar (No S1-S8 Labels, No Metrics) + Quick Action */}
+                            <div className="space-y-3">
                               <RisalahStepProgress
                                 steps={stepItems}
                                 variant="compact"
+                                colorMode="circle-3state"
+                                showStepLabels={false}
+                                hideMetricsHeader={true}
+                                showLegend={false}
                                 onSelectStep={stepNum => openCircleDetail(pid, stepNum)}
                               />
 
@@ -2608,17 +2841,53 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                     <span>Menunggu Revisi Step {stepMetrics.firstRevisionStep}</span>
                                   </button>
                                 ) : stepMetrics.isAllApproved ? (
-                                  <button
-                                    type="button"
-                                    onClick={e => {
-                                      e.stopPropagation();
-                                      openCircleDetail(pid, 8);
-                                    }}
-                                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-2 text-[11.5px] font-bold transition-colors whitespace-nowrap"
-                                  >
-                                    <span>Lihat Risalah Full Version</span>
-                                    <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                                  </button>
+                                  evalRes.isFinalized ? (
+                                    <button
+                                      type="button"
+                                      onClick={e => {
+                                        e.stopPropagation();
+                                        openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
+                                      }}
+                                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-2 text-[11.5px] font-bold transition-colors whitespace-nowrap"
+                                    >
+                                      <span>Lihat Risalah Full Version</span>
+                                      <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                                    </button>
+                                  ) : evalRes.abstrak.status === 'MENUNGGU_REVIEW' ? (
+                                    <button
+                                      type="button"
+                                      onClick={e => {
+                                        e.stopPropagation();
+                                        openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
+                                      }}
+                                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 text-[11.5px] font-bold transition-colors whitespace-nowrap"
+                                    >
+                                      <span>Review Abstrak</span>
+                                      <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                                    </button>
+                                  ) : evalRes.abstrak.status === 'PERLU_REVISI' ? (
+                                    <button
+                                      type="button"
+                                      onClick={e => {
+                                        e.stopPropagation();
+                                        openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
+                                      }}
+                                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 px-3 py-2 text-[11.5px] font-bold transition-colors whitespace-nowrap"
+                                    >
+                                      <span>Menunggu Revisi Abstrak</span>
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={e => {
+                                        e.stopPropagation();
+                                        openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
+                                      }}
+                                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] text-[#4B1C75] px-3 py-2 text-[11.5px] font-bold transition-colors whitespace-nowrap"
+                                    >
+                                      <span>Menunggu Unggah Abstrak</span>
+                                    </button>
+                                  )
                                 ) : (
                                   <button
                                     type="button"
@@ -2641,9 +2910,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                       <div className="md:hidden divide-y divide-[#E8E1EF]">
                         {paginatedCircles.map(item => {
                           const evalRes = getCircleEval(item);
+                          const health = getCircleHealth(item);
                           const pid = item.participation.participationId;
                           const stepItems = getCircleStepItems(evalRes);
-                          const stepMetrics = computeStepProgressMetrics(stepItems);
+                          const stepMetrics = computeStepProgressMetrics(stepItems, 'circle-3state');
                           const leaderName =
                             item.leaderEmployee?.namaLengkap ||
                             item.participation.leaderEmployeeId ||
@@ -2660,7 +2930,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                   openCircleDetail(pid);
                                 }
                               }}
-                              className="w-full text-left p-4 hover:bg-[#F8F5FC] active:bg-[#F1EAF8]/60 transition-colors cursor-pointer space-y-2.5"
+                              className="w-full text-left p-4 hover:bg-[#F8F5FC] active:bg-[#F1EAF8]/60 transition-colors cursor-pointer space-y-3"
                             >
                               <div className="flex items-start justify-between gap-2.5">
                                 <div className="min-w-0 flex-1">
@@ -2672,30 +2942,19 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                   </div>
                                 </div>
                                 <span
-                                  title={evalRes.statusTitle}
-                                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap shrink-0 ${evalRes.canonicalBadgeClass}`}
+                                  title={health.reason}
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap shrink-0 ${health.badgeCls}`}
                                 >
-                                  {stepMetrics.isAllApproved && (
-                                    <Check className="h-3 w-3 text-[#15803D]" />
+                                  {health.status === 'SELESAI' && (
+                                    <Check className="h-3 w-3 text-[#15803D] shrink-0" />
                                   )}
-                                  {!stepMetrics.isAllApproved &&
-                                    evalRes.canonicalStatus === 'BELUM_APPROVE' &&
-                                    evalRes.canonicalSubStatus === 'BELUM_DIREVIEW' && (
-                                      <Clock className="h-3 w-3 text-[#4B1C75]" />
-                                    )}
-                                  {!stepMetrics.isAllApproved &&
-                                    evalRes.canonicalStatus === 'BELUM_APPROVE' &&
-                                    evalRes.canonicalSubStatus === 'REVISI' && (
-                                      <AlertCircle className="h-3 w-3 text-[#B45309]" />
-                                    )}
-                                  {stepMetrics.isAllBelumSubmit && (
-                                    <FileText className="h-3 w-3 text-[#756B7D]" />
+                                  {health.status === 'ON_TRACK' && (
+                                    <CheckCircle2 className="h-3 w-3 text-[#4B1C75] shrink-0" />
                                   )}
-                                  <span>
-                                    {stepMetrics.isAllApproved
-                                      ? '8/8 Approved (Selesai)'
-                                      : evalRes.canonicalLabel}
-                                  </span>
+                                  {health.status === 'TERLAMBAT' && (
+                                    <AlertTriangle className="h-3 w-3 text-[#BE123C] shrink-0" />
+                                  )}
+                                  <span>{health.label}</span>
                                 </span>
                               </div>
 
@@ -2711,6 +2970,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                               <RisalahStepProgress
                                 steps={stepItems}
                                 variant="compact"
+                                colorMode="circle-3state"
+                                showStepLabels={false}
+                                hideMetricsHeader={true}
+                                showLegend={false}
                                 onSelectStep={stepNum => openCircleDetail(pid, stepNum)}
                               />
 
@@ -2739,17 +3002,53 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                     <span>Menunggu Revisi Step {stepMetrics.firstRevisionStep}</span>
                                   </button>
                                 ) : stepMetrics.isAllApproved ? (
-                                  <button
-                                    type="button"
-                                    onClick={e => {
-                                      e.stopPropagation();
-                                      openCircleDetail(pid, 8);
-                                    }}
-                                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
-                                  >
-                                    <span>Lihat Risalah Full Version</span>
-                                    <ArrowRight className="h-3 w-3 shrink-0" />
-                                  </button>
+                                  evalRes.isFinalized ? (
+                                    <button
+                                      type="button"
+                                      onClick={e => {
+                                        e.stopPropagation();
+                                        openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
+                                      }}
+                                      className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
+                                    >
+                                      <span>Lihat Risalah Full Version</span>
+                                      <ArrowRight className="h-3 w-3 shrink-0" />
+                                    </button>
+                                  ) : evalRes.abstrak.status === 'MENUNGGU_REVIEW' ? (
+                                    <button
+                                      type="button"
+                                      onClick={e => {
+                                        e.stopPropagation();
+                                        openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
+                                      }}
+                                      className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
+                                    >
+                                      <span>Review Abstrak</span>
+                                      <ArrowRight className="h-3 w-3 shrink-0" />
+                                    </button>
+                                  ) : evalRes.abstrak.status === 'PERLU_REVISI' ? (
+                                    <button
+                                      type="button"
+                                      onClick={e => {
+                                        e.stopPropagation();
+                                        openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
+                                      }}
+                                      className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 px-3 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
+                                    >
+                                      <span>Menunggu Revisi Abstrak</span>
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={e => {
+                                        e.stopPropagation();
+                                        openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
+                                      }}
+                                      className="inline-flex items-center gap-1 rounded-full border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] text-[#4B1C75] px-3 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
+                                    >
+                                      <span>Menunggu Unggah Abstrak</span>
+                                    </button>
+                                  )
                                 ) : (
                                   <button
                                     type="button"
@@ -2781,9 +3080,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                           <tbody className="divide-y divide-[#E8E1EF] text-xs">
                             {paginatedCircles.map(item => {
                               const evalRes = getCircleEval(item);
+                              const health = getCircleHealth(item);
                               const pid = item.participation.participationId;
                               const stepItems = getCircleStepItems(evalRes);
-                              const stepMetrics = computeStepProgressMetrics(stepItems);
+                              const stepMetrics = computeStepProgressMetrics(stepItems, 'circle-3state');
                               return (
                                 <tr
                                   key={pid}
@@ -2807,39 +3107,32 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                       item.participation.leaderEmployeeId ||
                                       '-'}
                                   </td>
-                                  <td className="py-3 px-3">
+                                  <td className="py-3.5 px-3">
                                     <RisalahStepProgress
                                       steps={stepItems}
                                       variant="compact"
+                                      colorMode="circle-3state"
+                                      showStepLabels={false}
+                                      hideMetricsHeader={true}
+                                      showLegend={false}
                                       onSelectStep={stepNum => openCircleDetail(pid, stepNum)}
                                     />
                                   </td>
                                   <td className="py-3.5 px-3">
                                     <span
-                                      title={evalRes.statusTitle}
-                                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${evalRes.canonicalBadgeClass}`}
+                                      title={health.reason}
+                                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${health.badgeCls}`}
                                     >
-                                      {stepMetrics.isAllApproved && (
-                                        <Check className="h-3 w-3 text-[#15803D]" />
+                                      {health.status === 'SELESAI' && (
+                                        <Check className="h-3 w-3 text-[#15803D] shrink-0" />
                                       )}
-                                      {!stepMetrics.isAllApproved &&
-                                        evalRes.canonicalStatus === 'BELUM_APPROVE' &&
-                                        evalRes.canonicalSubStatus === 'BELUM_DIREVIEW' && (
-                                          <Clock className="h-3 w-3 text-[#4B1C75]" />
-                                        )}
-                                      {!stepMetrics.isAllApproved &&
-                                        evalRes.canonicalStatus === 'BELUM_APPROVE' &&
-                                        evalRes.canonicalSubStatus === 'REVISI' && (
-                                          <AlertCircle className="h-3 w-3 text-[#B45309]" />
-                                        )}
-                                      {stepMetrics.isAllBelumSubmit && (
-                                        <FileText className="h-3 w-3 text-[#756B7D]" />
+                                      {health.status === 'ON_TRACK' && (
+                                        <CheckCircle2 className="h-3 w-3 text-[#4B1C75] shrink-0" />
                                       )}
-                                      <span>
-                                        {stepMetrics.isAllApproved
-                                          ? '8/8 Approved (Selesai)'
-                                          : evalRes.canonicalLabel}
-                                      </span>
+                                      {health.status === 'TERLAMBAT' && (
+                                        <AlertTriangle className="h-3 w-3 text-[#BE123C] shrink-0" />
+                                      )}
+                                      <span>{health.label}</span>
                                     </span>
                                   </td>
                                   <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
@@ -2867,17 +3160,53 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                         <span>Menunggu Revisi Step {stepMetrics.firstRevisionStep}</span>
                                       </button>
                                     ) : stepMetrics.isAllApproved ? (
-                                      <button
-                                        type="button"
-                                        onClick={e => {
-                                          e.stopPropagation();
-                                          openCircleDetail(pid, 8);
-                                        }}
-                                        className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
-                                      >
-                                        <span>Lihat Risalah Full Version</span>
-                                        <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                                      </button>
+                                      evalRes.isFinalized ? (
+                                        <button
+                                          type="button"
+                                          onClick={e => {
+                                            e.stopPropagation();
+                                            openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
+                                          }}
+                                          className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
+                                        >
+                                          <span>Lihat Risalah Full Version</span>
+                                          <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                                        </button>
+                                      ) : evalRes.abstrak.status === 'MENUNGGU_REVIEW' ? (
+                                        <button
+                                          type="button"
+                                          onClick={e => {
+                                            e.stopPropagation();
+                                            openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
+                                          }}
+                                          className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
+                                        >
+                                          <span>Review Abstrak</span>
+                                          <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                                        </button>
+                                      ) : evalRes.abstrak.status === 'PERLU_REVISI' ? (
+                                        <button
+                                          type="button"
+                                          onClick={e => {
+                                            e.stopPropagation();
+                                            openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
+                                          }}
+                                          className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 px-3 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
+                                        >
+                                          <span>Menunggu Revisi Abstrak</span>
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={e => {
+                                            e.stopPropagation();
+                                            openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
+                                          }}
+                                          className="inline-flex items-center gap-1.5 rounded-full border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] text-[#4B1C75] px-3 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap"
+                                        >
+                                          <span>Menunggu Unggah Abstrak</span>
+                                        </button>
+                                      )
                                     ) : (
                                       <button
                                         type="button"
@@ -3097,57 +3426,108 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                         />
                       )}
 
-                      {/* Risalah 8-Step Uploaded PDF/PPT Section */}
+                      {/* Risalah 8-Step + Finalisasi QCC (Abstrak) Section */}
                       {(() => {
                           const normalizedRevs = normalizeGasReviews(selectedCircle.reviews);
                           const facWorkflow = evaluateFacilitatorEightStepWorkflow(
                             selectedCircle.files,
                             normalizedRevs
                           );
+                          const facAbstrak = evaluateAbstrakWorkflow(
+                            selectedCircle.files,
+                            normalizedRevs,
+                            facWorkflow
+                          );
                           const uploadedStepsCount = countUploadedSteps(selectedCircle.files);
-                          const currentStepNum =
-                            activeFacStep >= 1 && activeFacStep <= 8 ? activeFacStep : 1;
-                          const activeStepEntry = facWorkflow.steps[currentStepNum - 1];
-                          const activeStepMeta = FACILITATOR_STEP_META[currentStepNum];
-                          const docGroups = activeStepEntry.docGroups;
+                          const isAbstrakSelected = activeFacStep === ABSTRAK_STEP_NUMBER;
+                          const currentStepNum = isAbstrakSelected
+                            ? ABSTRAK_STEP_NUMBER
+                            : activeFacStep >= 1 && activeFacStep <= 8
+                              ? activeFacStep
+                              : 1;
+                          const activeStepEntry = isAbstrakSelected
+                            ? null
+                            : facWorkflow.steps[currentStepNum - 1];
+                          const activeStepMeta = isAbstrakSelected
+                            ? {
+                                title: 'Abstrak',
+                                description:
+                                  'Dokumen ringkasan akhir QCC sebagai tahap finalisasi setelah seluruh Step 1–8 memperoleh Lulus Approve. Abstrak tidak dihitung dalam progres 8-Step dan ditempatkan pada halaman pertama Risalah Full Version.'
+                              }
+                            : FACILITATOR_STEP_META[currentStepNum];
+                          const docGroups = isAbstrakSelected
+                            ? facAbstrak.docGroup
+                              ? [facAbstrak.docGroup]
+                              : []
+                            : activeStepEntry!.docGroups;
                           const primaryGroup = docGroups[0] || null;
                           const latest = primaryGroup?.activeVersion || null;
-                          const facState = activeStepEntry.facState;
-                          const seqGate = activeStepEntry.seqGate;
-                          const isFacApproved = facState.status === 'LULUS_REVIEW';
+                          const facState = activeStepEntry ? activeStepEntry.facState : null;
+                          const seqGate = activeStepEntry ? activeStepEntry.seqGate : null;
+                          const isFacApproved = isAbstrakSelected
+                            ? facAbstrak.status === 'LULUS_APPROVE'
+                            : facState?.status === 'LULUS_REVIEW';
                           const isSequentialApproveLocked =
-                            !isFacApproved && Boolean(seqGate && !seqGate.isPriorSequenceApproved);
-                          const subsequentApprovedSteps = facWorkflow.steps
-                            .filter(
-                              s =>
-                                s.step > currentStepNum && s.facState.status === 'LULUS_REVIEW'
-                            )
-                            .map(s => s.step);
+                            !isAbstrakSelected &&
+                            !isFacApproved &&
+                            Boolean(seqGate && !seqGate.isPriorSequenceApproved);
+                          const isAbstrakReviewLocked =
+                            isAbstrakSelected && !facAbstrak.isEightStepsAllApproved;
+                          const subsequentApprovedSteps = isAbstrakSelected
+                            ? []
+                            : facWorkflow.steps
+                                .filter(
+                                  s =>
+                                    s.step > currentStepNum && s.facState.status === 'LULUS_REVIEW'
+                                )
+                                .map(s => s.step);
                           const isStepSubmitting = submitting && submittingStep === currentStepNum;
 
-                          const activeHeaderStatus = !latest
+                          const activeHeaderStatus = isAbstrakSelected
                             ? {
-                                label: 'Belum Submit',
-                                badgeClass: 'bg-[#F8F5FD] border-[#E8E1EF] text-[#756B7D]',
-                                icon: 'none' as const
+                                label: facAbstrak.label,
+                                badgeClass: facAbstrak.badgeClass,
+                                icon:
+                                  facAbstrak.status === 'LULUS_APPROVE'
+                                    ? ('approved' as const)
+                                    : facAbstrak.status === 'PERLU_REVISI'
+                                      ? ('revision' as const)
+                                      : facAbstrak.status === 'MENUNGGU_REVIEW'
+                                        ? ('pending' as const)
+                                        : ('none' as const)
                               }
-                            : facState.status === 'LULUS_REVIEW'
+                            : !latest
                               ? {
-                                  label: 'Approved',
-                                  badgeClass: 'bg-[#E6F8EE] border-[#C6F0D8] text-[#15803D]',
-                                  icon: 'approved' as const
+                                  label: 'Belum Submit',
+                                  badgeClass: 'bg-[#F8F5FD] border-[#E8E1EF] text-[#756B7D]',
+                                  icon: 'none' as const
                                 }
-                              : facState.status === 'PERLU_REVISI'
+                              : facState?.status === 'LULUS_REVIEW'
                                 ? {
-                                    label: 'Belum Approve • Revisi',
-                                    badgeClass: 'bg-[#FEF5E7] border-[#FDE68A] text-[#B45309]',
-                                    icon: 'revision' as const
+                                    label: 'Approved',
+                                    badgeClass: 'bg-[#E6F8EE] border-[#C6F0D8] text-[#15803D]',
+                                    icon: 'approved' as const
                                   }
-                                : {
-                                    label: 'Belum Approve • Belum Direview',
-                                    badgeClass: 'bg-[#F1EAF8] border-[#DDC9EB] text-[#4B1C75]',
-                                    icon: 'pending' as const
-                                  };
+                                : facState?.status === 'PERLU_REVISI'
+                                  ? {
+                                      label: 'Belum Approve • Revisi',
+                                      badgeClass: 'bg-[#FEF5E7] border-[#FDE68A] text-[#B45309]',
+                                      icon: 'revision' as const
+                                    }
+                                  : {
+                                      label: 'Belum Approve • Belum Direview',
+                                      badgeClass: 'bg-[#F1EAF8] border-[#DDC9EB] text-[#4B1C75]',
+                                      icon: 'pending' as const
+                                    };
+
+                          const abstrakNavStatusTextClass =
+                            facAbstrak.status === 'LULUS_APPROVE'
+                              ? 'text-[#15803D] font-semibold'
+                              : facAbstrak.status === 'PERLU_REVISI'
+                                ? 'text-[#B45309] font-semibold'
+                                : facAbstrak.status === 'MENUNGGU_REVIEW'
+                                  ? 'text-[#4B1C75] font-semibold'
+                                  : 'text-[#756B7D]';
 
                           return (
                             <div className="space-y-3.5">
@@ -3155,22 +3535,28 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                               <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
                                 <div>
                                   <h3 className="text-base font-extrabold text-[#241B2B]">
-                                    Dokumen Risalah 8-Step (PDF / PPT)
+                                    Dokumen Risalah 8-Step &amp; Finalisasi QCC (PDF / PPT)
                                   </h3>
                                   <p className="text-xs text-[#756B7D]">
                                     <span className="hidden lg:inline">
-                                      Pilih Step pada panel navigasi kiri untuk meninjau dokumen dan
-                                      memberikan{' '}
+                                      Pilih Step 1–8 atau tahap Finalisasi Abstrak pada panel navigasi kiri untuk meninjau dokumen dan memberikan{' '}
                                     </span>
                                     <span className="lg:hidden">
-                                      Pilih Step di bawah untuk meninjau dokumen dan memberikan{' '}
+                                      Pilih Step 1–8 atau Abstrak di bawah untuk meninjau dokumen dan memberikan{' '}
                                     </span>
                                     <strong>Review &amp; Feedback Fasilitator</strong>.
                                   </p>
                                 </div>
-                                <span className="rounded-full bg-[#F1EAF8] px-3 py-1 text-xs font-bold text-[#4B1C75] tabular-nums">
-                                  {uploadedStepsCount}/8 Step Terisi
-                                </span>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="rounded-full bg-[#F1EAF8] px-3 py-1 text-xs font-bold text-[#4B1C75] tabular-nums">
+                                    {uploadedStepsCount}/8 Step Terisi
+                                  </span>
+                                  <span
+                                    className={`rounded-full border px-3 py-1 text-xs font-bold ${facAbstrak.badgeClass}`}
+                                  >
+                                    Abstrak: {facAbstrak.label}
+                                  </span>
+                                </div>
                               </div>
 
                               {/* Horizontal Two-Panel Layout: Left Step Navigation + Right Selected Step Detail */}
@@ -3180,10 +3566,14 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                   <div className="flex items-center justify-between gap-2">
                                     <div className="min-w-0">
                                       <div className="text-[10.5px] font-bold tracking-wider uppercase text-[#4B1C75]">
-                                        NAVIGASI RISALAH 8-STEP
+                                        {isAbstrakSelected
+                                          ? 'FINALISASI QCC'
+                                          : 'NAVIGASI RISALAH 8-STEP'}
                                       </div>
                                       <div className="text-xs font-bold text-[#241B2B] truncate mt-0.5">
-                                        Step {currentStepNum}/8 · {activeStepMeta.title}
+                                        {isAbstrakSelected
+                                          ? `Abstrak · ${facAbstrak.label}`
+                                          : `Step ${currentStepNum}/8 · ${activeStepMeta.title}`}
                                       </div>
                                     </div>
                                     <button
@@ -3232,6 +3622,45 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                       );
                                     })}
                                   </div>
+
+                                  {/* Mobile Finalisasi QCC — Abstrak Selector */}
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveFacStep(ABSTRAK_STEP_NUMBER)}
+                                    aria-current={isAbstrakSelected ? 'step' : undefined}
+                                    className={`w-full min-h-[44px] rounded-xl border px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors ${
+                                      isAbstrakSelected
+                                        ? 'bg-[#8B3FC7] border-[#4B1C75] text-white shadow-xs ring-2 ring-[#DDC9EB]'
+                                        : 'bg-[#F8F5FD] border-[#DDC9EB] text-[#32114E] hover:bg-[#F1EAF8]'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <Award
+                                        className={`h-4 w-4 shrink-0 ${
+                                          isAbstrakSelected ? 'text-white' : 'text-[#4B1C75]'
+                                        }`}
+                                      />
+                                      <div className="min-w-0">
+                                        <span className="text-xs font-extrabold">Abstrak</span>
+                                        <span
+                                          className={`ml-1.5 text-[10.5px] font-semibold ${
+                                            isAbstrakSelected ? 'text-white/85' : 'text-[#756B7D]'
+                                          }`}
+                                        >
+                                          · Finalisasi QCC
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <span
+                                      className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold shrink-0 ${
+                                        isAbstrakSelected
+                                          ? 'bg-white/20 text-white'
+                                          : `border ${facAbstrak.badgeClass}`
+                                      }`}
+                                    >
+                                      {facAbstrak.label}
+                                    </span>
+                                  </button>
 
                                   {mobileStepListOpen && (
                                     <nav
@@ -3295,6 +3724,52 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                           </button>
                                         );
                                       })}
+                                      <div className="pt-2 mt-2 border-t border-[#E8E1EF]">
+                                        <div className="flex items-center justify-between px-1 pb-1.5">
+                                          <span className="text-[10px] font-bold tracking-wider uppercase text-[#4B1C75]">
+                                            FINALISASI QCC
+                                          </span>
+                                          <span className="text-[10px] font-bold text-[#4B1C75] bg-[#F1EAF8] px-2 py-0.5 rounded-full">
+                                            Wajib
+                                          </span>
+                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setActiveFacStep(ABSTRAK_STEP_NUMBER);
+                                            setMobileStepListOpen(false);
+                                          }}
+                                          className={`w-full min-h-[44px] flex items-center gap-3 rounded-xl px-3 py-2 text-left border transition-colors ${
+                                            isAbstrakSelected
+                                              ? 'bg-[#F1EAF8] border-[#DDC9EB] text-[#32114E]'
+                                              : 'bg-white border-transparent hover:bg-[#F8F5FC] text-[#241B2B]'
+                                          }`}
+                                        >
+                                          <span
+                                            className={`h-7 w-7 rounded-full flex items-center justify-center shrink-0 ${
+                                              isAbstrakSelected
+                                                ? 'bg-[#8B3FC7] text-white'
+                                                : facAbstrak.status === 'LULUS_APPROVE'
+                                                  ? 'bg-[#E6F8EE] text-[#15803D]'
+                                                  : facAbstrak.status === 'PERLU_REVISI'
+                                                    ? 'bg-[#FEF5E7] text-[#B45309] border border-[#FDE68A]'
+                                                    : 'bg-[#F8F5FD] border border-[#E8E1EF] text-[#4B1C75]'
+                                            }`}
+                                          >
+                                            <Award className="h-3.5 w-3.5" />
+                                          </span>
+                                          <div className="min-w-0 flex-1">
+                                            <div className="text-xs font-bold leading-snug">
+                                              Abstrak
+                                            </div>
+                                            <div className={`text-[11px] ${abstrakNavStatusTextClass}`}>
+                                              {facAbstrak.activeVersion
+                                                ? `${facAbstrak.activeVersion.versionTag} · ${facAbstrak.label}`
+                                                : facAbstrak.label}
+                                            </div>
+                                          </div>
+                                        </button>
+                                      </div>
                                     </nav>
                                   )}
                                 </div>
@@ -3404,6 +3879,85 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                       );
                                     })}
                                   </nav>
+
+                                  {/* Distinct Finalisasi QCC Section — Abstrak (Right after Step 8, NOT Step 9) */}
+                                  <div className="mt-3.5 pt-3.5 border-t border-[#E8E1EF]">
+                                    <div className="flex items-center justify-between px-1 pb-2">
+                                      <span className="text-[10.5px] font-bold tracking-wider uppercase text-[#4B1C75]">
+                                        FINALISASI QCC
+                                      </span>
+                                      <span className="text-[10px] font-bold text-[#4B1C75] bg-[#F1EAF8] px-2 py-0.5 rounded-full">
+                                        Wajib
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setActiveFacStep(ABSTRAK_STEP_NUMBER)}
+                                      aria-current={isAbstrakSelected ? 'step' : undefined}
+                                      className={`w-full flex items-start gap-3 rounded-xl px-3 py-2.5 text-left border transition-colors ${
+                                        isAbstrakSelected
+                                          ? 'bg-[#F1EAF8] border-[#DDC9EB] text-[#32114E]'
+                                          : 'bg-[#F8F5FD]/60 border-[#E8E1EF] hover:bg-[#F8F5FC] text-[#241B2B]'
+                                      }`}
+                                    >
+                                      <span
+                                        className={`mt-0.5 h-7 w-7 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                                          isAbstrakSelected
+                                            ? 'bg-[#8B3FC7] text-white shadow-2xs'
+                                            : facAbstrak.status === 'LULUS_APPROVE'
+                                              ? 'bg-[#E6F8EE] text-[#15803D]'
+                                              : facAbstrak.status === 'PERLU_REVISI'
+                                                ? 'bg-[#FEF5E7] text-[#B45309] border border-[#FDE68A]'
+                                                : facAbstrak.status === 'MENUNGGU_REVIEW'
+                                                  ? 'bg-[#F1EAF8] text-[#4B1C75]'
+                                                  : 'bg-white border border-[#E8E1EF] text-[#756B7D]'
+                                        }`}
+                                      >
+                                        <Award className="h-3.5 w-3.5" />
+                                      </span>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex items-center justify-between gap-1.5">
+                                          <span
+                                            className={`text-xs font-extrabold leading-snug ${
+                                              isAbstrakSelected
+                                                ? 'text-[#32114E]'
+                                                : 'text-[#241B2B]'
+                                            }`}
+                                          >
+                                            Abstrak
+                                          </span>
+                                          {!facAbstrak.isEightStepsAllApproved && (
+                                            <Lock
+                                              className="h-3 w-3 text-[#756B7D] shrink-0"
+                                              aria-label="Review terkunci hingga Step 1-8 Lulus Approve"
+                                            />
+                                          )}
+                                        </div>
+                                        <div className="mt-0.5 flex items-center gap-1.5 flex-wrap text-[11px] leading-tight">
+                                          {facAbstrak.activeVersion ? (
+                                            <>
+                                              <span className="font-bold text-[#4B1C75] tabular-nums">
+                                                {facAbstrak.activeVersion.versionTag}
+                                              </span>
+                                              <span
+                                                className="text-[#756B7D]"
+                                                aria-hidden="true"
+                                              >
+                                                ·
+                                              </span>
+                                              <span className={abstrakNavStatusTextClass}>
+                                                {facAbstrak.label}
+                                              </span>
+                                            </>
+                                          ) : (
+                                            <span className={abstrakNavStatusTextClass}>
+                                              {facAbstrak.label}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </button>
+                                  </div>
                                 </aside>
 
                                 {/* RIGHT PANEL — SELECTED STEP DETAIL */}
@@ -3411,11 +3965,20 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                   id={`reviewer-step-card-${currentStepNum}`}
                                   className="rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-6 shadow-2xs space-y-5 min-w-0"
                                 >
-                                  {/* Selected Step Header */}
+                                  {/* Selected Step / Abstrak Header */}
                                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pb-4 border-b border-[#E8E1EF]">
                                     <div className="min-w-0 flex-1">
-                                      <div className="text-[11px] font-bold tracking-wider uppercase text-[#4B1C75]">
-                                        STEP {currentStepNum} DARI 8
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="text-[11px] font-bold tracking-wider uppercase text-[#4B1C75]">
+                                          {isAbstrakSelected
+                                            ? 'TAHAP FINALISASI QCC'
+                                            : `STEP ${currentStepNum} DARI 8`}
+                                        </span>
+                                        {isAbstrakSelected && (
+                                          <span className="rounded-full bg-[#F1EAF8] border border-[#DDC9EB] px-2 py-0.5 text-[10px] font-bold text-[#4B1C75]">
+                                            Wajib · Halaman 1 Risalah Full Version
+                                          </span>
+                                        )}
                                       </div>
                                       <h4 className="mt-1 text-xl sm:text-2xl font-extrabold text-[#241B2B] leading-tight">
                                         {activeStepMeta.title}
@@ -3442,7 +4005,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                   <div className="space-y-3">
                                     <div>
                                       <h5 className="text-xs sm:text-sm font-bold text-[#241B2B]">
-                                        Dokumen Aktif — Step {currentStepNum}
+                                        {isAbstrakSelected
+                                          ? 'Dokumen Aktif — Abstrak'
+                                          : `Dokumen Aktif — Step ${currentStepNum}`}
                                       </h5>
                                       <p className="text-[11px] text-[#756B7D] mt-0.5">
                                         Menampilkan versi terbaru tiap jenis dokumen. Versi lama
@@ -3461,7 +4026,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                           const approvalTimestamp =
                                             isFacApproved &&
                                             group.documentTypeKey === primaryGroup?.documentTypeKey
-                                              ? facState.approvalRecord?.timestamp || null
+                                              ? isAbstrakSelected
+                                                ? facAbstrak.latestApprovalRecord?.timestamp || null
+                                                : facState?.approvalRecord?.timestamp || null
                                               : null;
                                           return (
                                             <div
@@ -3581,14 +4148,26 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                           <FileText className="h-5 w-5" />
                                         </div>
                                         <div className="text-sm font-bold text-[#241B2B]">
-                                          Belum Submit
+                                          {isAbstrakSelected ? 'Belum Diunggah' : 'Belum Submit'}
                                         </div>
                                         <p className="text-xs text-[#756B7D] max-w-md mx-auto leading-relaxed">
-                                          Circle belum mensubmit dokumen Risalah (PDF / PPT) untuk{' '}
-                                          <strong className="font-semibold text-[#241B2B]">
-                                            Step {currentStepNum} — {activeStepMeta.title}
-                                          </strong>
-                                          . Tombol review dinonaktifkan hingga dokumen disubmit.
+                                          {isAbstrakSelected ? (
+                                            <>
+                                              Circle belum mengunggah dokumen{' '}
+                                              <strong className="font-semibold text-[#241B2B]">
+                                                Abstrak (Finalisasi QCC)
+                                              </strong>
+                                              . Tombol review dinonaktifkan hingga dokumen Abstrak diunggah dan seluruh Step 1–8 memperoleh Lulus Approve.
+                                            </>
+                                          ) : (
+                                            <>
+                                              Circle belum mensubmit dokumen Risalah (PDF / PPT) untuk{' '}
+                                              <strong className="font-semibold text-[#241B2B]">
+                                                Step {currentStepNum} — {activeStepMeta.title}
+                                              </strong>
+                                              . Tombol review dinonaktifkan hingga dokumen disubmit.
+                                            </>
+                                          )}
                                         </p>
                                         <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
                                           <button
@@ -3598,7 +4177,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                             className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white text-[#756B7D] px-4 py-2 text-xs font-bold opacity-60 cursor-not-allowed"
                                           >
                                             <Clock className="h-3.5 w-3.5" />
-                                            <span>Minta Revisi</span>
+                                            <span>
+                                              {isAbstrakSelected ? 'Perlu Revisi' : 'Minta Revisi'}
+                                            </span>
                                           </button>
                                           <button
                                             type="button"
@@ -3607,7 +4188,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                             className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white text-[#756B7D] px-4 py-2 text-xs font-bold opacity-60 cursor-not-allowed"
                                           >
                                             <Send className="h-3.5 w-3.5" />
-                                            <span>Approve</span>
+                                            <span>
+                                              {isAbstrakSelected ? 'Lulus Approve' : 'Approve'}
+                                            </span>
                                           </button>
                                         </div>
                                       </div>
@@ -3617,244 +4200,594 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                   {/* Review & Feedback Facilitator Panel (when active document exists) */}
                                   {latest && (
                                     <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD]/50 p-4 sm:p-5 space-y-3.5">
-                                      {!isFacApproved && (
-                                        <div className="space-y-2.5">
+                                      {isAbstrakSelected ? (
+                                        <>
                                           <div className="flex items-center justify-between gap-2 flex-wrap">
                                             <div className="flex items-center gap-2 text-xs sm:text-[13px] font-extrabold text-[#4B1C75]">
                                               <MessageSquare className="h-4 w-4 text-[#4B1C75]" />
                                               <span>
-                                                Review &amp; Feedback Fasilitator — Step{' '}
-                                                {currentStepNum} ({latest.versionTag})
+                                                Review &amp; Persetujuan Abstrak — ({latest.versionTag})
                                               </span>
                                             </div>
-                                            {facState.revisionCount > 0 && (
-                                              <span className="text-[11px] font-semibold text-[#B45309] tabular-nums">
-                                                Revisi diminta {facState.revisionCount}× pada{' '}
-                                                {latest.versionTag}
-                                              </span>
-                                            )}
+                                            <span className="rounded-full bg-white border border-[#E8E1EF] px-2.5 py-0.5 text-[11px] font-bold text-[#4B1C75] tabular-nums">
+                                              {facWorkflow.approvedCount}/8 Step Lulus Approve
+                                            </span>
                                           </div>
 
-                                          {/* Previous Revision Decision Summary (when currently Perlu Revisi) */}
-                                          {facState.status === 'PERLU_REVISI' &&
-                                            facState.latestRevisionRecord && (
-                                              <div className="rounded-lg border border-[#FDE68A] bg-[#FEF5E7]/70 px-3.5 py-2.5 space-y-1.5">
+                                          {/* Strict Lock Gate Banner when < 8 Steps Approved */}
+                                          {isAbstrakReviewLocked && (
+                                            <div
+                                              role="status"
+                                              className="flex items-start gap-2.5 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-3 text-xs text-[#92400E] leading-relaxed"
+                                            >
+                                              <Lock className="h-4 w-4 text-[#D97706] shrink-0 mt-0.5" />
+                                              <div>
+                                                <div className="font-bold text-[#92400E]">
+                                                  Review &amp; Persetujuan Abstrak Terkunci
+                                                </div>
+                                                <p className="mt-0.5">
+                                                  {ABSTRAK_APPROVAL_LOCK_MESSAGE}
+                                                </p>
+                                              </div>
+                                            </div>
+                                          )}
+
+                                          {/* Revalidation Notice if Abstrak was approved earlier but a Step 1-8 was later revised */}
+                                          {facAbstrak.isFinalizationSuspendedByStepChange &&
+                                            facAbstrak.latestApprovalRecord && (
+                                              <div className="flex items-start gap-2 rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-[11.5px] text-[#756B7D] leading-snug">
+                                                <Info className="h-3.5 w-3.5 text-[#4B1C75] shrink-0 mt-0.5" />
+                                                <span>
+                                                  Riwayat persetujuan Abstrak sebelumnya tetap tersimpan (
+                                                  {facAbstrak.latestApprovalRecord.reviewerName},{' '}
+                                                  {formatDateTimeId(
+                                                    facAbstrak.latestApprovalRecord.timestamp
+                                                  )}
+                                                  ), namun status Circle kembali belum Selesai karena ada Step 1–8 yang belum Lulus Approve.
+                                                </span>
+                                              </div>
+                                            )}
+
+                                          {/* Approved Banner */}
+                                          {facAbstrak.status === 'LULUS_APPROVE' &&
+                                            facAbstrak.latestApprovalRecord && (
+                                              <div className="rounded-lg border border-[#C6F0D8] bg-[#E6F8EE]/80 px-3.5 py-2.5 space-y-1">
                                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                                  <span className="text-[11.5px] font-bold text-[#B45309]">
-                                                    Keputusan Review Sebelumnya: Belum Approve • Revisi (
-                                                    {facState.latestRevisionRecord.reviewerName ||
-                                                      displayName}
-                                                    )
+                                                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-[#15803D]">
+                                                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                                    <span>
+                                                      Abstrak Lulus Approve · Status Circle Selesai (
+                                                      {facAbstrak.latestApprovalRecord
+                                                        .reviewerName || displayName}
+                                                      )
+                                                    </span>
                                                   </span>
-                                                  {facState.latestRevisionRecord.timestamp && (
-                                                    <span className="text-[11px] text-[#756B7D] tabular-nums">
+                                                  {facAbstrak.latestApprovalRecord.timestamp && (
+                                                    <span className="text-[11px] text-[#15803D]/80 tabular-nums">
                                                       {formatDateTimeId(
-                                                        facState.latestRevisionRecord.timestamp
+                                                        facAbstrak.latestApprovalRecord.timestamp
                                                       )}
                                                     </span>
                                                   )}
                                                 </div>
-                                                {facState.latestRevisionRecord.comment && (
+                                                {facAbstrak.latestApprovalRecord.comment && (
                                                   <p className="text-xs text-[#241B2B] leading-relaxed">
-                                                    &ldquo;{facState.latestRevisionRecord.comment}
+                                                    &ldquo;
+                                                    {facAbstrak.latestApprovalRecord.comment}
                                                     &rdquo;
                                                   </p>
                                                 )}
                                               </div>
                                             )}
-                                        </div>
-                                      )}
 
-                                      {/* Cascading Reset Notice */}
-                                      {facState.wasResetByCascade && (
-                                        <div className="flex items-start gap-2 rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#756B7D] leading-snug">
-                                          <Clock className="h-3.5 w-3.5 text-[#4B1C75] shrink-0 mt-0.5" />
-                                          <span>
-                                            Status dikembalikan ke{' '}
-                                            <strong className="font-semibold text-[#241B2B]">
-                                              Belum Approve • Belum Direview
-                                            </strong>{' '}
-                                            karena revisi pada{' '}
-                                            <strong className="font-semibold text-[#241B2B]">
-                                              {facState.resetByStep
-                                                ? `Step ${facState.resetByStep}`
-                                                : 'Step sebelumnya'}
-                                            </strong>
-                                            . Review ulang setelah Step sebelumnya berstatus Approved.
-                                          </span>
-                                        </div>
-                                      )}
-
-                                      {/* Revision / Evaluation Comment Input */}
-                                      <div>
-                                        <label
-                                          htmlFor={`fac-review-comment-${currentStepNum}`}
-                                          className="block text-[11.5px] font-bold text-[#241B2B] mb-1.5"
-                                        >
-                                          Catatan Evaluasi / Revisi
-                                        </label>
-                                        <textarea
-                                          id={`fac-review-comment-${currentStepNum}`}
-                                          rows={3}
-                                          value={stepComments[currentStepNum] || ''}
-                                          disabled={submitting}
-                                          onChange={e => {
-                                            const val = e.target.value;
-                                            setStepComments(prev => ({
-                                              ...prev,
-                                              [currentStepNum]: val
-                                            }));
-                                            if (val.trim() && stepCommentErrors[currentStepNum]) {
-                                              setStepCommentErrors(prev => {
-                                                const next = { ...prev };
-                                                delete next[currentStepNum];
-                                                return next;
-                                              });
-                                            }
-                                          }}
-                                          placeholder={
-                                            isFacApproved
-                                              ? `Tuliskan catatan revisi jika ingin mengubah status Step ${currentStepNum} menjadi Belum Approve • Revisi...`
-                                              : `Tuliskan catatan evaluasi Step ${currentStepNum} (wajib diisi untuk Minta Revisi)...`
-                                          }
-                                          className={`w-full min-h-[96px] rounded-lg border px-3 py-2.5 text-sm sm:text-[13px] text-[#241B2B] placeholder:text-[#756B7D] focus:bg-white focus:outline-hidden disabled:opacity-60 ${
-                                            stepCommentErrors[currentStepNum]
-                                              ? 'border-[#F59E0B] bg-[#FFFBEB] focus:border-[#D97706]'
-                                              : 'border-[#E8E1EF] bg-white focus:border-[#8B3FC7]'
-                                          }`}
-                                        />
-                                        {stepCommentErrors[currentStepNum] && (
-                                          <p className="mt-1 text-[11px] font-medium text-[#B45309]">
-                                            {stepCommentErrors[currentStepNum]}
-                                          </p>
-                                        )}
-                                      </div>
-
-                                      {/* Cascading Impact Hint */}
-                                      {subsequentApprovedSteps.length > 0 && (
-                                        <div className="flex items-start gap-2 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11.5px] text-[#92400E] leading-snug">
-                                          <AlertCircle className="h-3.5 w-3.5 text-[#D97706] shrink-0 mt-0.5" />
-                                          <span>
-                                            Memilih{' '}
-                                            <strong className="font-semibold">Minta Revisi</strong>{' '}
-                                            pada Step {currentStepNum} akan mengembalikan status{' '}
-                                            <strong className="font-semibold">
-                                              Step {subsequentApprovedSteps.join(', ')}
-                                            </strong>{' '}
-                                            menjadi Belum Approve • Belum Direview.
-                                          </span>
-                                        </div>
-                                      )}
-
-                                      {/* Sequential Approval Lock Notice */}
-                                      {isSequentialApproveLocked && seqGate?.lockReason && (
-                                        <div className="flex items-start gap-2 rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-[11.5px] text-[#756B7D] leading-snug">
-                                          <Lock className="h-3.5 w-3.5 text-[#4B1C75] shrink-0 mt-0.5" />
-                                          <span>
-                                            Approve terkunci hingga{' '}
-                                            <strong className="font-semibold text-[#241B2B]">
-                                              Step {seqGate.firstBlockingStep}
-                                            </strong>{' '}
-                                            {seqGate.blockingSteps.length > 1
-                                              ? `(dan ${seqGate.blockingSteps.length - 1} step sebelumnya) `
-                                              : ''}
-                                            berstatus Approved. Anda tetap dapat memilih
-                                            Minta Revisi.
-                                          </span>
-                                        </div>
-                                      )}
-
-                                      {/* Review Decision Buttons */}
-                                      <div className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center sm:justify-end gap-2.5 pt-1">
-                                        <button
-                                          type="button"
-                                          disabled={submitting}
-                                          onClick={() =>
-                                            void handleDecision('PERLU_REVISI', currentStepNum)
-                                          }
-                                          className="min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#FDE68A] bg-[#FEF5E7] hover:bg-[#FDEBC8] text-[#B45309] px-4 py-2 text-xs font-bold disabled:opacity-50 transition-colors"
-                                        >
-                                          {isStepSubmitting ? (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                          ) : (
-                                            <Clock className="h-3.5 w-3.5" />
-                                          )}
-                                          <span>Minta Revisi</span>
-                                        </button>
-
-                                        {isFacApproved ? (
-                                          <button
-                                            type="button"
-                                            disabled
-                                            aria-disabled="true"
-                                            title="Step ini sudah berstatus Approved untuk versi dokumen ini"
-                                            className="min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#C6F0D8] bg-[#E6F8EE] text-[#15803D] px-4 py-2 text-xs font-bold cursor-not-allowed"
-                                          >
-                                            <CheckCircle2 className="h-3.5 w-3.5" />
-                                            <span>Approved</span>
-                                          </button>
-                                        ) : (
-                                          <button
-                                            type="button"
-                                            disabled={submitting || isSequentialApproveLocked}
-                                            aria-disabled={
-                                              submitting || isSequentialApproveLocked
-                                            }
-                                            title={
-                                              isSequentialApproveLocked && seqGate?.lockReason
-                                                ? seqGate.lockReason
-                                                : undefined
-                                            }
-                                            onClick={() =>
-                                              void handleDecision('LULUS_REVIEW', currentStepNum)
-                                            }
-                                            className={`min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
-                                              isSequentialApproveLocked
-                                                ? 'border border-[#E8E1EF] bg-white text-[#756B7D] cursor-not-allowed'
-                                                : 'bg-[#8B3FC7] hover:bg-[#762EAA] text-white disabled:opacity-50 shadow-2xs'
-                                            }`}
-                                          >
-                                            {isStepSubmitting ? (
-                                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                            ) : isSequentialApproveLocked ? (
-                                              <Lock className="h-3.5 w-3.5" />
-                                            ) : (
-                                              <Send className="h-3.5 w-3.5" />
+                                          {/* Previous Revision Summary */}
+                                          {facAbstrak.status === 'PERLU_REVISI' &&
+                                            facAbstrak.latestRevisionRecord && (
+                                              <div className="rounded-lg border border-[#FDE68A] bg-[#FEF5E7]/70 px-3.5 py-2.5 space-y-1.5">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                  <span className="text-[11.5px] font-bold text-[#B45309]">
+                                                    Keputusan Review Sebelumnya: Perlu Revisi (
+                                                    {facAbstrak.latestRevisionRecord.reviewerName ||
+                                                      displayName}
+                                                    )
+                                                  </span>
+                                                  {facAbstrak.latestRevisionRecord.timestamp && (
+                                                    <span className="text-[11px] text-[#756B7D] tabular-nums">
+                                                      {formatDateTimeId(
+                                                        facAbstrak.latestRevisionRecord.timestamp
+                                                      )}
+                                                    </span>
+                                                  )}
+                                                </div>
+                                                {facAbstrak.latestRevisionRecord.comment && (
+                                                  <p className="text-xs text-[#241B2B] leading-relaxed">
+                                                    &ldquo;{facAbstrak.latestRevisionRecord.comment}
+                                                    &rdquo;
+                                                  </p>
+                                                )}
+                                              </div>
                                             )}
-                                            <span>Approve</span>
-                                          </button>
-                                        )}
-                                      </div>
+
+                                          {/* Comment Input */}
+                                          <div>
+                                            <label
+                                              htmlFor="fac-review-comment-abstrak"
+                                              className="block text-[11.5px] font-bold text-[#241B2B] mb-1.5"
+                                            >
+                                              Catatan Evaluasi / Revisi Abstrak
+                                            </label>
+                                            <textarea
+                                              id="fac-review-comment-abstrak"
+                                              rows={3}
+                                              value={stepComments[ABSTRAK_STEP_NUMBER] || ''}
+                                              disabled={submitting || isAbstrakReviewLocked}
+                                              onChange={e => {
+                                                const val = e.target.value;
+                                                setStepComments(prev => ({
+                                                  ...prev,
+                                                  [ABSTRAK_STEP_NUMBER]: val
+                                                }));
+                                                if (
+                                                  val.trim() &&
+                                                  stepCommentErrors[ABSTRAK_STEP_NUMBER]
+                                                ) {
+                                                  setStepCommentErrors(prev => {
+                                                    const next = { ...prev };
+                                                    delete next[ABSTRAK_STEP_NUMBER];
+                                                    return next;
+                                                  });
+                                                }
+                                              }}
+                                              placeholder={
+                                                isAbstrakReviewLocked
+                                                  ? ABSTRAK_APPROVAL_LOCK_MESSAGE
+                                                  : 'Tuliskan catatan evaluasi Abstrak (wajib diisi saat memilih Perlu Revisi)...'
+                                              }
+                                              className={`w-full min-h-[96px] rounded-lg border px-3 py-2.5 text-sm sm:text-[13px] text-[#241B2B] placeholder:text-[#756B7D] focus:bg-white focus:outline-hidden disabled:opacity-60 disabled:cursor-not-allowed ${
+                                                stepCommentErrors[ABSTRAK_STEP_NUMBER]
+                                                  ? 'border-[#F59E0B] bg-[#FFFBEB] focus:border-[#D97706]'
+                                                  : 'border-[#E8E1EF] bg-white focus:border-[#8B3FC7]'
+                                              }`}
+                                            />
+                                            {stepCommentErrors[ABSTRAK_STEP_NUMBER] && (
+                                              <p className="mt-1 text-[11px] font-medium text-[#B45309]">
+                                                {stepCommentErrors[ABSTRAK_STEP_NUMBER]}
+                                              </p>
+                                            )}
+                                          </div>
+
+                                          {/* Abstrak Decision Buttons */}
+                                          <div className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center sm:justify-end gap-2.5 pt-1">
+                                            <button
+                                              type="button"
+                                              disabled={submitting || isAbstrakReviewLocked}
+                                              aria-disabled={submitting || isAbstrakReviewLocked}
+                                              title={
+                                                isAbstrakReviewLocked
+                                                  ? ABSTRAK_APPROVAL_LOCK_MESSAGE
+                                                  : undefined
+                                              }
+                                              onClick={() =>
+                                                void handleAbstrakDecision('PERLU_REVISI')
+                                              }
+                                              className="min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#FDE68A] bg-[#FEF5E7] hover:bg-[#FDEBC8] text-[#B45309] px-4 py-2 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                            >
+                                              {isStepSubmitting ? (
+                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                              ) : isAbstrakReviewLocked ? (
+                                                <Lock className="h-3.5 w-3.5" />
+                                              ) : (
+                                                <Clock className="h-3.5 w-3.5" />
+                                              )}
+                                              <span>Perlu Revisi</span>
+                                            </button>
+
+                                            {facAbstrak.status === 'LULUS_APPROVE' ? (
+                                              <button
+                                                type="button"
+                                                disabled
+                                                aria-disabled="true"
+                                                title="Abstrak sudah berstatus Lulus Approve untuk versi dokumen ini"
+                                                className="min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#C6F0D8] bg-[#E6F8EE] text-[#15803D] px-4 py-2 text-xs font-bold cursor-not-allowed"
+                                              >
+                                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                                <span>Lulus Approve</span>
+                                              </button>
+                                            ) : (
+                                              <button
+                                                type="button"
+                                                disabled={submitting || isAbstrakReviewLocked}
+                                                aria-disabled={
+                                                  submitting || isAbstrakReviewLocked
+                                                }
+                                                title={
+                                                  isAbstrakReviewLocked
+                                                    ? ABSTRAK_APPROVAL_LOCK_MESSAGE
+                                                    : undefined
+                                                }
+                                                onClick={() =>
+                                                  void handleAbstrakDecision('LULUS_REVIEW')
+                                                }
+                                                className={`min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
+                                                  isAbstrakReviewLocked
+                                                    ? 'border border-[#E8E1EF] bg-white text-[#756B7D] cursor-not-allowed'
+                                                    : 'bg-[#8B3FC7] hover:bg-[#762EAA] text-white disabled:opacity-50 shadow-2xs'
+                                                }`}
+                                              >
+                                                {isStepSubmitting ? (
+                                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                ) : isAbstrakReviewLocked ? (
+                                                  <Lock className="h-3.5 w-3.5" />
+                                                ) : (
+                                                  <Send className="h-3.5 w-3.5" />
+                                                )}
+                                                <span>Lulus Approve</span>
+                                              </button>
+                                            )}
+                                          </div>
+
+                                          {/* Abstrak Audit History */}
+                                          {facAbstrak.allReviews.length > 0 && (
+                                            <div className="pt-3 border-t border-[#E8E1EF] space-y-2">
+                                              <div className="text-[11px] font-bold uppercase tracking-wider text-[#4B1C75]">
+                                                Riwayat Review &amp; Approval Abstrak (
+                                                {facAbstrak.allReviews.length})
+                                              </div>
+                                              <div className="space-y-1.5">
+                                                {[...facAbstrak.allReviews]
+                                                  .reverse()
+                                                  .map(rev => (
+                                                    <div
+                                                      key={rev.id}
+                                                      className="rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs space-y-0.5"
+                                                    >
+                                                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                          <span className="font-bold text-[#241B2B]">
+                                                            {rev.reviewerName}
+                                                          </span>
+                                                          {rev.associatedVersionTag && (
+                                                            <span className="rounded bg-[#F1EAF8] px-1.5 py-0.5 text-[10px] font-bold text-[#4B1C75] tabular-nums">
+                                                              {rev.associatedVersionTag}
+                                                            </span>
+                                                          )}
+                                                          <span
+                                                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                                              rev.decision === 'LULUS_REVIEW'
+                                                                ? 'bg-[#E6F8EE] text-[#15803D]'
+                                                                : 'bg-[#FEF5E7] text-[#B45309]'
+                                                            }`}
+                                                          >
+                                                            {rev.decision === 'LULUS_REVIEW'
+                                                              ? 'Lulus Approve'
+                                                              : 'Perlu Revisi'}
+                                                          </span>
+                                                        </div>
+                                                        <span className="text-[10.5px] text-[#756B7D] tabular-nums">
+                                                          {formatDateTimeId(rev.timestamp)}
+                                                        </span>
+                                                      </div>
+                                                      {rev.comment && (
+                                                        <p className="text-[11.5px] text-[#756B7D] leading-relaxed">
+                                                          {rev.comment}
+                                                        </p>
+                                                      )}
+                                                    </div>
+                                                  ))}
+                                              </div>
+                                            </div>
+                                          )}
+                                        </>
+                                      ) : (
+                                        <>
+                                          {!isFacApproved && (
+                                            <div className="space-y-2.5">
+                                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                <div className="flex items-center gap-2 text-xs sm:text-[13px] font-extrabold text-[#4B1C75]">
+                                                  <MessageSquare className="h-4 w-4 text-[#4B1C75]" />
+                                                  <span>
+                                                    Review &amp; Feedback Fasilitator — Step{' '}
+                                                    {currentStepNum} ({latest.versionTag})
+                                                  </span>
+                                                </div>
+                                                {facState && facState.revisionCount > 0 && (
+                                                  <span className="text-[11px] font-semibold text-[#B45309] tabular-nums">
+                                                    Revisi diminta {facState.revisionCount}× pada{' '}
+                                                    {latest.versionTag}
+                                                  </span>
+                                                )}
+                                              </div>
+
+                                              {/* Previous Revision Decision Summary (when currently Perlu Revisi) */}
+                                              {facState?.status === 'PERLU_REVISI' &&
+                                                facState.latestRevisionRecord && (
+                                                  <div className="rounded-lg border border-[#FDE68A] bg-[#FEF5E7]/70 px-3.5 py-2.5 space-y-1.5">
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                      <span className="text-[11.5px] font-bold text-[#B45309]">
+                                                        Keputusan Review Sebelumnya: Belum Approve • Revisi (
+                                                        {facState.latestRevisionRecord
+                                                          .reviewerName || displayName}
+                                                        )
+                                                      </span>
+                                                      {facState.latestRevisionRecord.timestamp && (
+                                                        <span className="text-[11px] text-[#756B7D] tabular-nums">
+                                                          {formatDateTimeId(
+                                                            facState.latestRevisionRecord.timestamp
+                                                          )}
+                                                        </span>
+                                                      )}
+                                                    </div>
+                                                    {facState.latestRevisionRecord.comment && (
+                                                      <p className="text-xs text-[#241B2B] leading-relaxed">
+                                                        &ldquo;
+                                                        {facState.latestRevisionRecord.comment}
+                                                        &rdquo;
+                                                      </p>
+                                                    )}
+                                                  </div>
+                                                )}
+                                            </div>
+                                          )}
+
+                                          {/* Cascading Reset Notice */}
+                                          {facState?.wasResetByCascade && (
+                                            <div className="flex items-start gap-2 rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-xs text-[#756B7D] leading-snug">
+                                              <Clock className="h-3.5 w-3.5 text-[#4B1C75] shrink-0 mt-0.5" />
+                                              <span>
+                                                Status dikembalikan ke{' '}
+                                                <strong className="font-semibold text-[#241B2B]">
+                                                  Belum Approve • Belum Direview
+                                                </strong>{' '}
+                                                karena revisi pada{' '}
+                                                <strong className="font-semibold text-[#241B2B]">
+                                                  {facState.resetByStep
+                                                    ? `Step ${facState.resetByStep}`
+                                                    : 'Step sebelumnya'}
+                                                </strong>
+                                                . Review ulang setelah Step sebelumnya berstatus Approved.
+                                              </span>
+                                            </div>
+                                          )}
+
+                                          {/* Revision / Evaluation Comment Input */}
+                                          <div>
+                                            <label
+                                              htmlFor={`fac-review-comment-${currentStepNum}`}
+                                              className="block text-[11.5px] font-bold text-[#241B2B] mb-1.5"
+                                            >
+                                              Catatan Evaluasi / Revisi
+                                            </label>
+                                            <textarea
+                                              id={`fac-review-comment-${currentStepNum}`}
+                                              rows={3}
+                                              value={stepComments[currentStepNum] || ''}
+                                              disabled={submitting}
+                                              onChange={e => {
+                                                const val = e.target.value;
+                                                setStepComments(prev => ({
+                                                  ...prev,
+                                                  [currentStepNum]: val
+                                                }));
+                                                if (
+                                                  val.trim() &&
+                                                  stepCommentErrors[currentStepNum]
+                                                ) {
+                                                  setStepCommentErrors(prev => {
+                                                    const next = { ...prev };
+                                                    delete next[currentStepNum];
+                                                    return next;
+                                                  });
+                                                }
+                                              }}
+                                              placeholder={
+                                                isFacApproved
+                                                  ? `Tuliskan catatan revisi jika ingin mengubah status Step ${currentStepNum} menjadi Belum Approve • Revisi...`
+                                                  : `Tuliskan catatan evaluasi Step ${currentStepNum} (wajib diisi untuk Minta Revisi)...`
+                                              }
+                                              className={`w-full min-h-[96px] rounded-lg border px-3 py-2.5 text-sm sm:text-[13px] text-[#241B2B] placeholder:text-[#756B7D] focus:bg-white focus:outline-hidden disabled:opacity-60 ${
+                                                stepCommentErrors[currentStepNum]
+                                                  ? 'border-[#F59E0B] bg-[#FFFBEB] focus:border-[#D97706]'
+                                                  : 'border-[#E8E1EF] bg-white focus:border-[#8B3FC7]'
+                                              }`}
+                                            />
+                                            {stepCommentErrors[currentStepNum] && (
+                                              <p className="mt-1 text-[11px] font-medium text-[#B45309]">
+                                                {stepCommentErrors[currentStepNum]}
+                                              </p>
+                                            )}
+                                          </div>
+
+                                          {/* Cascading Impact Hint */}
+                                          {subsequentApprovedSteps.length > 0 && (
+                                            <div className="flex items-start gap-2 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11.5px] text-[#92400E] leading-snug">
+                                              <AlertCircle className="h-3.5 w-3.5 text-[#D97706] shrink-0 mt-0.5" />
+                                              <span>
+                                                Memilih{' '}
+                                                <strong className="font-semibold">
+                                                  Minta Revisi
+                                                </strong>{' '}
+                                                pada Step {currentStepNum} akan mengembalikan status{' '}
+                                                <strong className="font-semibold">
+                                                  Step {subsequentApprovedSteps.join(', ')}
+                                                </strong>{' '}
+                                                menjadi Belum Approve • Belum Direview.
+                                              </span>
+                                            </div>
+                                          )}
+
+                                          {/* Sequential Approval Lock Notice */}
+                                          {isSequentialApproveLocked && seqGate?.lockReason && (
+                                            <div className="flex items-start gap-2 rounded-lg border border-[#E8E1EF] bg-white px-3 py-2 text-[11.5px] text-[#756B7D] leading-snug">
+                                              <Lock className="h-3.5 w-3.5 text-[#4B1C75] shrink-0 mt-0.5" />
+                                              <span>
+                                                Approve terkunci hingga{' '}
+                                                <strong className="font-semibold text-[#241B2B]">
+                                                  Step {seqGate.firstBlockingStep}
+                                                </strong>{' '}
+                                                {seqGate.blockingSteps.length > 1
+                                                  ? `(dan ${seqGate.blockingSteps.length - 1} step sebelumnya) `
+                                                  : ''}
+                                                berstatus Approved. Anda tetap dapat memilih Minta Revisi.
+                                              </span>
+                                            </div>
+                                          )}
+
+                                          {/* Review Decision Buttons */}
+                                          {(() => {
+                                            const judgingLock = getJudgingLockStatus(
+                                              selectedCircle.participation.periode,
+                                              hcSettings
+                                            );
+                                            const isJudgingLocked = judgingLock.locked;
+                                            return (
+                                              <div className="space-y-2.5 pt-1">
+                                                {isJudgingLocked && (
+                                                  <div className="rounded-xl border border-[#FECDD3] bg-[#FFF5F7] px-3.5 py-2.5 text-xs text-[#9F1239] flex items-start gap-2">
+                                                    <Lock className="h-4 w-4 text-[#BE123C] shrink-0 mt-0.5" />
+                                                    <div>
+                                                      <div className="font-extrabold">
+                                                        Approve &amp; Revisi Dikunci — Masa{' '}
+                                                        {judgingLock.stage === 'PENGANUGERAHAN'
+                                                          ? 'Penganugerahan'
+                                                          : judgingLock.stage === 'FINAL'
+                                                            ? 'Presentasi Final'
+                                                            : 'Penyisihan'}{' '}
+                                                        (Penjurian)
+                                                      </div>
+                                                      <p className="text-[11px] text-[#9F1239]/85 mt-0.5">
+                                                        {judgingLock.reason}
+                                                      </p>
+                                                    </div>
+                                                  </div>
+                                                )}
+
+                                                <div className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center sm:justify-end gap-2.5">
+                                                  <button
+                                                    type="button"
+                                                    disabled={submitting || isJudgingLocked}
+                                                    title={isJudgingLocked ? judgingLock.reason : undefined}
+                                                    onClick={() =>
+                                                      void handleDecision('PERLU_REVISI', currentStepNum)
+                                                    }
+                                                    className="min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#FDE68A] bg-[#FEF5E7] hover:bg-[#FDEBC8] text-[#B45309] px-4 py-2 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                                  >
+                                                    {isStepSubmitting ? (
+                                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                    ) : isJudgingLocked ? (
+                                                      <Lock className="h-3.5 w-3.5" />
+                                                    ) : (
+                                                      <Clock className="h-3.5 w-3.5" />
+                                                    )}
+                                                    <span>Minta Revisi</span>
+                                                  </button>
+
+                                                  {isFacApproved ? (
+                                                    <button
+                                                      type="button"
+                                                      disabled
+                                                      aria-disabled="true"
+                                                      title="Step ini sudah berstatus Approved untuk versi dokumen ini"
+                                                      className="min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#C6F0D8] bg-[#E6F8EE] text-[#15803D] px-4 py-2 text-xs font-bold cursor-not-allowed"
+                                                    >
+                                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                                      <span>Approved</span>
+                                                    </button>
+                                                  ) : (
+                                                    <button
+                                                      type="button"
+                                                      disabled={
+                                                        submitting ||
+                                                        isSequentialApproveLocked ||
+                                                        isJudgingLocked
+                                                      }
+                                                      aria-disabled={
+                                                        submitting ||
+                                                        isSequentialApproveLocked ||
+                                                        isJudgingLocked
+                                                      }
+                                                      title={
+                                                        isJudgingLocked
+                                                          ? judgingLock.reason
+                                                          : isSequentialApproveLocked &&
+                                                              seqGate?.lockReason
+                                                            ? seqGate.lockReason
+                                                            : undefined
+                                                      }
+                                                      onClick={() =>
+                                                        void handleDecision(
+                                                          'LULUS_REVIEW',
+                                                          currentStepNum
+                                                        )
+                                                      }
+                                                      className={`min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
+                                                        isSequentialApproveLocked || isJudgingLocked
+                                                          ? 'border border-[#E8E1EF] bg-white text-[#756B7D] cursor-not-allowed'
+                                                          : 'bg-[#8B3FC7] hover:bg-[#762EAA] text-white disabled:opacity-50 shadow-2xs'
+                                                      }`}
+                                                    >
+                                                      {isStepSubmitting ? (
+                                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                      ) : isSequentialApproveLocked ||
+                                                        isJudgingLocked ? (
+                                                        <Lock className="h-3.5 w-3.5" />
+                                                      ) : (
+                                                        <Send className="h-3.5 w-3.5" />
+                                                      )}
+                                                      <span>Approve</span>
+                                                    </button>
+                                                  )}
+                                                </div>
+                                              </div>
+                                            );
+                                          })()}
+                                        </>
+                                      )}
                                     </div>
                                   )}
 
-                                  {/* Step-to-Step Footer Navigation */}
+                                  {/* Step-to-Step & Abstrak Footer Navigation */}
                                   <div className="flex items-center justify-between gap-2 sm:gap-3 pt-4 border-t border-[#E8E1EF]">
                                     <button
                                       type="button"
-                                      disabled={currentStepNum <= 1}
+                                      disabled={!isAbstrakSelected && currentStepNum <= 1}
                                       onClick={() =>
-                                        setActiveFacStep(prev => Math.max(1, prev - 1))
+                                        setActiveFacStep(prev =>
+                                          prev === ABSTRAK_STEP_NUMBER
+                                            ? 8
+                                            : Math.max(1, prev - 1)
+                                        )
                                       }
                                       className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E8E1EF] bg-white px-3 sm:px-3.5 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
                                     >
                                       <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
                                       <span className="sm:hidden">Sebelumnya</span>
-                                      <span className="hidden sm:inline">Step Sebelumnya</span>
+                                      <span className="hidden sm:inline">
+                                        {isAbstrakSelected ? 'Kembali ke Step 8' : 'Step Sebelumnya'}
+                                      </span>
                                     </button>
                                     <span className="text-[11px] font-semibold text-[#756B7D] tabular-nums whitespace-nowrap">
-                                      Step {currentStepNum} / 8
+                                      {isAbstrakSelected
+                                        ? 'Finalisasi QCC · Abstrak'
+                                        : `Step ${currentStepNum} / 8`}
                                     </span>
                                     <button
                                       type="button"
-                                      disabled={currentStepNum >= 8}
+                                      disabled={isAbstrakSelected}
                                       onClick={() =>
-                                        setActiveFacStep(prev => Math.min(8, prev + 1))
+                                        setActiveFacStep(prev =>
+                                          prev >= 8 ? ABSTRAK_STEP_NUMBER : prev + 1
+                                        )
                                       }
                                       className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#4B1C75] bg-white px-3 sm:px-3.5 py-2 text-xs font-semibold text-[#32114E] hover:bg-[#F8F5FC] disabled:opacity-45 disabled:border-[#E8E1EF] disabled:text-[#756B7D] disabled:cursor-not-allowed transition-colors"
                                     >
-                                      <span className="sm:hidden">Berikutnya</span>
-                                      <span className="hidden sm:inline">Step Berikutnya</span>
+                                      <span className="sm:hidden">
+                                        {currentStepNum === 8 ? 'Abstrak' : 'Berikutnya'}
+                                      </span>
+                                      <span className="hidden sm:inline">
+                                        {currentStepNum === 8
+                                          ? 'Finalisasi: Abstrak'
+                                          : 'Step Berikutnya'}
+                                      </span>
                                       <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                                     </button>
                                   </div>
@@ -3969,7 +4902,13 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       <DocumentVersionHistoryModal
         isOpen={Boolean(historyGroup)}
         group={historyGroup}
-        stepTitle={historyGroup ? STEP_TITLES[historyGroup.step] : undefined}
+        stepTitle={
+          historyGroup
+            ? historyGroup.step === ABSTRAK_STEP_NUMBER
+              ? 'Abstrak'
+              : STEP_TITLES[historyGroup.step]
+            : undefined
+        }
         onClose={() => setHistoryGroup(null)}
         onPreviewVersion={ver => {
           if (ver.fileId) {
@@ -3997,7 +4936,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
           >
             <div className="flex items-center justify-between gap-2 px-3.5 sm:px-4 py-2.5 sm:py-3 border-b border-[#E8E1EF] bg-[#F8F5FD] shrink-0">
               <div className="text-xs sm:text-sm font-bold text-[#241B2B] truncate min-w-0">
-                Step {previewFile.step} · {previewFile.fileName}
+                {previewFile.step === ABSTRAK_STEP_NUMBER
+                  ? 'Abstrak'
+                  : `Step ${previewFile.step}`}{' '}
+                · {previewFile.fileName}
               </div>
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <a

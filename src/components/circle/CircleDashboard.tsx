@@ -833,7 +833,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
         )}
 
         {/* Main Tab Viewport (with bottom padding on mobile for Bottom Navigation) */}
-        <main className="flex-1 px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-24 lg:pb-8 max-w-[1520px] w-full mx-auto">
+        <main className="flex-1 w-full px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-24 lg:pb-8">
           {/* TAB 1: OVERVIEW (Default) */}
           {currentTab === 'overview' && (
             <OverviewTab
@@ -912,7 +912,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               evidenceFiles={evidenceFiles}
               reviews={rawReviews}
               onNavigateRisalah={(stepNum) => {
-                if (stepNum && stepNum >= 1 && stepNum <= 8) {
+                if (stepNum !== undefined && stepNum >= 0 && stepNum <= 8) {
                   setTargetRisalahStep(stepNum);
                 }
                 setCurrentTab('risalah');

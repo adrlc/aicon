@@ -1,6 +1,10 @@
 import React, { useMemo } from 'react';
 import { resolveCanonicalStepStatus } from '../../services/realtimeStatusSync';
 import type { NormalizedStepStatusDisplay } from '../../types/risalahDomain';
+import {
+  calculateApprovedProgressPct,
+  formatProgressPct
+} from '../../utils/risalahDocumentVersioning';
 
 export const CANONICAL_STEP_TITLES: Record<number, string> = {
   1: 'Menentukan Tema',
@@ -36,6 +40,7 @@ export interface StepProgressMetrics {
   awaitingReviewCount: number;
   revisionCount: number;
   notSubmittedCount: number;
+  approvedPercent: number;
   submittedPercent: number;
   firstAwaitingStep: number | null;
   firstRevisionStep: number | null;
@@ -101,9 +106,9 @@ export function computeStepProgressMetrics(
         pillClass =
           'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100 hover:border-amber-400';
       } else {
-        barClass = 'bg-indigo-500';
+        barClass = 'bg-[#8B3FC7]';
         pillClass =
-          'bg-indigo-50 border-indigo-300 text-indigo-700 hover:bg-indigo-100 hover:border-indigo-400';
+          'bg-[#F3EAF9] border-[#DDC9EB] text-[#4B1C75] hover:bg-[#EAE0F6] hover:border-[#C5A4DD]';
       }
     } else {
       visualKey = 'BELUM_SUBMIT';
@@ -131,6 +136,7 @@ export function computeStepProgressMetrics(
     awaitingReviewCount,
     revisionCount,
     notSubmittedCount,
+    approvedPercent: calculateApprovedProgressPct(approvedCount),
     submittedPercent: Math.round((submittedCount / 8) * 100),
     firstAwaitingStep,
     firstRevisionStep,
@@ -147,6 +153,7 @@ export interface RisalahStepProgressProps {
   showLegend?: boolean;
   showStepLabels?: boolean;
   hideCounts?: boolean;
+  hideMetricsHeader?: boolean;
   onSelectStep?: (stepNumber: number) => void;
   className?: string;
 }
@@ -159,6 +166,7 @@ export const RisalahStepProgress: React.FC<RisalahStepProgressProps> = ({
   showLegend,
   showStepLabels = true,
   hideCounts = false,
+  hideMetricsHeader = false,
   onSelectStep,
   className = ''
 }) => {
@@ -168,15 +176,15 @@ export const RisalahStepProgress: React.FC<RisalahStepProgressProps> = ({
 
   const percentColorClass =
     colorMode === 'circle-3state'
-      ? metrics.submittedCount > 0 && metrics.approvedCount === metrics.submittedCount
+      ? metrics.approvedCount > 0
         ? 'text-emerald-600'
         : metrics.submittedCount > 0
           ? 'text-amber-600'
           : 'text-slate-500'
       : metrics.isAllApproved
         ? 'text-emerald-600'
-        : metrics.submittedCount > 0
-          ? 'text-indigo-600'
+        : metrics.approvedCount > 0
+          ? 'text-[#8B3FC7]'
           : 'text-slate-500';
 
   const handleStepClick = (e: React.MouseEvent<HTMLButtonElement>, stepNum: number) => {
@@ -184,66 +192,76 @@ export const RisalahStepProgress: React.FC<RisalahStepProgressProps> = ({
     onSelectStep?.(stepNum);
   };
 
+  const segmentHeightClass = hideMetricsHeader ? 'h-2.5' : isCompact ? 'h-2' : 'h-2.5';
+  const barGridClass = hideMetricsHeader
+    ? 'gap-1.5'
+    : isCompact
+      ? 'gap-1'
+      : hideCounts
+        ? 'gap-1.5 mt-[18px]'
+        : 'gap-1.5 mt-4';
+
   return (
     <div className={`w-full ${className}`}>
       {/* Dual Metric Row */}
-      {isCompact ? (
-        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 mb-1.5">
-          <div className="flex items-baseline gap-1.5 min-w-0">
-            <span className={`text-[13px] font-extrabold tabular-nums leading-none ${percentColorClass}`}>
-              {metrics.submittedPercent}%
-            </span>
+      {!hideMetricsHeader &&
+        (isCompact ? (
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 mb-1.5">
+            <div className="flex items-baseline gap-1.5 min-w-0">
+              <span className={`text-[13px] font-extrabold tabular-nums leading-none ${percentColorClass}`}>
+                {formatProgressPct(metrics.approvedPercent)}
+              </span>
+              {!hideCounts && (
+                <span
+                  className={`text-[11px] font-semibold tabular-nums whitespace-nowrap ${
+                    metrics.isAllApproved ? 'text-emerald-700' : 'text-slate-700'
+                  }`}
+                >
+                  {metrics.approvedCount}/8 Approved
+                </span>
+              )}
+            </div>
             {!hideCounts && (
-              <span className="text-[11px] font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+              <span className="text-[10.5px] font-medium text-slate-500 tabular-nums whitespace-nowrap">
                 {metrics.submittedCount}/8 disubmit
               </span>
             )}
           </div>
-          {!hideCounts && (
-            <span
-              className={`text-[10.5px] font-semibold tabular-nums whitespace-nowrap ${
-                metrics.isAllApproved ? 'text-emerald-700' : 'text-slate-500'
-              }`}
-            >
-              {metrics.approvedCount}/8 Approved
-            </span>
-          )}
-        </div>
-      ) : (
-        <div className={`flex justify-between gap-4 ${hideCounts ? 'items-center' : 'items-start'}`}>
-          {headerLeft ? <div className="min-w-0 flex-1">{headerLeft}</div> : <div />}
-          <div className="text-right shrink-0">
-            <div
-              className={`text-[24px] sm:text-[28px] font-bold leading-[1.1] tabular-nums ${percentColorClass}`}
-            >
-              {metrics.submittedPercent}%
+        ) : (
+          <div className={`flex justify-between gap-4 ${hideCounts ? 'items-center' : 'items-start'}`}>
+            {headerLeft ? <div className="min-w-0 flex-1">{headerLeft}</div> : <div />}
+            <div className="text-right shrink-0">
+              <div
+                className={`text-[24px] sm:text-[28px] font-bold leading-[1.1] tabular-nums ${percentColorClass}`}
+              >
+                {formatProgressPct(metrics.approvedPercent)}
+              </div>
+              {!hideCounts && (
+                <>
+                  <p
+                    className={`mt-1 text-[12px] sm:text-[13.5px] font-semibold leading-[1.35] tabular-nums ${
+                      metrics.isAllApproved ? 'text-emerald-700' : 'text-slate-700'
+                    }`}
+                  >
+                    {metrics.approvedCount}/8 Approved
+                  </p>
+                  <p className="text-[11px] sm:text-[12px] font-medium text-slate-500 leading-[1.3] tabular-nums">
+                    {metrics.submittedCount}/8 disubmit
+                  </p>
+                </>
+              )}
             </div>
-            {!hideCounts && (
-              <>
-                <p className="mt-1 text-[12px] sm:text-[13.5px] font-semibold text-slate-700 leading-[1.35] tabular-nums">
-                  {metrics.submittedCount}/8 disubmit
-                </p>
-                <p
-                  className={`text-[11px] sm:text-[12px] font-medium leading-[1.3] tabular-nums ${
-                    metrics.isAllApproved ? 'text-emerald-700' : 'text-slate-500'
-                  }`}
-                >
-                  {metrics.approvedCount}/8 Approved
-                </p>
-              </>
-            )}
           </div>
-        </div>
-      )}
+        ))}
 
       {/* Multi-Segment 8-Step Progress Bar */}
       <div
-        className={`grid grid-cols-8 ${isCompact ? 'gap-1' : hideCounts ? 'gap-1.5 mt-[18px]' : 'gap-1.5 mt-4'}`}
+        className={`grid grid-cols-8 ${barGridClass}`}
         role="progressbar"
-        aria-valuenow={metrics.submittedPercent}
+        aria-valuenow={metrics.approvedPercent}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label={`Progres berjalan ${metrics.submittedCount} dari 8 disubmit, ${metrics.approvedCount} dari 8 Approved`}
+        aria-label={`Progres ${formatProgressPct(metrics.approvedPercent)} (${metrics.approvedCount} dari 8 Step Lulus Review, ${metrics.submittedCount} dari 8 disubmit)`}
       >
         {metrics.normalizedSteps.map(s =>
           !showStepLabels && onSelectStep ? (
@@ -253,13 +271,13 @@ export const RisalahStepProgress: React.FC<RisalahStepProgressProps> = ({
               title={s.tooltip}
               aria-label={s.tooltip}
               onClick={e => handleStepClick(e, s.step)}
-              className={`${isCompact ? 'h-2' : 'h-2.5'} rounded-full transition-all duration-200 hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] focus-visible:ring-offset-1 cursor-pointer ${s.barClass}`}
+              className={`${segmentHeightClass} rounded-full transition-all duration-200 hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] focus-visible:ring-offset-1 cursor-pointer ${s.barClass}`}
             />
           ) : (
             <div
               key={s.step}
               title={s.tooltip}
-              className={`${isCompact ? 'h-2' : 'h-2.5'} rounded-full transition-colors duration-300 ${s.barClass}`}
+              className={`${segmentHeightClass} rounded-full transition-colors duration-300 ${s.barClass}`}
             />
           )
         )}
@@ -273,7 +291,7 @@ export const RisalahStepProgress: React.FC<RisalahStepProgressProps> = ({
         >
           {metrics.normalizedSteps.map(s => {
             const isInteractive = Boolean(onSelectStep);
-            const baseClasses = `inline-flex items-center justify-center rounded-md border font-bold tabular-nums transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+            const baseClasses = `inline-flex items-center justify-center rounded-md border font-bold tabular-nums transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#8B3FC7] ${
               isCompact ? 'h-5 text-[9.5px] leading-none px-0.5' : 'h-7 text-[11px] px-1'
             } ${s.pillClass}`;
 
@@ -325,7 +343,7 @@ export const RisalahStepProgress: React.FC<RisalahStepProgressProps> = ({
               <span>Approved</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-indigo-500 shrink-0" aria-hidden="true" />
+              <span className="h-2 w-2 rounded-full bg-[#8B3FC7] shrink-0" aria-hidden="true" />
               <span>Belum Direview</span>
             </span>
             <span className="inline-flex items-center gap-1.5">

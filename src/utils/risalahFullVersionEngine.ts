@@ -10,9 +10,12 @@ import type {
   SourceAccessStatus
 } from '../types/risalahFullVersion';
 import {
+  ABSTRAK_DOCUMENT_TYPE_LABEL,
+  ABSTRAK_STEP_NUMBER,
   type ConsolidatedReviewResult,
   type RawDocumentRecord,
   getFileTypeLabel,
+  isAbstrakDocument,
   normalizeDocumentType
 } from './risalahDocumentVersioning';
 
@@ -34,6 +37,7 @@ export const FULL_VERSION_EIGHT_STEPS: FullVersionStepDefinition[] = [
 ];
 
 export function getFullVersionStepTitle(step: number): string {
+  if (step === ABSTRAK_STEP_NUMBER) return ABSTRAK_DOCUMENT_TYPE_LABEL;
   return FULL_VERSION_EIGHT_STEPS.find((s) => s.step === step)?.title || `Step ${step}`;
 }
 
@@ -125,8 +129,9 @@ function normalizeUploadEntries(
 
   (allFiles || []).forEach((raw, idx) => {
     const rec = raw as RawDocumentRecord;
-    const stepNum = Number(rec.step || 0);
-    if (stepNum < 1 || stepNum > 8) return;
+    const isAbstrak = isAbstrakDocument(rec);
+    const stepNum = isAbstrak ? ABSTRAK_STEP_NUMBER : Number(rec.step || 0);
+    if (!isAbstrak && (stepNum < 1 || stepNum > 8)) return;
 
     const id = String(
       rec.id || rec.evidenceId || rec.driveFileId || rec.fileId || `doc-${stepNum}-${idx}`
@@ -135,7 +140,9 @@ function normalizeUploadEntries(
     seen.add(id);
 
     // Ensure document type normalization stays aligned with Per Step grouping
-    normalizeDocumentType(stepNum, rec.label, rec.documentType);
+    if (!isAbstrak) {
+      normalizeDocumentType(stepNum, rec.label, rec.documentType);
+    }
 
     const viewUrl = String(rec.driveViewUrl || rec.viewUrl || '').trim();
     const fileId = extractGoogleDriveFileId(
@@ -148,7 +155,9 @@ function normalizeUploadEntries(
       id,
       step: stepNum,
       fileId,
-      fileName: String(rec.fileName || `Risalah Step ${stepNum}`),
+      fileName: String(
+        rec.fileName || (isAbstrak ? 'Abstrak' : `Risalah Step ${stepNum}`)
+      ),
       mimeType: String(rec.mimeType || ''),
       sizeBytes: Number(rec.sizeBytes || 0),
       viewUrl,
@@ -175,6 +184,8 @@ function normalizeUploadEntries(
 function buildFrozenStepSnapshots(
   uploadsUpToPointAsc: NormalizedUploadEntry[]
 ): {
+  abstractDoc: FullVersionStepSnapshot | null;
+  hasAbstract: boolean;
   steps: FullVersionStepSnapshot[];
   uploadedStepsCount: number;
   missingStepsCount: number;
@@ -193,6 +204,30 @@ function buildFrozenStepSnapshots(
     stepVersionByEvidenceId.set(entry.id, nextStepVer);
     latestByStep.set(entry.step, { entry, versionNumber: nextStepVer });
   }
+
+  const latestAbstract = latestByStep.get(ABSTRAK_STEP_NUMBER);
+  const abstractDoc: FullVersionStepSnapshot | null = latestAbstract
+    ? {
+        step: ABSTRAK_STEP_NUMBER,
+        phase: 'FINALISASI',
+        stepTitle: ABSTRAK_DOCUMENT_TYPE_LABEL,
+        available: true,
+        evidenceId: latestAbstract.entry.id,
+        stepVersionNumber: latestAbstract.versionNumber,
+        stepVersionTag: `V${latestAbstract.versionNumber}`,
+        fileId: latestAbstract.entry.fileId,
+        fileName: latestAbstract.entry.fileName,
+        mimeType: latestAbstract.entry.mimeType,
+        fileTypeLabel: getFileTypeLabel(
+          latestAbstract.entry.fileName,
+          latestAbstract.entry.mimeType
+        ),
+        sizeBytes: latestAbstract.entry.sizeBytes,
+        viewUrl: latestAbstract.entry.viewUrl,
+        uploadedBy: latestAbstract.entry.uploadedBy,
+        uploadedAt: latestAbstract.entry.uploadedAt
+      }
+    : null;
 
   let uploadedStepsCount = 0;
 
@@ -240,6 +275,8 @@ function buildFrozenStepSnapshots(
   });
 
   return {
+    abstractDoc,
+    hasAbstract: Boolean(abstractDoc?.available),
     steps,
     uploadedStepsCount,
     missingStepsCount: 8 - uploadedStepsCount,
@@ -298,8 +335,14 @@ export function createImmutableFullVersionSnapshot(params: {
   const sliceUpToTrigger =
     triggerIdx >= 0 ? normalizedAsc.slice(0, triggerIdx + 1) : normalizedAsc;
 
-  const { steps, uploadedStepsCount, missingStepsCount, stepVersionByEvidenceId } =
-    buildFrozenStepSnapshots(sliceUpToTrigger);
+  const {
+    abstractDoc,
+    hasAbstract,
+    steps,
+    uploadedStepsCount,
+    missingStepsCount,
+    stepVersionByEvidenceId
+  } = buildFrozenStepSnapshots(sliceUpToTrigger);
 
   const nextVer = computeNextFullVersion(existingSnapshots);
   const triggerStepVer = stepVersionByEvidenceId.get(triggerEntry.id) || 1;
@@ -324,6 +367,8 @@ export function createImmutableFullVersionSnapshot(params: {
     uploadedStepsCount,
     missingStepsCount,
     isComplete,
+    abstractDoc,
+    hasAbstract,
     steps,
     compilationStatus: isComplete ? 'MENUNGGU_KOMPILASI' : 'BELUM_LENGKAP',
     compiledFormat: 'NONE'
@@ -361,6 +406,16 @@ export function reconcileFullVersionHistory(params: {
     .filter((snap) => String(snap.participationId) === String(participationId))
     .map((snap) => ({
       ...snap,
+      abstractDoc: snap.abstractDoc?.available
+        ? {
+            ...snap.abstractDoc,
+            step: ABSTRAK_STEP_NUMBER,
+            phase: 'FINALISASI' as const,
+            stepTitle: ABSTRAK_DOCUMENT_TYPE_LABEL,
+            fileId: extractGoogleDriveFileId(snap.abstractDoc.fileId, snap.abstractDoc.viewUrl)
+          }
+        : null,
+      hasAbstract: Boolean(snap.abstractDoc?.available),
       // Ensure 8-step ordering invariant even on legacy records
       steps: ensureOrderedEightSteps(snap.steps)
     }));
@@ -384,8 +439,14 @@ export function reconcileFullVersionHistory(params: {
     if (knownEvidenceIds.has(entry.id)) continue;
 
     const sliceUpToI = normalizedAsc.slice(0, i + 1);
-    const { steps, uploadedStepsCount, missingStepsCount, stepVersionByEvidenceId } =
-      buildFrozenStepSnapshots(sliceUpToI);
+    const {
+      abstractDoc,
+      hasAbstract,
+      steps,
+      uploadedStepsCount,
+      missingStepsCount,
+      stepVersionByEvidenceId
+    } = buildFrozenStepSnapshots(sliceUpToI);
 
     const nextVer = computeNextFullVersion(workingList);
     const triggerStepVer = stepVersionByEvidenceId.get(entry.id) || 1;
@@ -410,6 +471,8 @@ export function reconcileFullVersionHistory(params: {
       uploadedStepsCount,
       missingStepsCount,
       isComplete,
+      abstractDoc,
+      hasAbstract,
       steps,
       compilationStatus: isComplete ? 'MENUNGGU_KOMPILASI' : 'BELUM_LENGKAP',
       compiledFormat: 'NONE'

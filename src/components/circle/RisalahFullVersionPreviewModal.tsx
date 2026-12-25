@@ -37,12 +37,19 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
 }) => {
   const canRenderUnifiedPdf = Boolean(artifact && artifact.format === 'PDF' && artifact.blobUrl);
 
-  const availableSteps = useMemo(() => {
+  const availableDocs = useMemo(() => {
     if (!snapshot) return [];
-    return snapshot.steps.filter((s) => s.available);
+    const list: FullVersionStepSnapshot[] = [];
+    if (snapshot.abstractDoc?.available) {
+      list.push(snapshot.abstractDoc);
+    }
+    snapshot.steps.forEach((s) => {
+      if (s.available) list.push(s);
+    });
+    return list;
   }, [snapshot]);
 
-  const firstAvailableStep = availableSteps[0]?.step ?? 1;
+  const firstAvailableStep = availableDocs[0]?.step ?? 1;
 
   const [viewMode, setViewMode] = useState<'UNIFIED' | 'BY_STEP'>(
     canRenderUnifiedPdf ? 'UNIFIED' : 'BY_STEP'
@@ -66,10 +73,13 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
 
   if (!isOpen || !snapshot) return null;
 
-  const activeStepSnap: FullVersionStepSnapshot | undefined = snapshot.steps.find(
-    (s) => s.step === selectedStepNum
-  );
+  const activeStepSnap: FullVersionStepSnapshot | undefined =
+    selectedStepNum === 0
+      ? snapshot.abstractDoc || undefined
+      : snapshot.steps.find((s) => s.step === selectedStepNum);
   const activeStepBlob = artifact?.perStepBlobs?.[selectedStepNum];
+  const activeDocLabel =
+    selectedStepNum === 0 ? 'Abstrak (Halaman 1)' : `Step ${selectedStepNum}`;
 
   const renderStepPreviewPane = () => {
     if (!activeStepSnap || !activeStepSnap.available) {
@@ -79,10 +89,10 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
             <FileText className="h-5 w-5" />
           </div>
           <p className="text-sm font-bold text-[#241B2B]">
-            Step {selectedStepNum} Belum Tersedia
+            {activeDocLabel} Belum Tersedia
           </p>
           <p className="text-xs text-[#756B7D] max-w-md">
-            Pada versi {snapshot.versionTag}, dokumen Step {selectedStepNum} berstatus Belum Submit.
+            Pada versi {snapshot.versionTag}, dokumen {activeDocLabel} berstatus Belum Diunggah.
           </p>
         </div>
       );
@@ -93,7 +103,7 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
     if (activeStepSnap.fileId) {
       return (
         <iframe
-          title={`Step ${activeStepSnap.step} ${activeStepSnap.stepVersionTag}`}
+          title={`${activeDocLabel} ${activeStepSnap.stepVersionTag}`}
           src={`https://drive.google.com/file/d/${activeStepSnap.fileId}/preview`}
           className="flex-1 w-full border-0 bg-[#F8F5FC]"
           allow="autoplay"
@@ -104,7 +114,7 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
     if (activeStepBlob && activeStepBlob.isPdf && activeStepBlob.blobUrl) {
       return (
         <iframe
-          title={`Step ${activeStepSnap.step} ${activeStepSnap.stepVersionTag}`}
+          title={`${activeDocLabel} ${activeStepSnap.stepVersionTag}`}
           src={activeStepBlob.blobUrl}
           className="flex-1 w-full border-0 bg-[#F8F5FC]"
         />
@@ -114,7 +124,7 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
     if (!isPpt && activeStepSnap.viewUrl) {
       return (
         <iframe
-          title={`Step ${activeStepSnap.step} ${activeStepSnap.stepVersionTag}`}
+          title={`${activeDocLabel} ${activeStepSnap.stepVersionTag}`}
           src={activeStepSnap.viewUrl}
           className="flex-1 w-full border-0 bg-[#F8F5FC]"
         />
@@ -129,7 +139,9 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
         </div>
         <div className="space-y-1 max-w-md">
           <p className="text-sm font-bold text-[#241B2B]">
-            Step {activeStepSnap.step} · {activeStepSnap.stepTitle} ({activeStepSnap.stepVersionTag})
+            {activeStepSnap.step === 0
+              ? `Abstrak (${activeStepSnap.stepVersionTag})`
+              : `Step ${activeStepSnap.step} · ${activeStepSnap.stepTitle} (${activeStepSnap.stepVersionTag})`}
           </p>
           <p className="text-xs text-[#756B7D] leading-relaxed">
             Dokumen presentasi ({activeStepSnap.fileTypeLabel} ·{' '}
@@ -145,7 +157,7 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDC9EB] bg-white hover:bg-[#F8F5FC] px-4 py-2 text-xs font-semibold text-[#4B1C75] transition-colors"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>Unduh Step {activeStepSnap.step}</span>
+              <span>{activeStepSnap.step === 0 ? 'Unduh Abstrak' : `Unduh Step ${activeStepSnap.step}`}</span>
             </a>
           )}
           {artifact && (
@@ -189,6 +201,7 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
                 Preview Risalah Full Version
               </h3>
               <p className="text-[11px] text-[#756B7D] truncate tabular-nums">
+                {snapshot.abstractDoc?.available ? `Abstrak ${snapshot.abstractDoc.stepVersionTag} (Hal. 1) · ` : ''}
                 {snapshot.uploadedStepsCount}/8 Step Tersedia · {formatDateTimeId(snapshot.createdAt)}
                 {artifact?.pageCount ? ` · ${artifact.pageCount} halaman` : ''}
               </p>
@@ -268,9 +281,35 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
           />
         ) : (
           <div className="flex-1 min-h-0 flex flex-col md:flex-row">
-            {/* Step 1..8 Reader Rail */}
+            {/* Reader Rail: Abstrak (Page 1, if uploaded) -> Step 1..8 */}
             <aside className="w-full md:w-68 shrink-0 border-b md:border-b-0 md:border-r border-[#E8E1EF] bg-[#FAF8FC] overflow-y-auto max-h-44 md:max-h-none">
               <div className="p-2 space-y-1">
+                {snapshot.abstractDoc?.available && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedStepNum(0)}
+                      className={`w-full text-left rounded-xl px-3 py-2.5 transition-colors border ${
+                        selectedStepNum === 0
+                          ? 'bg-[#F1EAF8] border-[#C9B3DF] text-[#32114E]'
+                          : 'bg-white border-transparent hover:border-[#E8E1EF] hover:bg-[#F8F5FD] text-[#241B2B]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold">Abstrak · Hal. 1</span>
+                        <span className="inline-flex items-center gap-1 rounded-md bg-[#15803D] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                          <CheckCircle2 className="h-2.5 w-2.5" />
+                          <span>{snapshot.abstractDoc.stepVersionTag}</span>
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] opacity-80 truncate">
+                        {snapshot.abstractDoc.fileName}
+                      </p>
+                    </button>
+                    <div className="my-1 border-t border-[#E8E1EF]" />
+                  </>
+                )}
+
                 {snapshot.steps.map((st) => {
                   const isSelected = st.step === selectedStepNum;
                   return (
@@ -311,7 +350,9 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
                 <div className="px-4 py-2 border-b border-[#E8E1EF] bg-white flex items-center justify-between gap-2 text-xs">
                   <div className="min-w-0 truncate">
                     <span className="font-bold text-[#241B2B]">
-                      Step {activeStepSnap.step} – {activeStepSnap.stepTitle}
+                      {activeStepSnap.step === 0
+                        ? 'Abstrak – Halaman 1 (Finalisasi QCC)'
+                        : `Step ${activeStepSnap.step} – ${activeStepSnap.stepTitle}`}
                     </span>
                     <span className="ml-2 font-semibold text-[#4B1C75] tabular-nums">
                       ({activeStepSnap.stepVersionTag})

@@ -11,7 +11,11 @@
 
 import { resolvePicUnit } from '../../utils/committeeUnits';
 import {
+  type AbstrakStatus,
+  evaluateAbstrakWorkflow,
   evaluateFacilitatorEightStepWorkflow,
+  formatProgressPct,
+  isAbstrakDocument,
   normalizeGasReviews
 } from '../../utils/risalahDocumentVersioning';
 import {
@@ -47,6 +51,11 @@ export interface CircleHealthEvaluation {
   periode: 'Periode 1' | 'Periode 2';
   activePhaseLabel: string;
   overdueDeadline?: string;
+  /** Authoritative Abstrak finalization status (never counted in 8-Step progress). */
+  abstrakStatus: AbstrakStatus;
+  abstrakLabel: string;
+  /** True ONLY when Step 1–8 ALL Approved AND latest Abstrak version is Lulus Approve. */
+  isFinalized: boolean;
 }
 
 export interface CircleBottleneckInfo {
@@ -122,7 +131,8 @@ export function getLatestReviewByType(
 export function countUploadedSteps(files: GasEvidenceFile[]): number {
   const set = new Set<number>();
   files.forEach(f => {
-    const s = Number(f.step || 1);
+    if (isAbstrakDocument(f)) return;
+    const s = Number(f.step || 0);
     if (s >= 1 && s <= 8) set.add(s);
   });
   return set.size;
@@ -130,6 +140,7 @@ export function countUploadedSteps(files: GasEvidenceFile[]): number {
 
 export function getHighestUploadedStep(files: GasEvidenceFile[]): number {
   return files.reduce((max, f) => {
+    if (isAbstrakDocument(f)) return max;
     const s = Number(f.step || 0);
     return s >= 1 && s <= 8 ? Math.max(max, s) : max;
   }, 0);
@@ -178,22 +189,28 @@ export function evaluateCircleHealth(
 ): CircleHealthEvaluation {
   const normalizedReviews = normalizeGasReviews(circle.reviews);
   const workflow = evaluateFacilitatorEightStepWorkflow(circle.files, normalizedReviews);
+  const abstrak = evaluateAbstrakWorkflow(circle.files, normalizedReviews, workflow);
   const approvedSteps = workflow.approvedCount;
   const uploadedSteps = workflow.uploadedCount;
   const highestStep = getHighestUploadedStep(circle.files);
-  const progressPct = Math.round((approvedSteps / 8) * 100);
+  // Strictly 0..100% derived from Step 1..8 Approved ONLY (Abstrak NEVER counted here)
+  const progressPct = workflow.approvedProgressPct;
+  // Point 11: Abstrak masuk ke Full Version, tetapi TIDAK harus di-approve agar Circle berstatus Selesai
+  const isFinalized = approvedSteps >= 8;
   const daysSinceRegister = getDaysSinceRegistration(circle.participation.createdAt, referenceDate);
 
   const periode = normalizeCirclePeriode(circle.participation.periode);
   const sched = getPendampinganScheduleForPeriode(periode, settings);
   const todayIso = toLocalIsoDate(referenceDate);
 
-  // 1. SELESAI — Step 1–8 sudah Approved oleh Fasilitator
-  if (approvedSteps >= 8) {
+  // 1. SELESAI — Step 1–8 ALL Approved oleh Fasilitator (Abstrak opsional / tidak wajib approve)
+  if (isFinalized) {
     return {
       status: 'SELESAI',
       label: 'Selesai',
-      reason: '8/8 Step Approved',
+      reason: abstrak.activeVersion
+        ? '8/8 Step Approved · Abstrak Terunggah'
+        : '8/8 Step Approved',
       badgeCls: 'bg-[#E8F8F0] text-[#15803D] border-[#BBF7D0]',
       approvedSteps,
       uploadedSteps,
@@ -202,16 +219,22 @@ export function evaluateCircleHealth(
       progressPct: 100,
       daysSinceRegister,
       periode,
-      activePhaseLabel: 'Selesai (8/8 Approved)'
+      activePhaseLabel: 'Selesai (8/8 Step Approved)',
+      abstrakStatus: abstrak.status,
+      abstrakLabel: abstrak.label,
+      isFinalized: true
     };
   }
 
-  // 2. TERLAMBAT — Melewati endDate Pendampingan 2 dan Step 1–8 belum Approved
-  if (sched.pendampingan2.endDate && todayIso > sched.pendampingan2.endDate && approvedSteps < 8) {
+  // 2. TERLAMBAT — Melewati endDate Pendampingan 2 dan QCC belum Selesai (Step 1–8 atau Abstrak belum final)
+  if (sched.pendampingan2.endDate && todayIso > sched.pendampingan2.endDate && !isFinalized) {
+    const waitingAbstrak = approvedSteps >= 8;
     return {
       status: 'TERLAMBAT',
       label: 'Terlambat',
-      reason: `${periode} · Melewati tenggat Pendampingan 2 (${formatIsoDateId(sched.pendampingan2.endDate)})`,
+      reason: waitingAbstrak
+        ? `${periode} · Menunggu finalisasi Abstrak (${abstrak.label}) · Melewati tenggat Pendampingan 2 (${formatIsoDateId(sched.pendampingan2.endDate)})`
+        : `${periode} · Melewati tenggat Pendampingan 2 (${formatIsoDateId(sched.pendampingan2.endDate)})`,
       badgeCls: 'bg-[#FDECEF] text-[#BE123C] border-[#FECDD3]',
       approvedSteps,
       uploadedSteps,
@@ -220,8 +243,11 @@ export function evaluateCircleHealth(
       progressPct,
       daysSinceRegister,
       periode,
-      activePhaseLabel: 'Pendampingan 2 (Step 5–8)',
-      overdueDeadline: sched.pendampingan2.endDate
+      activePhaseLabel: waitingAbstrak ? 'Finalisasi Abstrak' : 'Pendampingan 2 (Step 5–8)',
+      overdueDeadline: sched.pendampingan2.endDate,
+      abstrakStatus: abstrak.status,
+      abstrakLabel: abstrak.label,
+      isFinalized: false
     };
   }
 
@@ -240,20 +266,29 @@ export function evaluateCircleHealth(
       daysSinceRegister,
       periode,
       activePhaseLabel: 'Pendampingan 1 (Step 1–4)',
-      overdueDeadline: sched.pendampingan1.endDate
+      overdueDeadline: sched.pendampingan1.endDate,
+      abstrakStatus: abstrak.status,
+      abstrakLabel: abstrak.label,
+      isFinalized: false
     };
   }
 
   // 4. ON_TRACK — Masih berada dalam rentang jadwal Pendampingan yang berlaku
-  const activePhaseLabel =
-    approvedSteps < 4 ? 'Pendampingan 1 (Step 1–4)' : 'Pendampingan 2 (Step 5–8)';
+  const waitingAbstrak = approvedSteps >= 8;
+  const activePhaseLabel = waitingAbstrak
+    ? 'Finalisasi Abstrak'
+    : approvedSteps < 4
+      ? 'Pendampingan 1 (Step 1–4)'
+      : 'Pendampingan 2 (Step 5–8)';
   const activeDeadline =
     approvedSteps < 4 ? sched.pendampingan1.endDate : sched.pendampingan2.endDate;
 
   return {
     status: 'ON_TRACK',
     label: 'On Track',
-    reason: `${periode} · ${activePhaseLabel} s.d. ${formatIsoDateId(activeDeadline)}`,
+    reason: waitingAbstrak
+      ? `${periode} · 8/8 Step Approved · Abstrak: ${abstrak.label}`
+      : `${periode} · ${activePhaseLabel} s.d. ${formatIsoDateId(activeDeadline)}`,
     badgeCls: 'bg-[#F1EAF8] text-[#4B1C75] border-[#DDC9EB]',
     approvedSteps,
     uploadedSteps,
@@ -262,7 +297,10 @@ export function evaluateCircleHealth(
     progressPct,
     daysSinceRegister,
     periode,
-    activePhaseLabel
+    activePhaseLabel,
+    abstrakStatus: abstrak.status,
+    abstrakLabel: abstrak.label,
+    isFinalized: false
   };
 }
 
@@ -285,7 +323,7 @@ export function evaluateCircleBottleneck(
       badgeCls: 'bg-[#E8F8F0] text-[#15803D] border-[#BBF7D0]',
       targetRole: 'PIC Komite Unit',
       targetPerson: unitName,
-      reason: '8/8 Step Approved',
+      reason: '8/8 Step & Abstrak Lulus Approve',
       highestStep: health.highestStep,
       urgent: false,
       priorityRank: 3
@@ -316,6 +354,185 @@ export function evaluateCircleBottleneck(
     highestStep: health.highestStep,
     urgent: false,
     priorityRank: 2
+  };
+}
+
+export type DelayedBottleneckCategoryKey = 'REVISI' | 'REVIEW' | 'BELUM_SUBMIT';
+
+export type DelayedBottleneckClassification = DelayedBottleneckCategoryKey | 'UNCLASSIFIED';
+
+export interface DelayedBottleneckCategoryItem {
+  key: DelayedBottleneckCategoryKey;
+  label: string;
+  hint: string;
+  count: number;
+  pct: number;
+  pctLabel: string;
+  color: string;
+}
+
+export interface DelayedBottleneckDistribution {
+  totalScoped: number;
+  totalDelayed: number;
+  revisiCount: number;
+  reviewCount: number;
+  belumSubmitCount: number;
+  unclassifiedCount: number;
+  unclassifiedPct: number;
+  unclassifiedPctLabel: string;
+  unclassifiedCircleIds: string[];
+  items: DelayedBottleneckCategoryItem[];
+}
+
+/**
+ * Formats bottleneck distribution percentages using Indonesian decimal comma with up to 2 decimal places
+ * and no trailing zeros (e.g. 0 -> "0%", 25 -> "25%", 56.25 -> "56,25%", 18.75 -> "18,75%").
+ */
+export function formatBottleneckPct(pct: number): string {
+  const safe = Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0;
+  const rounded = Math.round(safe * 100) / 100;
+  if (Number.isInteger(rounded)) {
+    return `${rounded}%`;
+  }
+  return `${String(rounded).replace('.', ',')}%`;
+}
+
+/**
+ * Classifies a single Circle's primary active bottleneck position based on its current 8-Step
+ * Facilitator workflow state (excluding historical approvals and respecting cascading resets).
+ *
+ * Strict mutually-exclusive priority order (every Circle counted at most once):
+ *   1. REVISI       — has active Step with status Perlu Revisi
+ *   2. REVIEW       — no Perlu Revisi, and has active Step awaiting Facilitator review
+ *   3. BELUM_SUBMIT — neither Revisi nor Review, and still has unsubmitted Step(s)
+ *   4. UNCLASSIFIED — fallback for data reconciliation (never forced into another category)
+ */
+export function classifyDelayedCircleBottleneck(
+  circle: GasReviewerCircleItem
+): DelayedBottleneckClassification {
+  const normalizedReviews = normalizeGasReviews(circle.reviews);
+  const wf = evaluateFacilitatorEightStepWorkflow(circle.files, normalizedReviews);
+  const stepItems: RisalahStepProgressItem[] = wf.steps.map(s => ({
+    step: s.step,
+    title: STEP_TITLES[s.step],
+    rawStatus: s.facState.status
+  }));
+  const metrics = computeStepProgressMetrics(stepItems);
+
+  if (metrics.revisionCount > 0) {
+    return 'REVISI';
+  }
+  if (metrics.awaitingReviewCount > 0) {
+    return 'REVIEW';
+  }
+  if (metrics.notSubmittedCount > 0) {
+    return 'BELUM_SUBMIT';
+  }
+
+  // If all 8 Steps are Approved and Circle is delayed awaiting Abstrak finalization
+  const abstrak = evaluateAbstrakWorkflow(circle.files, normalizedReviews, wf);
+  if (abstrak.status === 'PERLU_REVISI') {
+    return 'REVISI';
+  }
+  if (abstrak.status === 'MENUNGGU_REVIEW') {
+    return 'REVIEW';
+  }
+  if (abstrak.status === 'BELUM_DIUNGGAH') {
+    return 'BELUM_SUBMIT';
+  }
+  return 'UNCLASSIFIED';
+}
+
+/**
+ * Single Source of Truth for Posisi Bottleneck across Facilitator, Business Unit Committee,
+ * and Central Committee (HC):
+ *   Stage 1: Filter strictly by existing timeline status (`evaluateCircleHealth(...).status === 'TERLAMBAT'`).
+ *            Circle ON_TRACK and SELESAI are strictly excluded.
+ *   Stage 2: Classify each delayed Circle into exactly one active bottleneck position
+ *            (priority: Revisi -> Review -> Belum Submit; fallback: Unclassified).
+ *   Denominator: totalDelayed (never totalScoped).
+ */
+export function evaluateDelayedBottleneckDistribution(
+  circles: GasReviewerCircleItem[],
+  settings: HcQccSettings = DEFAULT_HC_QCC_SETTINGS,
+  referenceDate: Date = new Date()
+): DelayedBottleneckDistribution {
+  let totalDelayed = 0;
+  let revisiCount = 0;
+  let reviewCount = 0;
+  let belumSubmitCount = 0;
+  let unclassifiedCount = 0;
+  const unclassifiedCircleIds: string[] = [];
+
+  for (const circle of circles) {
+    const health = evaluateCircleHealth(circle, settings, referenceDate);
+    if (health.status !== 'TERLAMBAT') {
+      continue;
+    }
+
+    totalDelayed += 1;
+    const category = classifyDelayedCircleBottleneck(circle);
+    if (category === 'REVISI') {
+      revisiCount += 1;
+    } else if (category === 'REVIEW') {
+      reviewCount += 1;
+    } else if (category === 'BELUM_SUBMIT') {
+      belumSubmitCount += 1;
+    } else {
+      unclassifiedCount += 1;
+      unclassifiedCircleIds.push(
+        circle.participation.circleId || circle.participation.participationId
+      );
+    }
+  }
+
+  const calcPct = (count: number): number =>
+    totalDelayed > 0 ? (count / totalDelayed) * 100 : 0;
+
+  const revisiPct = calcPct(revisiCount);
+  const reviewPct = calcPct(reviewCount);
+  const belumSubmitPct = calcPct(belumSubmitCount);
+  const unclassifiedPct = calcPct(unclassifiedCount);
+
+  return {
+    totalScoped: circles.length,
+    totalDelayed,
+    revisiCount,
+    reviewCount,
+    belumSubmitCount,
+    unclassifiedCount,
+    unclassifiedPct,
+    unclassifiedPctLabel: formatBottleneckPct(unclassifiedPct),
+    unclassifiedCircleIds,
+    items: [
+      {
+        key: 'REVISI',
+        label: 'Revisi',
+        hint: 'Dikembalikan ke Circle',
+        count: revisiCount,
+        pct: revisiPct,
+        pctLabel: formatBottleneckPct(revisiPct),
+        color: '#D97706'
+      },
+      {
+        key: 'REVIEW',
+        label: 'Review',
+        hint: 'Menunggu review Facilitator',
+        count: reviewCount,
+        pct: reviewPct,
+        pctLabel: formatBottleneckPct(reviewPct),
+        color: '#8B3FC7'
+      },
+      {
+        key: 'BELUM_SUBMIT',
+        label: 'Belum Submit',
+        hint: 'Menunggu unggahan Circle',
+        count: belumSubmitCount,
+        pct: belumSubmitPct,
+        pctLabel: formatBottleneckPct(belumSubmitPct),
+        color: '#94A3B8'
+      }
+    ]
   };
 }
 
@@ -486,7 +703,7 @@ export function buildWaReminderText(
     `• Circle: *${p.circleNameSnapshot}* (${p.circleId})`,
     `• Departemen: ${p.departemen || '-'}`,
     `• Periode: ${h.periode}`,
-    `• Progres Approved: *${h.approvedSteps}/8 Step (${h.progressPct}%)*`,
+    `• Progres Approved: *${h.approvedSteps}/8 Step (${formatProgressPct(h.progressPct)})*`,
     `• Status Progres: *${h.label}*`,
     ``,
     h.status === 'TERLAMBAT'
@@ -543,13 +760,13 @@ export function buildFacilitatorWaReminderText(
     const stepItems: RisalahStepProgressItem[] = wf.steps.map(s => ({
       step: s.step,
       title: STEP_TITLES[s.step],
-      rawStatus: s.activeVersion ? s.activeVersion.reviewStatus : 'BELUM_SUBMIT'
+      rawStatus: s.facState.status
     }));
     const metrics = computeStepProgressMetrics(stepItems);
     const firstMissingStep =
       metrics.normalizedSteps.find(st => st.visualKey === 'BELUM_SUBMIT')?.step ?? null;
 
-    let actionDetail = '8/8 Step Approved';
+    let actionDetail = '8/8 Step & Abstrak Approved';
     let hasPendingReview = false;
     if (!metrics.isAllApproved) {
       if (metrics.firstAwaitingStep) {
@@ -560,13 +777,22 @@ export function buildFacilitatorWaReminderText(
       } else if (firstMissingStep) {
         actionDetail = `Belum submit Step ${firstMissingStep}`;
       }
+    } else if (!h.isFinalized) {
+      if (h.abstrakStatus === 'MENUNGGU_REVIEW') {
+        actionDetail = 'Abstrak menunggu review';
+        hasPendingReview = true;
+      } else if (h.abstrakStatus === 'PERLU_REVISI') {
+        actionDetail = 'Abstrak dalam revisi';
+      } else {
+        actionDetail = 'Belum unggah Abstrak';
+      }
     }
 
     return {
       circle: c,
       name: c.participation.circleNameSnapshot,
       health: h,
-      isDone: metrics.isAllApproved,
+      isDone: h.isFinalized,
       hasPendingReview,
       actionDetail
     };
@@ -741,6 +967,7 @@ export function exportCirclesToCsv(
     'Step Approved',
     'Step Disubmit',
     'Progres Approved (%)',
+    'Status Abstrak',
     'Tahap Jadwal',
     'Status Progres',
     'Keterangan Status'
@@ -768,7 +995,8 @@ export function exportCirclesToCsv(
       c.members.length,
       `${h.approvedSteps}/8`,
       `${h.uploadedSteps}/8`,
-      `${h.progressPct}%`,
+      formatProgressPct(h.progressPct),
+      h.abstrakLabel,
       h.activePhaseLabel,
       h.label,
       h.reason

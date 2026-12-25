@@ -29,6 +29,10 @@ function getLocalFullVersionsKey(participationId: string): string {
 }
 
 function toGasPayload(rec: RisalahFullVersionRecord): GasFullVersionPayload {
+  const serializedEntries: FullVersionStepSnapshot[] = [
+    ...(rec.abstractDoc?.available ? [rec.abstractDoc] : []),
+    ...(rec.steps || [])
+  ];
   return {
     fullVersionId: rec.fullVersionId,
     participationId: rec.participationId,
@@ -48,7 +52,7 @@ function toGasPayload(rec: RisalahFullVersionRecord): GasFullVersionPayload {
     uploadedStepsCount: rec.uploadedStepsCount,
     missingStepsCount: rec.missingStepsCount,
     isComplete: rec.isComplete,
-    stepsJson: JSON.stringify(rec.steps || []),
+    stepsJson: JSON.stringify(serializedEntries),
     compilationStatus: rec.compilationStatus,
     compiledFormat: rec.compiledFormat,
     compiledFileId: rec.compiledFileId,
@@ -62,12 +66,20 @@ function toGasPayload(rec: RisalahFullVersionRecord): GasFullVersionPayload {
 }
 
 function fromGasPayload(raw: GasFullVersionPayload): RisalahFullVersionRecord {
-  let parsedSteps: FullVersionStepSnapshot[] = [];
+  let parsedEntries: FullVersionStepSnapshot[] = [];
   try {
-    parsedSteps = JSON.parse(String(raw.stepsJson || '[]')) as FullVersionStepSnapshot[];
+    parsedEntries = JSON.parse(String(raw.stepsJson || '[]')) as FullVersionStepSnapshot[];
   } catch {
-    parsedSteps = [];
+    parsedEntries = [];
   }
+
+  const abstractEntry = parsedEntries.find((entry) => Number(entry?.step) === 0 && entry?.available) || null;
+  const parsedSteps = parsedEntries.filter((entry) => Number(entry?.step) >= 1 && Number(entry?.step) <= 8);
+  const rawTrigStep = raw.triggeringStep;
+  const triggeringStep =
+    rawTrigStep === 0 || String(rawTrigStep).trim() === '0'
+      ? 0
+      : Number(rawTrigStep || 1);
 
   return {
     fullVersionId: String(raw.fullVersionId || ''),
@@ -79,8 +91,8 @@ function fromGasPayload(raw: GasFullVersionPayload): RisalahFullVersionRecord {
     versionTag: String(raw.versionTag || `V${raw.majorVersion || 1}.${raw.minorVersion || 0}`),
     createdAt: String(raw.createdAt || ''),
     createdBy: String(raw.createdBy || 'Tim Circle'),
-    triggeringStep: Number(raw.triggeringStep || 1),
-    triggeringStepTitle: String(raw.triggeringStepTitle || ''),
+    triggeringStep,
+    triggeringStepTitle: String(raw.triggeringStepTitle || (triggeringStep === 0 ? 'Abstrak' : '')),
     triggeringStepVersionNumber: Number(raw.triggeringStepVersionNumber || 1),
     triggeringStepVersionTag: String(raw.triggeringStepVersionTag || 'V1'),
     triggeringEvidenceId: String(raw.triggeringEvidenceId || ''),
@@ -88,6 +100,8 @@ function fromGasPayload(raw: GasFullVersionPayload): RisalahFullVersionRecord {
     uploadedStepsCount: Number(raw.uploadedStepsCount || 0),
     missingStepsCount: Number(raw.missingStepsCount || 8),
     isComplete: Boolean(raw.isComplete) || String(raw.isComplete).toUpperCase() === 'TRUE',
+    abstractDoc: abstractEntry,
+    hasAbstract: Boolean(abstractEntry?.available),
     steps: parsedSteps,
     compilationStatus: (String(raw.compilationStatus || 'MENUNGGU_KOMPILASI') as FullVersionCompilationStatus),
     compiledFormat: (String(raw.compiledFormat || 'NONE') as FullVersionOutputFormat),

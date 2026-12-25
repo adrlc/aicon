@@ -7,7 +7,7 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CalendarClock, ChevronDown, Info, Settings2, ShieldCheck } from 'lucide-react';
-import type { HcQccSettings } from '../../types/hcSettings';
+import { isIsoYmd, type HcQccSettings } from '../../types/hcSettings';
 import { formatIsoDateId } from './circleHealthUtils';
 
 interface HcSlaReadOnlyBannerProps {
@@ -58,6 +58,34 @@ export const HcSlaReadOnlyBanner: React.FC<HcSlaReadOnlyBannerProps> = ({
               {formatIsoDateId(p1.pendampingan2.startDate)} – {formatIsoDateId(p1.pendampingan2.endDate)}
             </strong>
           </div>
+          {p1.penyisihan && (
+            <div className="text-[11.5px] text-[#241B2B] flex items-center justify-between gap-2 pt-1 border-t border-[#E8E1EF]/80">
+              <span className="font-semibold text-[#BE123C]">Penyisihan (Kunci Penjurian):</span>
+              <strong className="font-bold text-[#BE123C] tabular-nums text-right">
+                {formatIsoDateId(p1.penyisihan.startDate)} – {formatIsoDateId(p1.penyisihan.endDate)}
+              </strong>
+            </div>
+          )}
+          {p1.final && (
+            <div className="text-[11.5px] text-[#241B2B] flex items-center justify-between gap-2">
+              <span className="font-semibold text-[#5B21B6]">Presentasi Final:</span>
+              <strong className="font-bold text-[#5B21B6] tabular-nums text-right">
+                {formatIsoDateId(p1.final.startDate)} – {formatIsoDateId(p1.final.endDate)}
+              </strong>
+            </div>
+          )}
+          {p1.penganugerahan && (
+            <div className="text-[11.5px] text-[#241B2B] flex items-center justify-between gap-2">
+              <span className="font-semibold text-[#B45309]">Penganugerahan (Awarding):</span>
+              <strong className="font-bold text-[#B45309] tabular-nums text-right">
+                {p1.penganugerahan.mode === 'TBA' || !isIsoYmd(p1.penganugerahan.startDate)
+                  ? 'Jadwal Menyusul (TBA)'
+                  : p1.penganugerahan.endDate && p1.penganugerahan.endDate !== p1.penganugerahan.startDate
+                    ? `${formatIsoDateId(p1.penganugerahan.startDate)} – ${formatIsoDateId(p1.penganugerahan.endDate)}`
+                    : formatIsoDateId(p1.penganugerahan.startDate)}
+              </strong>
+            </div>
+          )}
         </div>
 
         {/* Periode 2 */}
@@ -82,6 +110,34 @@ export const HcSlaReadOnlyBanner: React.FC<HcSlaReadOnlyBannerProps> = ({
               {formatIsoDateId(p2.pendampingan2.startDate)} – {formatIsoDateId(p2.pendampingan2.endDate)}
             </strong>
           </div>
+          {p2.penyisihan && (
+            <div className="text-[11.5px] text-[#241B2B] flex items-center justify-between gap-2 pt-1 border-t border-[#E8E1EF]/80">
+              <span className="font-semibold text-[#BE123C]">Penyisihan (Kunci Penjurian):</span>
+              <strong className="font-bold text-[#BE123C] tabular-nums text-right">
+                {formatIsoDateId(p2.penyisihan.startDate)} – {formatIsoDateId(p2.penyisihan.endDate)}
+              </strong>
+            </div>
+          )}
+          {p2.final && (
+            <div className="text-[11.5px] text-[#241B2B] flex items-center justify-between gap-2">
+              <span className="font-semibold text-[#5B21B6]">Presentasi Final:</span>
+              <strong className="font-bold text-[#5B21B6] tabular-nums text-right">
+                {formatIsoDateId(p2.final.startDate)} – {formatIsoDateId(p2.final.endDate)}
+              </strong>
+            </div>
+          )}
+          {p2.penganugerahan && (
+            <div className="text-[11.5px] text-[#241B2B] flex items-center justify-between gap-2">
+              <span className="font-semibold text-[#B45309]">Penganugerahan (Awarding):</span>
+              <strong className="font-bold text-[#B45309] tabular-nums text-right">
+                {p2.penganugerahan.mode === 'TBA' || !isIsoYmd(p2.penganugerahan.startDate)
+                  ? 'Jadwal Menyusul (TBA)'
+                  : p2.penganugerahan.endDate && p2.penganugerahan.endDate !== p2.penganugerahan.startDate
+                    ? `${formatIsoDateId(p2.penganugerahan.startDate)} – ${formatIsoDateId(p2.penganugerahan.endDate)}`
+                    : formatIsoDateId(p2.penganugerahan.startDate)}
+              </strong>
+            </div>
+          )}
         </div>
       </div>
 

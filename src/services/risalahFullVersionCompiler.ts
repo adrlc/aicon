@@ -571,7 +571,10 @@ async function resolveAndValidateStepSource(
         stepSnap,
         driveFileId,
         status: 'NOT_FOUND',
-        reason: `Dokumen Step ${stepSnap.step} belum diunggah.`
+        reason:
+          stepSnap.step === 0
+            ? 'Dokumen Abstrak belum diunggah.'
+            : `Dokumen Step ${stepSnap.step} belum diunggah.`
       })
     };
   }
@@ -763,13 +766,35 @@ export function selectPrimaryFailureStatus(
   return 'DOWNLOAD_FAILED';
 }
 
+function formatStepDocLabel(step: number): string {
+  return step === 0 ? 'Abstrak' : `Step ${step}`;
+}
+
 function formatDiagnosticLine(v: StepSourceValidationResult): string {
-  return `Step ${v.step} (${v.stepVersionTag}) · ${v.statusLabel} — ${v.reason}`;
+  return `${formatStepDocLabel(v.step)} (${v.stepVersionTag}) · ${v.statusLabel} — ${v.reason}`;
+}
+
+/**
+ * Returns all available documents for compilation in strict canonical order:
+ *   1. Abstrak (if available — NEVER fabricated if absent)
+ *   2. Step 1 -> Step 8 (ascending by step number, never by upload timestamp)
+ */
+export function getOrderedCompileEntries(
+  snapshot: RisalahFullVersionRecord
+): FullVersionStepSnapshot[] {
+  const orderedSteps = [...(snapshot.steps || [])]
+    .filter((s) => s.step >= 1 && s.step <= 8 && s.available && Boolean(s.evidenceId))
+    .sort((a, b) => a.step - b.step);
+
+  if (snapshot.abstractDoc?.available && snapshot.abstractDoc.evidenceId) {
+    return [snapshot.abstractDoc, ...orderedSteps];
+  }
+  return orderedSteps;
 }
 
 /**
  * Pure PDF merger with per-step parse error attribution so malformed PDFs produce PROCESSING_FAILED
- * identifying the exact Step that failed to parse.
+ * identifying the exact document (Abstrak or Step N) that failed to parse.
  */
 export async function mergePdfBuffersInOrder(
   pdfEntries: Array<{ step: number; stepTitle?: string; stepVersionTag?: string; bytes: Uint8Array }> | Uint8Array[]
@@ -781,11 +806,12 @@ export async function mergePdfBuffersInOrder(
     const entry = pdfEntries[i];
     const bytes = entry instanceof Uint8Array ? entry : entry.bytes;
     const stepNum = entry instanceof Uint8Array ? i + 1 : entry.step;
+    const stepLabel = formatStepDocLabel(stepNum);
     try {
       const srcDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
       const indices = srcDoc.getPageIndices();
       if (indices.length === 0) {
-        throw new Error(`Dokumen PDF Step ${stepNum} tidak memiliki halaman.`);
+        throw new Error(`Dokumen PDF ${stepLabel} tidak memiliki halaman.`);
       }
       const copiedPages = await mergedPdf.copyPages(srcDoc, indices);
       for (const page of copiedPages) {
@@ -794,7 +820,7 @@ export async function mergePdfBuffersInOrder(
       }
     } catch (err) {
       const error = new Error(
-        `Step ${stepNum}: ${err instanceof Error ? err.message : 'PDF tidak dapat dibaca'}`
+        `${stepLabel}: ${err instanceof Error ? err.message : 'PDF tidak dapat dibaca'}`
       ) as Error & { failedStep?: number };
       error.failedStep = stepNum;
       throw error;
@@ -806,7 +832,8 @@ export async function mergePdfBuffersInOrder(
 }
 
 /**
- * Pure ZIP packager for PPT/PPTX or mixed PDF+PPT snapshots (strictly Step 1 -> Step 8 order).
+ * Pure ZIP packager for PPT/PPTX or mixed PDF+PPT snapshots.
+ * Strict order: Abstrak (00_Abstrak_..., only when uploaded) -> Step 1 (01_Step1_...) -> Step 8 (08_Step8_...).
  */
 export async function packageMixedStepsToZip(params: {
   snapshot: RisalahFullVersionRecord;
@@ -819,6 +846,11 @@ export async function packageMixedStepsToZip(params: {
   const { snapshot, resolvedFiles } = params;
   const zip = new JSZip();
 
+  const triggerText =
+    snapshot.triggeringStep === 0
+      ? `Abstrak · ${snapshot.triggeringStepVersionTag}`
+      : `Step ${snapshot.triggeringStep} (${snapshot.triggeringStepTitle}) · ${snapshot.triggeringStepVersionTag}`;
+
   const manifestLines: string[] = [
     '====================================================================',
     'AICON 2027 — RISALAH FULL VERSION PACKAGE',
@@ -826,15 +858,29 @@ export async function packageMixedStepsToZip(params: {
     `Circle            : ${snapshot.circleName} (${snapshot.participationId})`,
     `Full Version      : ${snapshot.versionTag}`,
     `Tanggal Snapshot  : ${formatDateTimeId(snapshot.createdAt)}`,
-    `Pemicu Versi      : Step ${snapshot.triggeringStep} (${snapshot.triggeringStepTitle}) · ${snapshot.triggeringStepVersionTag}`,
-    `Kelengkapan       : ${snapshot.uploadedStepsCount}/8 Step tersedia (${snapshot.missingStepsCount} belum diunggah)`,
+    `Pemicu Versi      : ${triggerText}`,
+    `Kelengkapan       : ${snapshot.uploadedStepsCount}/8 Step tersedia (${snapshot.missingStepsCount} belum diunggah)${snapshot.abstractDoc?.available ? ` + Abstrak (${snapshot.abstractDoc.stepVersionTag})` : ''}`,
     '--------------------------------------------------------------------',
-    'SUSUNAN DOKUMEN (STEP 1 -> STEP 8):',
+    snapshot.abstractDoc?.available
+      ? 'SUSUNAN DOKUMEN (HALAMAN 1: ABSTRAK -> STEP 1 -> STEP 8):'
+      : 'SUSUNAN DOKUMEN (STEP 1 -> STEP 8):',
     ''
   ];
 
   const byStep = new Map<number, { stepSnap: FullVersionStepSnapshot; bytes: Uint8Array; fileName: string }>();
   resolvedFiles.forEach((rf) => byStep.set(rf.stepSnap.step, rf));
+
+  if (snapshot.abstractDoc?.available) {
+    const resolvedAbstrak = byStep.get(0);
+    if (resolvedAbstrak) {
+      const safeFileName = resolvedAbstrak.fileName.replace(/[\\/:*?"<>|]+/g, '_');
+      const archiveEntryName = `00_Abstrak_${snapshot.abstractDoc.stepVersionTag}_${safeFileName}`;
+      zip.file(archiveEntryName, resolvedAbstrak.bytes);
+      manifestLines.push(
+        `00. Abstrak (Halaman 1) | Versi ${snapshot.abstractDoc.stepVersionTag} | ${archiveEntryName}`
+      );
+    }
+  }
 
   for (const stepSnap of snapshot.steps) {
     const prefix = String(stepSnap.step).padStart(2, '0');
@@ -898,7 +944,8 @@ async function buildPerStepBlobMap(
   snapshot: RisalahFullVersionRecord
 ): Promise<Record<number, CompiledStepBlobEntry>> {
   const map: Record<number, CompiledStepBlobEntry> = {};
-  for (const stepSnap of snapshot.steps) {
+  const entries = getOrderedCompileEntries(snapshot);
+  for (const stepSnap of entries) {
     if (!stepSnap.available || !stepSnap.evidenceId) continue;
     const cached = await getEvidenceBlob(snapshot.participationId, stepSnap.evidenceId);
     if (cached && cached.buffer && cached.buffer.byteLength > 0) {
@@ -923,7 +970,7 @@ async function buildPerStepBlobMap(
 }
 
 /**
- * Validates access for every available Step in the given immutable snapshot.
+ * Validates access for every available document (Abstrak + Steps 1..8) in the given immutable snapshot.
  */
 export async function validateSnapshotSourceAccess(
   snapshot: RisalahFullVersionRecord,
@@ -933,11 +980,10 @@ export async function validateSnapshotSourceAccess(
   results: StepSourceValidationResult[];
   primaryFailureStatus?: SourceAccessStatus;
 }> {
-  const orderedSteps = [...snapshot.steps].sort((a, b) => a.step - b.step);
-  const availableSteps = orderedSteps.filter((s) => s.available && Boolean(s.evidenceId));
+  const availableEntries = getOrderedCompileEntries(snapshot);
   const results: StepSourceValidationResult[] = [];
 
-  for (const stepSnap of availableSteps) {
+  for (const stepSnap of availableEntries) {
     const outcome = await resolveAndValidateStepSource(snapshot.participationId, stepSnap, deps);
     results.push(outcome.validation);
   }
@@ -955,14 +1001,14 @@ async function executeCompilationPipeline(
   deps?: CompilerRuntimeDeps
 ): Promise<CompileFullVersionResult> {
   const orderedSteps = [...snapshot.steps].sort((a, b) => a.step - b.step);
-  const availableSteps = orderedSteps.filter((s) => s.available && Boolean(s.evidenceId));
+  const availableEntries = getOrderedCompileEntries(snapshot);
   const missingSteps = orderedSteps.filter((s) => !s.available).map((s) => s.step);
 
-  if (availableSteps.length === 0) {
+  if (availableEntries.length === 0) {
     return {
       ok: false,
       primaryFailureStatus: 'NOT_FOUND',
-      error: 'Belum ada dokumen Step yang tersedia untuk dikompilasi.',
+      error: 'Belum ada dokumen Risalah atau Abstrak yang tersedia untuk dikompilasi.',
       validationResults: [],
       diagnosticDetails: []
     };
@@ -973,8 +1019,8 @@ async function executeCompilationPipeline(
   const perStepBlobs: Record<number, CompiledStepBlobEntry> = {};
   const warnings: string[] = [];
 
-  // Validate & download every available Step strictly from this immutable snapshot (Step 1 -> Step 8)
-  for (const stepSnap of availableSteps) {
+  // Validate & download strictly in order: [Abstrak (if uploaded), Step 1, Step 2, ..., Step 8]
+  for (const stepSnap of availableEntries) {
     const outcome = await resolveAndValidateStepSource(snapshot.participationId, stepSnap, deps);
     validationResults.push(outcome.validation);
 
@@ -999,7 +1045,7 @@ async function executeCompilationPipeline(
 
     if (outcome.data.convertedFromPpt) {
       warnings.push(
-        `Step ${stepSnap.step} (${stepSnap.stepVersionTag}) dikonversi ke PDF dari PowerPoint.`
+        `${formatStepDocLabel(stepSnap.step)} (${stepSnap.stepVersionTag}) dikonversi ke PDF dari PowerPoint.`
       );
     }
   }
@@ -1019,7 +1065,10 @@ async function executeCompilationPipeline(
 
   const circleSlug = sanitizeDownloadSlug(snapshot.circleName || snapshot.participationId);
   const compiledAt = new Date().toISOString();
-  const includedSteps = resolvedList.map((r) => r.stepSnap.step);
+  const includesAbstract = resolvedList.some((r) => r.stepSnap.step === 0);
+  const includedSteps = resolvedList
+    .map((r) => r.stepSnap.step)
+    .filter((step) => step >= 1 && step <= 8);
   const allArePdf = resolvedList.every((r) => r.isPdf);
 
   try {
@@ -1035,7 +1084,9 @@ async function executeCompilationPipeline(
 
       if (missingSteps.length > 0) {
         warnings.push(
-          `Dokumen gabungan memuat ${includedSteps.length} dari 8 Step yang tersedia.`
+          includesAbstract
+            ? `Dokumen gabungan memuat Abstrak (Halaman 1) dan ${includedSteps.length} dari 8 Step yang tersedia.`
+            : `Dokumen gabungan memuat ${includedSteps.length} dari 8 Step yang tersedia.`
         );
       }
 
@@ -1076,6 +1127,7 @@ async function executeCompilationPipeline(
           blob,
           blobUrl,
           pageCount: totalPages,
+          includesAbstract,
           includedSteps,
           missingSteps,
           warnings,
@@ -1085,7 +1137,7 @@ async function executeCompilationPipeline(
       };
     }
 
-    // Ordered Step 1 -> Step 8 ZIP bundle for PPT/PPTX or mixed PDF+PPT snapshots
+    // Ordered [Abstrak (optional) -> Step 1 -> Step 8] ZIP bundle for PPT/PPTX or mixed PDF+PPT snapshots
     const zipBytes = await packageMixedStepsToZip({
       snapshot,
       resolvedFiles: resolvedList
@@ -1127,6 +1179,7 @@ async function executeCompilationPipeline(
         blob,
         blobUrl,
         pageCount: null,
+        includesAbstract,
         includedSteps,
         missingSteps,
         warnings,
@@ -1136,13 +1189,16 @@ async function executeCompilationPipeline(
     };
   } catch (err) {
     const failedStep = (err as { failedStep?: number })?.failedStep;
-    const failedSnap = failedStep ? availableSteps.find((s) => s.step === failedStep) : undefined;
+    const failedSnap =
+      failedStep !== undefined
+        ? availableEntries.find((s) => s.step === failedStep)
+        : undefined;
     const processingDiag = failedSnap
-      ? `Step ${failedSnap.step} (${failedSnap.stepVersionTag}) · Processing Failed — Dokumen berhasil diunduh, tetapi struktur PDF gagal dibaca saat penggabungan.`
+      ? `${formatStepDocLabel(failedSnap.step)} (${failedSnap.stepVersionTag}) · Processing Failed — Dokumen berhasil diunduh, tetapi struktur PDF gagal dibaca saat penggabungan.`
       : `Processing Failed — Dokumen berhasil diakses, tetapi gagal diproses saat kompilasi.`;
 
     const updatedValidations = validationResults.map((v) =>
-      failedStep && v.step === failedStep
+      failedStep !== undefined && v.step === failedStep
         ? {
             ...v,
             status: 'PROCESSING_FAILED' as const,
