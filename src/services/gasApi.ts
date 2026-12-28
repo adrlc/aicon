@@ -84,7 +84,7 @@ export interface GasReviewerCircleItem {
 
 // Default Google Apps Script Web App URL (dipakai otomatis jika VITE_GAS_API_URL tidak diset, mis. di AI Studio)
 export const DEFAULT_GAS_API_URL =
-  'https://script.google.com/macros/s/AKfycbxeTfF30jAksBg9fmxJlIWvkqYF6s6TIEWM_CUfW2Y-YaWAQJx_Mk4FwV_8uSox_npG/exec';
+  'https://script.google.com/macros/s/AKfycbyCmxiJRSXMRMNqWlsOaD3uEMWzB0uaWCIUiIHA0pXc7mcN5DbMjSIRJuvm2OYttcmd/exec';
 
 /**
  * Returns the active Google Apps Script Web App URL from local override, env, or default fallback.
