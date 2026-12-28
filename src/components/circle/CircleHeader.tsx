@@ -24,26 +24,24 @@ interface CircleHeaderProps {
   onSignOut?: () => void;
 }
 
-const TAB_TITLES: Record<CircleTabKey, { title: string; subtitle: string }> = {
+const TAB_TITLES: Record<CircleTabKey, { title: string }> = {
   overview: {
-    title: 'Circle Workspace',
-    subtitle: 'Kelola data circle, risalah, dan progres program AICON 2027.'
+    title: 'Circle Workspace'
   },
   profile: {
-    title: 'Circle Profile',
-    subtitle: 'Kelola profil, struktur, dan tata kelola Circle.'
+    title: 'Circle Profile'
   },
   members: {
-    title: 'Members',
-    subtitle: 'Kelola anggota Circle & penugasan peran.'
+    title: 'Members'
   },
   risalah: {
-    title: 'Risalah 8-Step',
-    subtitle: 'Kelola dan susun Risalah 8-Step AICON 2027.'
+    title: 'Risalah 8-Step'
   },
   feedback: {
-    title: 'Review & Feedback',
-    subtitle: 'Kelola seluruh hasil review, feedback, dan status perbaikan Risalah 8-Step.'
+    title: 'Review & Feedback'
+  },
+  faq: {
+    title: 'Panduan Pengguna'
   }
 };
 
@@ -60,11 +58,11 @@ export const CircleHeader: React.FC<CircleHeaderProps> = ({
   isRefreshing = false,
   onSignOut
 }) => {
-  const currentTabMeta = TAB_TITLES[currentTab] || { title: 'Circle Workspace', subtitle: '' };
+  const currentTabMeta = TAB_TITLES[currentTab] || { title: 'Circle Workspace' };
 
   return (
     <header className="sticky top-0 z-20 w-full bg-white border-b border-[#E8E1EF]">
-      <div className="flex min-h-[64px] sm:min-h-[70px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-7">
+      <div className="flex min-h-[56px] sm:min-h-[60px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-7">
         {/* Left: Mobile Brand Logo OR Desktop Collapse + Title/Breadcrumb */}
         <div className="flex items-center gap-3 min-w-0">
           {/* Mobile Logo */}
@@ -90,23 +88,20 @@ export const CircleHeader: React.FC<CircleHeaderProps> = ({
           )}
 
           {/* Desktop Title/Breadcrumb */}
-          <div className="hidden lg:block min-w-0">
+          <div className="hidden lg:flex items-center min-w-0">
             {currentTab === 'overview' ? (
-              <div className="text-sm font-bold text-[#241B2B] truncate">
+              <div className="text-[15px] leading-tight font-bold text-[#241B2B] truncate">
                 {currentTabMeta.title}
               </div>
             ) : (
-              <div className="flex items-center gap-1.5 text-sm font-bold text-[#241B2B]">
+              <div className="flex items-center gap-1.5 text-[15px] leading-tight font-bold text-[#241B2B] min-w-0">
                 <span className="text-[#4B1C75] truncate max-w-[180px]">
                   {circleName || 'Circle'}
                 </span>
-                <ChevronRight className="h-3.5 w-3.5 text-[#756B7D] shrink-0" />
+                <ChevronRight className="h-4 w-4 text-[#756B7D] shrink-0" />
                 <span className="truncate">{currentTabMeta.title}</span>
               </div>
             )}
-            <div className="text-xs text-[#756B7D] truncate">
-              {currentTabMeta.subtitle}
-            </div>
           </div>
         </div>
 

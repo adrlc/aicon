@@ -570,6 +570,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
         leaderEmployeeId: leader.employeeId,
         facilitatorEmployeeId: facilitator.employeeId,
         email: contactEmail.trim(),
+        contactPhone: contactPhone.trim(),
         memberEmployeeIds: members.map(m => m.employeeId)
       });
 

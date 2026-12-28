@@ -8,6 +8,13 @@
 //  3. Strict HTTP status classification, HTML/JSON error page rejection, MIME & magic-byte validation.
 //  4. Zero credential/token leakage in responses or diagnostics.
 
+import {
+  ABSTRAK_TEMPLATE_CONFIG,
+  ABSTRAK_TEMPLATE_ERROR_MESSAGES,
+  isValidGoogleDriveDirectDownloadUrl,
+  type AbstrakTemplateErrorCode
+} from '../src/config/abstrakTemplate.ts';
+
 export type ServerSourceAccessStatus =
   | 'ACCESSIBLE'
   | 'NOT_FOUND'
@@ -734,4 +741,233 @@ export async function fetchDriveSourceDocument(
 
   // Otherwise download via server-side Drive binary stream (zero CORS, read-only, preserves existing permissions)
   return fetchViaDriveBinaryEndpoint(req, driveFileId, fetchFn);
+}
+
+export type AbstrakTemplateFetchResult =
+  | {
+      ok: true;
+      bytes: Uint8Array;
+      fileName: string;
+      mimeType: string;
+    }
+  | {
+      ok: false;
+      code: AbstrakTemplateErrorCode;
+      httpStatus: number;
+      message: string;
+    };
+
+function isWordDocumentMagicBytes(bytes: Uint8Array): boolean {
+  // OOXML (.docx / .dotx) ZIP signature PK\x03\x04 or legacy Word (.doc) OLE2 header D0 CF 11 E0
+  return isPptxMagicBytes(bytes) || isLegacyPptMagicBytes(bytes);
+}
+
+function isAllowedGoogleDriveDownloadOrigin(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname === 'drive.google.com' ||
+        parsed.hostname === 'drive.usercontent.google.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function classifyTemplateHtmlFailure(html: string): {
+  code: AbstrakTemplateErrorCode;
+  httpStatus: number;
+} {
+  const lower = html.toLowerCase();
+  if (
+    lower.includes('quota exceeded') ||
+    lower.includes('too many users have viewed or downloaded') ||
+    lower.includes('download quota')
+  ) {
+    return { code: 'QUOTA_EXCEEDED', httpStatus: 429 };
+  }
+  if (
+    lower.includes('accounts.google.com') ||
+    lower.includes('servicelogin') ||
+    lower.includes('request access') ||
+    lower.includes('you need access') ||
+    lower.includes('minta akses') ||
+    lower.includes('access denied')
+  ) {
+    return { code: 'PERMISSION_DENIED', httpStatus: 403 };
+  }
+  if (
+    lower.includes('file does not exist') ||
+    lower.includes('error 404') ||
+    lower.includes('not found') ||
+    lower.includes('tidak ditemukan')
+  ) {
+    return { code: 'NOT_FOUND', httpStatus: 404 };
+  }
+  return { code: 'DOWNLOAD_FAILED', httpStatus: 502 };
+}
+
+/**
+ * Downloads and validates the single master Template Abstrak Word document
+ * strictly from the configured Google Drive Direct Download URL.
+ * Validates redirects, confirmation pages, access restrictions, quota limits,
+ * and binary Word signature without storing copies or exposing arbitrary URL fetching.
+ */
+export async function fetchAbstrakTemplateFromDrive(options?: {
+  fetchImpl?: typeof fetch;
+}): Promise<AbstrakTemplateFetchResult> {
+  const fetchFn = options?.fetchImpl || fetch;
+  const targetUrl = ABSTRAK_TEMPLATE_CONFIG.directDownloadUrl;
+  const fileId = ABSTRAK_TEMPLATE_CONFIG.googleDriveFileId;
+
+  if (!isValidGoogleDriveDirectDownloadUrl(targetUrl)) {
+    return {
+      ok: false,
+      code: 'INVALID_URL',
+      httpStatus: 400,
+      message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.INVALID_URL
+    };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 20000);
+
+  try {
+    let res = await fetchFn(targetUrl, {
+      method: 'GET',
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'AICON-2027-TemplateDownloader/1.0'
+      }
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      const lower = errBody.toLowerCase();
+
+      if (res.status === 404 || res.status === 410) {
+        return {
+          ok: false,
+          code: 'NOT_FOUND',
+          httpStatus: 404,
+          message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.NOT_FOUND
+        };
+      }
+      if (
+        res.status === 429 ||
+        (res.status === 403 &&
+          (lower.includes('quota') ||
+            lower.includes('ratelimit') ||
+            lower.includes('too many users')))
+      ) {
+        return {
+          ok: false,
+          code: 'QUOTA_EXCEEDED',
+          httpStatus: 429,
+          message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.QUOTA_EXCEEDED
+        };
+      }
+      if (res.status === 401 || res.status === 403) {
+        return {
+          ok: false,
+          code: 'PERMISSION_DENIED',
+          httpStatus: 403,
+          message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.PERMISSION_DENIED
+        };
+      }
+      return {
+        ok: false,
+        code: 'DOWNLOAD_FAILED',
+        httpStatus: 502,
+        message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.DOWNLOAD_FAILED
+      };
+    }
+
+    let contentType = res.headers.get('content-type') || 'application/octet-stream';
+    let bytes = new Uint8Array(await res.arrayBuffer());
+
+    // Handle Google Drive HTML confirmation or error responses cleanly
+    if (isHtmlOrJsonPayload(bytes, contentType) === 'HTML') {
+      const html = Buffer.from(bytes.slice(0, 16384)).toString('utf8');
+      const confirmUrl = extractDriveConfirmUrl(html, fileId);
+      if (confirmUrl && isAllowedGoogleDriveDownloadOrigin(confirmUrl)) {
+        res = await fetchFn(confirmUrl, {
+          method: 'GET',
+          redirect: 'follow',
+          signal: controller.signal,
+          headers: {
+            'User-Agent': 'AICON-2027-TemplateDownloader/1.0'
+          }
+        });
+        if (!res.ok) {
+          const code: AbstrakTemplateErrorCode =
+            res.status === 404
+              ? 'NOT_FOUND'
+              : res.status === 429
+                ? 'QUOTA_EXCEEDED'
+                : res.status === 401 || res.status === 403
+                  ? 'PERMISSION_DENIED'
+                  : 'DOWNLOAD_FAILED';
+          return {
+            ok: false,
+            code,
+            httpStatus: res.status,
+            message: ABSTRAK_TEMPLATE_ERROR_MESSAGES[code]
+          };
+        }
+        contentType = res.headers.get('content-type') || 'application/octet-stream';
+        bytes = new Uint8Array(await res.arrayBuffer());
+      } else {
+        const classified = classifyTemplateHtmlFailure(html);
+        return {
+          ok: false,
+          code: classified.code,
+          httpStatus: classified.httpStatus,
+          message: ABSTRAK_TEMPLATE_ERROR_MESSAGES[classified.code]
+        };
+      }
+    }
+
+    if (isHtmlOrJsonPayload(bytes, contentType) === 'HTML') {
+      const html = Buffer.from(bytes.slice(0, 16384)).toString('utf8');
+      const classified = classifyTemplateHtmlFailure(html);
+      return {
+        ok: false,
+        code: classified.code,
+        httpStatus: classified.httpStatus,
+        message: ABSTRAK_TEMPLATE_ERROR_MESSAGES[classified.code]
+      };
+    }
+
+    if (
+      bytes.length === 0 ||
+      bytes.length > MAX_BINARY_BYTES ||
+      !isWordDocumentMagicBytes(bytes)
+    ) {
+      return {
+        ok: false,
+        code: 'DOWNLOAD_FAILED',
+        httpStatus: 502,
+        message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.DOWNLOAD_FAILED
+      };
+    }
+
+    return {
+      ok: true,
+      bytes,
+      fileName: ABSTRAK_TEMPLATE_CONFIG.fileName,
+      mimeType: ABSTRAK_TEMPLATE_CONFIG.mimeType
+    };
+  } catch {
+    return {
+      ok: false,
+      code: 'NETWORK_ERROR',
+      httpStatus: 503,
+      message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.NETWORK_ERROR
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }

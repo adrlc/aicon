@@ -1,6 +1,6 @@
 {
-  "name": "AICON 2027 — ADR Innovation Convention",
-  "description": "AICON 2027 merupakan platform konvensi improvement dan innovation ADR Group melalui dua program utama: Quality Control Circle (QCC) dan Quality Control Project (QCP).",
+  "name": "Remix aicon-2027 V.1.9",
+  "description": "Imported from GitHub",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

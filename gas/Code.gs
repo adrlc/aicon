@@ -58,7 +58,7 @@ const SHEET_HEADERS = {
     'divisi', 'subDivisi', 'departemen', 'leaderEmployeeId',
     'facilitatorEmployeeId', 'deptHeadEmployeeId', 'projectId',
     'classification', 'status', 'registrationSequence',
-    'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'periode'
+    'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'periode', 'contactPhone'
   ],
   Members: ['participationId', 'employeeId', 'memberRole', 'addedAt', 'addedBy'],
   Projects: [
@@ -846,6 +846,7 @@ function handleRegisterCircle_(payload) {
   const facilitatorEmployeeId = String(payload.facilitatorEmployeeId || '').trim();
   const deptHeadEmployeeId = String(payload.deptHeadEmployeeId || '').trim();
   const email = String(payload.email || '').trim();
+  const contactPhone = String(payload.contactPhone || '').trim();
   const memberIds = Array.isArray(payload.memberEmployeeIds) ? payload.memberEmployeeIds : [];
 
   if (!circleName || !username || !password || !leaderEmployeeId) {
@@ -874,22 +875,30 @@ function handleRegisterCircle_(payload) {
   ]);
 
   const partSheet = ss.getSheetByName(CONFIG.SHEETS.PARTICIPATIONS);
-  // Pastikan header kolom 'periode' ada pada sheet Participations
+  // Pastikan header kolom 'periode' dan 'contactPhone' ada pada sheet Participations
   if (partSheet && partSheet.getLastRow() >= 1) {
     const pHeaders = partSheet.getRange(1, 1, 1, partSheet.getLastColumn()).getValues()[0].map(function (h) {
       return String(h || '').trim();
     });
     if (pHeaders.indexOf('periode') < 0) {
-      partSheet.getRange(1, pHeaders.length + 1).setValue('periode').setFontWeight('bold').setBackground('#0A192F').setFontColor('#FFFFFF');
+      const nextCol = partSheet.getLastColumn() + 1;
+      partSheet.getRange(1, nextCol).setValue('periode').setFontWeight('bold').setBackground('#0A192F').setFontColor('#FFFFFF');
+    }
+    if (pHeaders.indexOf('contactPhone') < 0) {
+      const nextCol = partSheet.getLastColumn() + 1;
+      partSheet.getRange(1, nextCol).setValue('contactPhone').setFontWeight('bold').setBackground('#0A192F').setFontColor('#FFFFFF');
     }
   }
+
+  // Prefiks tanda petik tunggal agar angka 0 di depan nomor WA/Telepon tidak hilang di Google Sheets
+  const safePhone = contactPhone ? "'" + contactPhone.replace(/^'+/, '') : '';
 
   partSheet.appendRow([
     participationId, 'CONV-2026', circleId, circleName,
     divisi, subDivisi, departemen,
     leaderEmployeeId, facilitatorEmployeeId, '',
     projectId, payload.classification || '', 'ACTIVE', nextSeq,
-    now, userId, now, userId, periode
+    now, userId, now, userId, periode, safePhone
   ]);
 
   const memSheet = ss.getSheetByName(CONFIG.SHEETS.MEMBERS);

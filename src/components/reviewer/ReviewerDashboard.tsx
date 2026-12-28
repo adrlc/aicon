@@ -24,13 +24,12 @@ import {
   EyeOff,
   FileText,
   FolderOpen,
+  HelpCircle,
   History,
   Home,
   Info,
   KeyRound,
   Layers,
-  LayoutGrid,
-  List,
   Loader2,
   Lock,
   LogOut,
@@ -50,6 +49,9 @@ import { UbeLoadingState } from '../common/UbeLoadingState';
 import { UbeSelect } from '../common/UbeSelect';
 import { DocumentVersionHistoryModal } from '../common/DocumentVersionHistoryModal';
 import { SidebarToggleButton } from '../common/SidebarToggleButton';
+import { WorkspaceGuidedTour } from '../common/WorkspaceGuidedTour';
+import { WorkspaceFaqPage } from '../common/WorkspaceFaqPage';
+import { useIsDesktopViewport } from '../../hooks/useIsDesktopViewport';
 import {
   RisalahStepProgress,
   computeStepProgressMetrics,
@@ -117,7 +119,7 @@ interface ReviewerDashboardProps {
   onGoToPublic: () => void;
 }
 
-type ReviewerTab = 'overview' | 'data-circle';
+type ReviewerTab = 'overview' | 'data-circle' | 'faq';
 
 const STEP_TITLES: Record<number, string> = {
   1: 'Menentukan Tema',
@@ -225,7 +227,12 @@ function readFacilitatorUrlState(): {
     rawStep === ABSTRAK_STEP_NUMBER || (Number.isInteger(rawStep) && rawStep >= 1 && rawStep <= 8)
       ? rawStep
       : 1;
-  const tab: ReviewerTab = rawTab === 'data-circle' || rawCircle ? 'data-circle' : 'overview';
+  const tab: ReviewerTab =
+    rawTab === 'faq'
+      ? 'faq'
+      : rawTab === 'data-circle' || rawCircle
+      ? 'data-circle'
+      : 'overview';
   return {
     tab,
     circlePid: tab === 'data-circle' && rawCircle ? rawCircle : null,
@@ -240,7 +247,9 @@ function syncFacilitatorUrl(
 ): void {
   if (typeof window === 'undefined' || window.location.pathname !== '/facilitator') return;
   const params = new URLSearchParams();
-  if (tab === 'data-circle') {
+  if (tab === 'faq') {
+    params.set('tab', 'faq');
+  } else if (tab === 'data-circle') {
     params.set('tab', 'data-circle');
     if (circlePid) {
       params.set('circle', circlePid);
@@ -327,6 +336,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const [isDataCircleSubmenuOpen, setIsDataCircleSubmenuOpen] = useState<boolean>(
     initialUrlState.tab === 'data-circle'
   );
+  const isDesktopViewport = useIsDesktopViewport();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     try {
@@ -437,7 +447,6 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | CircleHealthStatus>('ALL');
   const [sortBy, setSortBy] = useState<'progress_desc' | 'progress_asc' | 'name_asc' | 'id_asc'>('progress_desc');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const PAGE_SIZE = 8;
 
@@ -1247,21 +1256,26 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
   const openDataCircleDirectory = () => {
     setDetailPid(null);
+    setCurrentPage(1);
     setActiveTab('data-circle');
     setIsDataCircleSubmenuOpen(true);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSidebarDataCircleClick = () => {
+  const handleSidebarDataCircleClick = (closeMobileDrawer = false) => {
     setProfileMenuOpen(false);
-    if (activeTab !== 'data-circle') {
-      setDetailPid(null);
-      setActiveTab('data-circle');
-      setIsDataCircleSubmenuOpen(true);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
+    setDetailPid(null);
+    setCurrentPage(1);
+    setActiveTab('data-circle');
+    if (closeMobileDrawer) {
+      setMobileMenuOpen(false);
     }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSidebarDataCircleToggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
     setIsDataCircleSubmenuOpen(prev => !prev);
   };
 
@@ -1562,6 +1576,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       <nav className="flex-1 min-h-0 overflow-y-auto px-3 pb-4 space-y-1.5 relative z-10 [scrollbar-width:thin] [scrollbar-color:rgba(221,201,235,0.35)_transparent]">
         <button
           type="button"
+          data-tour={!isMobile && isDesktopViewport ? 'facilitator-nav-overview' : undefined}
           onClick={openOverview}
           className={`w-full flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-all ${
             activeTab === 'overview'
@@ -1574,25 +1589,26 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         </button>
 
         <div>
-          <button
-            type="button"
-            onClick={handleSidebarDataCircleClick}
-            aria-expanded={activeTab === 'data-circle' && isDataCircleSubmenuOpen}
-            aria-controls={isMobile ? 'mobile-data-circle-submenu' : 'desktop-data-circle-submenu'}
-            className={`w-full flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-all ${
+          <div
+            data-tour={!isMobile && isDesktopViewport ? 'facilitator-nav-data-circle' : undefined}
+            className={`w-full flex items-center rounded-xl transition-all ${
               activeTab === 'data-circle'
                 ? 'bg-[#F1EAF8] text-[#32114E] font-bold'
-                : 'text-white hover:bg-[#3D155F]'
+                : 'text-white hover:bg-[#3D155F] font-semibold'
             }`}
           >
-            <span className="flex items-center gap-3 min-w-0">
-              <Layers className="h-[18px] w-[18px] shrink-0" />
-              <span className="truncate">Data Circle</span>
-            </span>
-            <span className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleSidebarDataCircleClick(isMobile)}
+              className="flex-1 min-w-0 flex items-center justify-between gap-2 pl-4 pr-2 py-3 text-sm text-left rounded-l-xl focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#C5A4DD]"
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <Layers className="h-[18px] w-[18px] shrink-0" />
+                <span className="truncate">Data Circle</span>
+              </span>
               {circles.length > 0 && (
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold shrink-0 ${
                     activeTab === 'data-circle'
                       ? 'bg-[#4B1C75] text-white'
                       : 'bg-white text-[#32114E]'
@@ -1601,23 +1617,43 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   {circles.length}
                 </span>
               )}
-              {activeTab === 'data-circle' && (
-                <ChevronDown
-                  className={`h-4 w-4 transition-transform duration-200 ${
-                    isDataCircleSubmenuOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              )}
-            </span>
-          </button>
+            </button>
+            <button
+              type="button"
+              onClick={handleSidebarDataCircleToggle}
+              aria-expanded={isDataCircleSubmenuOpen}
+              aria-controls={isMobile ? 'mobile-data-circle-submenu' : 'desktop-data-circle-submenu'}
+              aria-label={
+                isDataCircleSubmenuOpen
+                  ? 'Sembunyikan daftar Circle'
+                  : 'Tampilkan daftar Circle'
+              }
+              title={
+                isDataCircleSubmenuOpen
+                  ? 'Sembunyikan daftar Circle'
+                  : 'Tampilkan daftar Circle'
+              }
+              className={`shrink-0 flex items-center justify-center w-10 self-stretch rounded-r-xl transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#C5A4DD] ${
+                activeTab === 'data-circle'
+                  ? 'hover:bg-[#E4D5F3] text-[#32114E]'
+                  : 'hover:bg-white/10 text-white'
+              }`}
+            >
+              <ChevronDown
+                className={`h-4 w-4 transition-transform duration-200 ${
+                  isDataCircleSubmenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+          </div>
 
           {/* Inline Expandable Accordion Submodule (Nested seamlessly in Facilitator sidebar) */}
-          {activeTab === 'data-circle' && isDataCircleSubmenuOpen && (
+          {isDataCircleSubmenuOpen && (
             <div
               id={isMobile ? 'mobile-data-circle-submenu' : 'desktop-data-circle-submenu'}
               role="region"
               aria-label="Sub Modul Daftar Circle Pendampingan"
-              className="mt-1.5 ml-5 pl-2.5 border-l border-white/20"
+              className="mt-1.5 pl-5"
             >
               {loading && circles.length === 0 ? (
                 <div className="flex items-center gap-2 h-9 px-2.5 text-xs text-white/75">
@@ -1684,6 +1720,24 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
             </div>
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('faq');
+            setDetailPid(null);
+            setProfileMenuOpen(false);
+            if (isMobile) setMobileMenuOpen(false);
+          }}
+          className={`w-full flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-all ${
+            activeTab === 'faq'
+              ? 'bg-[#F1EAF8] text-[#32114E] font-bold'
+              : 'text-white hover:bg-[#3D155F]'
+          }`}
+        >
+          <HelpCircle className="h-[18px] w-[18px] shrink-0" />
+          <span>Panduan Pengguna</span>
+        </button>
       </nav>
 
       {/* Restrained Primary Geometric Accent */}
@@ -1847,7 +1901,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       {/* Right Main Area */}
       <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-0">
         {/* Topbar */}
-        <header className="sticky top-0 z-20 min-h-[64px] sm:min-h-[70px] bg-white/95 backdrop-blur-xs border-b border-[#E8E1EF] px-4 sm:px-6 lg:px-7 py-2 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-20 min-h-[56px] sm:min-h-[60px] bg-white/95 backdrop-blur-xs border-b border-[#E8E1EF] px-4 sm:px-6 lg:px-7 py-2 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             {/* Mobile & Tablet Sidebar Toggle */}
             <SidebarToggleButton
@@ -1867,19 +1921,16 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
               labelExpanded="Tutup sidebar"
             />
 
-            <div className="min-w-0 flex flex-col justify-center">
-              <h1 className="text-[14px] sm:text-[15px] font-bold text-[#241B2B] leading-[1.25] tracking-[-0.01em] truncate">
+            <div className="min-w-0 flex items-center">
+              <h1 className="text-[15px] sm:text-[16px] font-bold text-[#241B2B] leading-snug tracking-[-0.01em] truncate">
                 {activeTab === 'overview'
                   ? `Overview ${roleTitle}`
+                  : activeTab === 'faq'
+                  ? 'Panduan Pengguna'
                   : detailPid && selectedCircle
                   ? `Data Circle · ${selectedCircle.participation.circleNameSnapshot}`
                   : 'Data Circle'}
               </h1>
-              <p className="mt-0.5 text-[11.5px] sm:text-xs font-normal text-[#756B7D] leading-[1.35] truncate">
-                {activeTab === 'overview'
-                  ? 'Monitoring dan pendampingan Circle ADR Innovation Convention 2027'
-                  : 'Daftar Circle pendampingan dan akses workspace'}
-              </p>
             </div>
           </div>
 
@@ -1936,8 +1987,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         )}
 
         {/* Main Workspace Container */}
-        <main className="flex-1 w-full px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-6 lg:pb-7 space-y-4">
-          {errorMsg ? (
+        <main className="flex-1 w-full px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-24 lg:pb-7 space-y-4">
+          {activeTab === 'faq' ? (
+            <WorkspaceFaqPage workspaceId="facilitator" user={user} />
+          ) : errorMsg ? (
             <div className="max-w-lg mx-auto rounded-2xl border border-[#FECDD3] bg-white p-8 text-center space-y-3 shadow-2xs">
               <div className="h-12 w-12 rounded-2xl bg-[#FDECEF] text-[#DC4C5A] flex items-center justify-center mx-auto">
                 <AlertCircle className="h-6 w-6" />
@@ -1955,7 +2008,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
             /* ======================== TAB 1: FACILITATOR OVERVIEW (RELAYOUT) ======================== */
             <div className="space-y-4 sm:space-y-5">
               {/* Status Progres (4 Summary Cards synced with Pendampingan Periode 1 & 2) */}
-              <section aria-label="Status Progres">
+              <section aria-label="Status Progres" data-tour="facilitator-status-summary">
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
                   {/* Card 1: Total Circle Bimbingan */}
                   <button
@@ -2082,6 +2135,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                   {/* SECTION 1: PRIORITAS TINDAK LANJUT (Full-Width) */}
                   <section
                     aria-labelledby="facilitator-priority-action-heading"
+                    data-tour="facilitator-priority-section"
                     className="rounded-2xl border border-[#E8E1EF] bg-white shadow-2xs overflow-hidden"
                   >
                     <div className="px-4 sm:px-6 py-4 border-b border-[#E8E1EF] flex flex-wrap items-center justify-between gap-3">
@@ -2547,15 +2601,17 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
               )}
 
               {/* Unified 5-Stage Program Timeline (Driven by HC Schedule — Read-Only for Facilitator) */}
-              <ProgramScheduleTimeline settings={hcSettings} />
+              <div data-tour="facilitator-program-timeline">
+                <ProgramScheduleTimeline settings={hcSettings} />
+              </div>
             </div>
           ) : (
             /* ======================== TAB 2: DATA CIRCLE (DIRECTORY + REVIEW WORKSPACE) ======================== */
             <div className="space-y-5">
               {!detailPid ? (
                 <>
-                  {/* Filter, Sort & View Mode Controls Bar */}
-                  <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(190px,1.35fr)_minmax(145px,1fr)_minmax(130px,0.85fr)_minmax(180px,1.15fr)_auto] gap-2.5 sm:gap-3 items-center">
+                  {/* Filter & Sort Controls Bar */}
+                  <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(200px,1.4fr)_minmax(150px,1fr)_minmax(140px,0.9fr)_minmax(190px,1.15fr)] gap-2.5 sm:gap-3 items-center">
                     {/* Search Input */}
                     <div className="relative w-full sm:col-span-2 lg:col-span-1">
                       <Search className="h-4 w-4 text-[#756B7D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -2611,34 +2667,6 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                         { value: 'id_asc', label: 'Urutkan: ID Circle' }
                       ]}
                     />
-
-                    {/* Grid / List View Toggle */}
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setViewMode('grid')}
-                        title="Tampilan Grid"
-                        className={`h-11 w-11 rounded-xl flex items-center justify-center border transition-all shrink-0 ${
-                          viewMode === 'grid'
-                            ? 'bg-[#8B3FC7] border-[#4B1C75] text-white shadow-xs'
-                            : 'bg-white border-[#E8E1EF] text-[#756B7D] hover:bg-[#F8F5FC]'
-                        }`}
-                      >
-                        <LayoutGrid className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewMode('list')}
-                        title="Tampilan List"
-                        className={`h-11 w-11 rounded-xl flex items-center justify-center border transition-all shrink-0 ${
-                          viewMode === 'list'
-                            ? 'bg-[#8B3FC7] border-[#4B1C75] text-white shadow-xs'
-                            : 'bg-white border-[#E8E1EF] text-[#756B7D] hover:bg-[#F8F5FC]'
-                        }`}
-                      >
-                        <List className="h-4 w-4" />
-                      </button>
-                    </div>
                   </section>
 
                   {/* 3-Color Legend for 8-Step Risalah Progress Bar */}
@@ -2717,196 +2745,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                         Reset Filter
                       </button>
                     </div>
-                  ) : viewMode === 'grid' ? (
-                    /* 4-Column Card Grid */
-                    <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
-                      {paginatedCircles.map(item => {
-                        const evalRes = getCircleEval(item);
-                        const health = getCircleHealth(item);
-                        const pid = item.participation.participationId;
-                        const stepItems = getCircleStepItems(evalRes);
-                        const stepMetrics = computeStepProgressMetrics(stepItems, 'circle-3state');
-                        const leaderName =
-                          item.leaderEmployee?.namaLengkap ||
-                          item.participation.leaderEmployeeId ||
-                          '-';
-
-                        return (
-                          <div
-                            key={pid}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => openCircleDetail(pid)}
-                            onKeyDown={e => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                openCircleDetail(pid);
-                              }
-                            }}
-                            className="group rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-2xs hover:border-[#8B3FC7] hover:shadow-md hover:shadow-[#4B1C75]/10 transition-all cursor-pointer flex flex-col justify-between gap-4"
-                          >
-                            {/* Top Row: Circle Name + Synchronized Overall Circle Status Pill */}
-                            <div className="flex items-start justify-between gap-2">
-                              <h3 className="text-[15px] font-extrabold text-[#32114E] transition-colors truncate">
-                                {item.participation.circleNameSnapshot}
-                              </h3>
-                              <span
-                                title={health.reason}
-                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold shrink-0 whitespace-nowrap ${health.badgeCls}`}
-                              >
-                                {health.status === 'SELESAI' && (
-                                  <Check className="h-3 w-3 text-[#15803D] shrink-0" />
-                                )}
-                                {health.status === 'ON_TRACK' && (
-                                  <CheckCircle2 className="h-3 w-3 text-[#4B1C75] shrink-0" />
-                                )}
-                                {health.status === 'TERLAMBAT' && (
-                                  <AlertTriangle className="h-3 w-3 text-[#BE123C] shrink-0" />
-                                )}
-                                <span>{health.label}</span>
-                              </span>
-                            </div>
-
-                            {/* Metadata Rows */}
-                            <div className="space-y-3">
-                              <div className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-2">
-                                <div className="min-w-0">
-                                  <div className="text-[11px] font-medium text-[#756B7D]">
-                                    ID Circle
-                                  </div>
-                                  <div className="text-xs font-extrabold text-[#241B2B] mt-0.5 truncate">
-                                    {item.participation.circleId}
-                                  </div>
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="text-[11px] font-medium text-[#756B7D]">
-                                    Departemen
-                                  </div>
-                                  <div className="text-xs font-extrabold text-[#241B2B] mt-0.5 truncate">
-                                    {item.participation.departemen || '-'}
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="flex items-end justify-between gap-2">
-                                <div className="min-w-0 flex-1">
-                                  <div className="text-[11px] font-medium text-[#756B7D]">
-                                    Circle Leader
-                                  </div>
-                                  <div className="text-xs font-extrabold text-[#241B2B] mt-0.5 truncate">
-                                    {leaderName}
-                                  </div>
-                                </div>
-                                <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] px-2.5 py-1.5 text-[11px] font-bold text-[#241B2B] shrink-0">
-                                  <Users className="h-3.5 w-3.5 text-[#4B1C75]" />
-                                  <span>{item.members.length} Anggota</span>
-                                </span>
-                              </div>
-                            </div>
-
-                            {/* Bottom Row: Clean 3-Color 8-Step Bar (No S1-S8 Labels, No Metrics) + Quick Action */}
-                            <div className="space-y-3">
-                              <RisalahStepProgress
-                                steps={stepItems}
-                                variant="compact"
-                                colorMode="circle-3state"
-                                showStepLabels={false}
-                                hideMetricsHeader={true}
-                                showLegend={false}
-                                onSelectStep={stepNum => openCircleDetail(pid, stepNum)}
-                              />
-
-                              <div className="flex items-center justify-between gap-2">
-                                {stepMetrics.firstAwaitingStep !== null ? (
-                                  <button
-                                    type="button"
-                                    onClick={e => {
-                                      e.stopPropagation();
-                                      openCircleDetail(pid, stepMetrics.firstAwaitingStep!);
-                                    }}
-                                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 text-[11.5px] font-bold transition-colors whitespace-nowrap"
-                                  >
-                                    <span>Review Step {stepMetrics.firstAwaitingStep}</span>
-                                    <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                                  </button>
-                                ) : stepMetrics.firstRevisionStep !== null ? (
-                                  <button
-                                    type="button"
-                                    onClick={e => {
-                                      e.stopPropagation();
-                                      openCircleDetail(pid, stepMetrics.firstRevisionStep!);
-                                    }}
-                                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 px-3 py-2 text-[11.5px] font-bold transition-colors whitespace-nowrap"
-                                  >
-                                    <span>Menunggu Revisi Step {stepMetrics.firstRevisionStep}</span>
-                                  </button>
-                                ) : stepMetrics.isAllApproved ? (
-                                  evalRes.isFinalized ? (
-                                    <button
-                                      type="button"
-                                      onClick={e => {
-                                        e.stopPropagation();
-                                        openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
-                                      }}
-                                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-3 py-2 text-[11.5px] font-bold transition-colors whitespace-nowrap"
-                                    >
-                                      <span>Lihat Risalah Full Version</span>
-                                      <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                                    </button>
-                                  ) : evalRes.abstrak.status === 'MENUNGGU_REVIEW' ? (
-                                    <button
-                                      type="button"
-                                      onClick={e => {
-                                        e.stopPropagation();
-                                        openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
-                                      }}
-                                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 text-[11.5px] font-bold transition-colors whitespace-nowrap"
-                                    >
-                                      <span>Review Abstrak</span>
-                                      <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                                    </button>
-                                  ) : evalRes.abstrak.status === 'PERLU_REVISI' ? (
-                                    <button
-                                      type="button"
-                                      onClick={e => {
-                                        e.stopPropagation();
-                                        openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
-                                      }}
-                                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 px-3 py-2 text-[11.5px] font-bold transition-colors whitespace-nowrap"
-                                    >
-                                      <span>Menunggu Revisi Abstrak</span>
-                                    </button>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={e => {
-                                        e.stopPropagation();
-                                        openCircleDetail(pid, ABSTRAK_STEP_NUMBER);
-                                      }}
-                                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] text-[#4B1C75] px-3 py-2 text-[11.5px] font-bold transition-colors whitespace-nowrap"
-                                    >
-                                      <span>Menunggu Unggah Abstrak</span>
-                                    </button>
-                                  )
-                                ) : (
-                                  <button
-                                    type="button"
-                                    disabled
-                                    className="flex-1 inline-flex items-center justify-center gap-1 rounded-full border border-slate-200 bg-slate-50 text-slate-400 px-3 py-2 text-[11.5px] font-semibold cursor-not-allowed whitespace-nowrap"
-                                  >
-                                    <span>Belum Submit</span>
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </section>
                   ) : (
-                    /* List View Mode */
+                    /* List / Table View */
                     <section className="rounded-2xl border border-[#E8E1EF] bg-white shadow-2xs overflow-hidden">
-                      {/* Mobile Compact List Cards */}
+                      {/* Mobile Compact List Rows */}
                       <div className="md:hidden divide-y divide-[#E8E1EF]">
                         {paginatedCircles.map(item => {
                           const evalRes = getCircleEval(item);
@@ -2937,8 +2779,8 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                   <div className="text-sm font-extrabold text-[#32114E] break-words">
                                     {item.participation.circleNameSnapshot}
                                   </div>
-                                  <div className="text-[11px] font-mono font-bold text-[#4B1C75] mt-0.5">
-                                    {item.participation.circleId} · {item.participation.departemen || '-'}
+                                  <div className="text-xs font-medium text-[#756B7D] mt-0.5 break-words">
+                                    {item.participation.departemen || '-'}
                                   </div>
                                 </div>
                                 <span
@@ -3068,13 +2910,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                         <table className="w-full text-left border-collapse">
                           <thead>
                             <tr className="bg-[#F8F5FC] text-[11px] font-bold text-[#4B1C75] border-b border-[#E8E1EF]">
-                              <th className="py-3 pl-5 pr-3">Nama Circle</th>
-                              <th className="py-3 px-3">ID Circle</th>
-                              <th className="py-3 px-3">Departemen</th>
-                              <th className="py-3 px-3">Circle Leader</th>
-                              <th className="py-3 px-3 min-w-[255px]">Progres 8-Step</th>
-                              <th className="py-3 px-3">Status</th>
-                              <th className="py-3 pl-3 pr-5 text-right min-w-[185px]">Aksi Cepat</th>
+                              <th className="py-3 pl-5 pr-3.5 w-[20%] min-w-[170px]">Nama Circle</th>
+                              <th className="py-3 px-3.5 w-[15%] min-w-[130px]">Departemen</th>
+                              <th className="py-3 px-3.5 w-[17%] min-w-[145px]">Circle Leader</th>
+                              <th className="py-3 px-3.5 w-[22%] min-w-[230px]">Progres 8-Step</th>
+                              <th className="py-3 px-3.5 w-[10%] min-w-[110px]">Status</th>
+                              <th className="py-3 pl-3.5 pr-5 text-right w-[16%] min-w-[185px]">Aksi Cepat</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[#E8E1EF] text-xs">
@@ -3090,24 +2931,21 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                   onClick={() => openCircleDetail(pid)}
                                   className="hover:bg-[#F8F5FC] cursor-pointer transition-colors group"
                                 >
-                                  <td className="py-3.5 pl-5 pr-3 font-extrabold text-[#32114E]">
-                                    <div>{item.participation.circleNameSnapshot}</div>
+                                  <td className="py-3.5 pl-5 pr-3.5 font-extrabold text-[#32114E] align-middle">
+                                    <div className="break-words">{item.participation.circleNameSnapshot}</div>
                                     <div className="text-[11px] font-medium text-[#756B7D] mt-0.5">
                                       {item.members.length} Anggota
                                     </div>
                                   </td>
-                                  <td className="py-3.5 px-3 font-mono font-bold text-[#4B1C75]">
-                                    {item.participation.circleId}
-                                  </td>
-                                  <td className="py-3.5 px-3 text-[#756B7D] font-medium">
+                                  <td className="py-3.5 px-3.5 text-[#756B7D] font-medium align-middle break-words">
                                     {item.participation.departemen || '-'}
                                   </td>
-                                  <td className="py-3.5 px-3 font-semibold text-[#241B2B]">
+                                  <td className="py-3.5 px-3.5 font-semibold text-[#241B2B] align-middle break-words">
                                     {item.leaderEmployee?.namaLengkap ||
                                       item.participation.leaderEmployeeId ||
                                       '-'}
                                   </td>
-                                  <td className="py-3.5 px-3">
+                                  <td className="py-3.5 px-3.5 align-middle">
                                     <RisalahStepProgress
                                       steps={stepItems}
                                       variant="compact"
@@ -3118,7 +2956,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                       onSelectStep={stepNum => openCircleDetail(pid, stepNum)}
                                     />
                                   </td>
-                                  <td className="py-3.5 px-3">
+                                  <td className="py-3.5 px-3.5 align-middle">
                                     <span
                                       title={health.reason}
                                       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${health.badgeCls}`}
@@ -3135,7 +2973,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                       <span>{health.label}</span>
                                     </span>
                                   </td>
-                                  <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
+                                  <td className="py-3.5 pl-3.5 pr-5 text-right whitespace-nowrap align-middle">
                                     {stepMetrics.firstAwaitingStep !== null ? (
                                       <button
                                         type="button"
@@ -3276,9 +3114,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                 </>
               ) : (
                 /* ======================== CIRCLE DETAIL & REVIEW WORKSPACE ======================== */
-                <div className="space-y-5">
-                  {/* Top Back Bar + Quick Circle Switcher */}
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+                <div className="space-y-3.5">
+                  {/* Top Back Bar */}
+                  <div className="flex items-center">
                     <button
                       type="button"
                       onClick={() => setDetailPid(null)}
@@ -3287,24 +3125,6 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                       <ArrowLeft className="h-4 w-4 shrink-0" />
                       <span>Kembali ke Daftar Data Circle</span>
                     </button>
-
-                    <div className="flex items-center gap-2 w-full sm:w-auto">
-                      <span className="text-xs font-semibold text-[#756B7D] hidden sm:inline shrink-0">
-                        Ganti Circle:
-                      </span>
-                      <UbeSelect
-                        value={selectedPid || ''}
-                        onChange={val => openCircleDetail(val)}
-                        ariaLabel="Ganti Circle"
-                        alignMenu="right"
-                        className="w-full sm:w-auto sm:min-w-[200px]"
-                        buttonClassName="!h-11 sm:!h-9 !text-xs !font-bold"
-                        options={circles.map(c => ({
-                          value: c.participation.participationId,
-                          label: `${c.participation.circleId} — ${c.participation.circleNameSnapshot}`
-                        }))}
-                      />
-                    </div>
                   </div>
 
                   {/* Selected Circle Details, Risalah 8-Step & Review Panel */}
@@ -3410,6 +3230,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                           snapshots={facFullVersions}
                           loading={facFullVersionsLoading}
                           readOnly
+                          hideCompiledSuccessBadge
                           actorRole="FACILITATOR"
                           actorEmployeeId={user.leaderEmployeeId || user.username}
                           accessDeniedMessage={facFullVersionsAccessError}
@@ -3532,21 +3353,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                           return (
                             <div className="space-y-3.5">
                               {/* Section Title Bar */}
-                              <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-                                <div>
-                                  <h3 className="text-base font-extrabold text-[#241B2B]">
-                                    Dokumen Risalah 8-Step &amp; Finalisasi QCC (PDF / PPT)
-                                  </h3>
-                                  <p className="text-xs text-[#756B7D]">
-                                    <span className="hidden lg:inline">
-                                      Pilih Step 1–8 atau tahap Finalisasi Abstrak pada panel navigasi kiri untuk meninjau dokumen dan memberikan{' '}
-                                    </span>
-                                    <span className="lg:hidden">
-                                      Pilih Step 1–8 atau Abstrak di bawah untuk meninjau dokumen dan memberikan{' '}
-                                    </span>
-                                    <strong>Review &amp; Feedback Fasilitator</strong>.
-                                  </p>
-                                </div>
+                              <div className="flex flex-wrap items-center justify-between gap-3 px-0.5">
+                                <h3 className="text-lg sm:text-xl font-extrabold font-heading tracking-tight text-[#241B2B] leading-tight">
+                                  Dokumen Risalah 8-Step
+                                </h3>
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="rounded-full bg-[#F1EAF8] px-3 py-1 text-xs font-bold text-[#4B1C75] tabular-nums">
                                     {uploadedStepsCount}/8 Step Terisi
@@ -4112,17 +3922,6 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                                     <Eye className="h-3.5 w-3.5 shrink-0" />
                                                     <span>Preview</span>
                                                   </button>
-                                                )}
-                                                {active.viewUrl && (
-                                                  <a
-                                                    href={active.viewUrl}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="flex-1 sm:flex-none min-w-[120px] sm:min-w-0 min-h-[44px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white px-3 py-1.5 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors"
-                                                  >
-                                                    <span>Buka Drive</span>
-                                                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                                                  </a>
                                                 )}
                                                 <button
                                                   type="button"
@@ -4874,6 +4673,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       >
         <button
           type="button"
+          data-tour={!isDesktopViewport ? 'facilitator-nav-overview' : undefined}
           onClick={openOverview}
           className={`flex-1 max-w-[180px] min-h-[48px] flex flex-col items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
             activeTab === 'overview'
@@ -4886,15 +4686,32 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         </button>
         <button
           type="button"
+          data-tour={!isDesktopViewport ? 'facilitator-nav-data-circle' : undefined}
           onClick={openDataCircleDirectory}
-          className={`flex-1 max-w-[180px] min-h-[48px] flex flex-col items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
+          className={`flex-1 max-w-[180px] min-h-[48px] flex flex-col items-center justify-center gap-1 px-2 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
             activeTab === 'data-circle'
               ? 'text-[#4B1C75] bg-[#F1EAF8]'
               : 'text-[#756B7D] hover:text-[#32114E]'
           }`}
         >
           <Layers className="h-4 w-4 shrink-0" />
-          <span>Data Circle ({circles.length})</span>
+          <span className="truncate">Data Circle ({circles.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('faq');
+            setDetailPid(null);
+            setProfileMenuOpen(false);
+          }}
+          className={`flex-1 max-w-[180px] min-h-[48px] flex flex-col items-center justify-center gap-1 px-2 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
+            activeTab === 'faq'
+              ? 'text-[#4B1C75] bg-[#F1EAF8]'
+              : 'text-[#756B7D] hover:text-[#32114E]'
+          }`}
+        >
+          <HelpCircle className="h-4 w-4 shrink-0" />
+          <span className="truncate">Panduan</span>
         </button>
       </nav>
 
@@ -5215,6 +5032,15 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
           </div>
         </div>
       )}
+      <WorkspaceGuidedTour
+        workspaceId="facilitator"
+        user={user}
+        isWorkspaceReady={!loading && !errorMsg && activeTab === 'overview'}
+        sidebarControl={{
+          isCollapsed: isSidebarCollapsed,
+          setCollapsedTemporary: setIsSidebarCollapsed
+        }}
+      />
     </div>
   );
 };

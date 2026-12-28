@@ -84,7 +84,7 @@ export interface GasReviewerCircleItem {
 
 // Default Google Apps Script Web App URL (dipakai otomatis jika VITE_GAS_API_URL tidak diset, mis. di AI Studio)
 export const DEFAULT_GAS_API_URL =
-  'https://script.google.com/macros/s/AKfycbyCmxiJRSXMRMNqWlsOaD3uEMWzB0uaWCIUiIHA0pXc7mcN5DbMjSIRJuvm2OYttcmd/exec';
+  'https://script.google.com/macros/s/AKfycbyOEr_cAicktZOXViD1hNSloanQzvYzMDPqYubb_Q-paPpFEgKuvrA8r-kM3X2Sp56R/exec';
 
 /**
  * Returns the active Google Apps Script Web App URL from local override, env, or default fallback.
@@ -335,6 +335,7 @@ export function gasRegisterCircle(params: {
   leaderEmployeeId: string;
   facilitatorEmployeeId: string;
   email?: string;
+  contactPhone?: string;
   classification?: string;
   memberEmployeeIds: string[];
 }): Promise<GasResponse<{

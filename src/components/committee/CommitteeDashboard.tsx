@@ -29,10 +29,12 @@ import {
   EyeOff,
   FileText,
   FolderOpen,
+  HelpCircle,
   History,
   Home,
   Info,
   KeyRound,
+  Lock,
   Layers,
   LayoutGrid,
   Lightbulb,
@@ -57,6 +59,10 @@ import { UbeSelect } from '../common/UbeSelect';
 import { SidebarToggleButton } from '../common/SidebarToggleButton';
 import { DocumentVersionHistoryModal } from '../common/DocumentVersionHistoryModal';
 import { StepReviewHistoryModal } from '../common/StepReviewHistoryModal';
+import { WorkspaceGuidedTour } from '../common/WorkspaceGuidedTour';
+import { WorkspaceFaqPage } from '../common/WorkspaceFaqPage';
+import { useIsDesktopViewport } from '../../hooks/useIsDesktopViewport';
+import type { GuidedTourWorkspaceId } from '../../types/guidedTour';
 import {
   type ConsolidatedStepReview,
   type DocumentTypeGroup,
@@ -150,7 +156,7 @@ interface CommitteeDashboardProps {
   previewRoleLabel?: string;
 }
 
-type CommitteeTab = 'dashboard' | 'monitoring' | 'settings';
+type CommitteeTab = 'dashboard' | 'monitoring' | 'settings' | 'faq';
 type HcMonitoringSubView = 'monthly' | 'step' | 'all';
 
 function isPptFile(fileName: string, mimeType: string): boolean {
@@ -206,6 +212,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   const [activeTab, setActiveTab] = useState<CommitteeTab>('dashboard');
   const [hcMonitoringSubView, setHcMonitoringSubView] = useState<HcMonitoringSubView>('all');
   const [hcPreselectedStep, setHcPreselectedStep] = useState<StepBucketKey | 'ALL'>('ALL');
+  const isDesktopViewport = useIsDesktopViewport();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     try {
@@ -251,6 +258,15 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     [assignedPicUnit]
   );
 
+  const guidedTourUser = useMemo<CircleUser>(
+    () => ({
+      ...user,
+      picUnit: assignedPicUnit,
+      lokasi: assignedPicUnit ? user.lokasi : ''
+    }),
+    [user, assignedPicUnit]
+  );
+
   // Filters & view state for Unit Usaha Monitoring Circle
   const [searchQuery, setSearchQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
@@ -265,14 +281,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   const [dataSourceMode] = useState<'demo' | 'live'>(() =>
     isDevelopmentPreview ? 'demo' : isGasBackendConfigured() ? 'live' : 'demo'
   );
-  const [activeProgram, setActiveProgram] = useState<'QCC' | 'QCP'>(() => {
-    try {
-      const p = new URLSearchParams(window.location.search).get('program');
-      return String(p || '').trim().toUpperCase() === 'QCP' ? 'QCP' : 'QCC';
-    } catch {
-      return 'QCC';
-    }
-  });
+  const [activeProgram, setActiveProgram] = useState<'QCC' | 'QCP'>('QCC');
   const [periodeFilter, setPeriodeFilter] = useState<'ALL' | 'Periode 1' | 'Periode 2'>('ALL');
   const [copiedPid, setCopiedPid] = useState<string | null>(null);
   const refreshInFlightRef = useRef(false);
@@ -1046,46 +1055,56 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     setNotice(`File CSV monitoring Komite ${activeProgram} (${picUnitLabel}) berhasil diunduh.`);
   };
 
-  const topbarMeta: Record<CommitteeTab, { title: string; subtitle: string; icon: React.ReactNode }> =
-    {
-      dashboard: {
-        title: isCommitteeHc
-          ? `Dashboard Committee HC (${activeProgram})`
-          : `Dashboard Komite ${activeProgram} Unit`,
-        subtitle: isCommitteeHc
-          ? `Monitoring progres ${activeProgram} 3 status lintas Unit Usaha dan pengaturan Jadwal Pendampingan & Notif WA.`
-          : `Monitoring progres ${activeProgram} sesuai penugasan PIC Unit AICON 2027.`,
-        icon: <Users className="h-5 w-5" />
-      },
-      monitoring: {
-        title:
-          detailPid && selectedCircle
-            ? `Monitoring Circle · ${selectedCircle.participation.circleNameSnapshot}`
-            : isCommitteeHc
-            ? 'Monitoring Circle Lintas Unit'
-            : 'Monitoring Circle',
-        subtitle: isCommitteeHc
-          ? 'Analisa Per Bulan, Distribusi Per Step (0/8–8/8), dan Data All Circle seluruh Unit Usaha.'
-          : 'Pantau seluruh Circle binaan unit, deteksi status terlambat, dan periksa Risalah 8-Step (Read-Only).',
-        icon: <Layers className="h-5 w-5" />
-      },
-      settings: {
-        title: 'Pengaturan Jadwal & Notif WA',
-        subtitle: 'Atur Jadwal Pendampingan Periode 1 & 2, agenda utama, dan kontak WA mingguan PIC Unit.',
-        icon: <Settings2 className="h-5 w-5" />
-      }
-    };
+  const topbarMeta: Record<
+    CommitteeTab,
+    { title: string; subtitle: string | null; icon: React.ReactNode }
+  > = {
+    dashboard: {
+      title: isCommitteeHc
+        ? `Dashboard Committee HC (${activeProgram})`
+        : `Dashboard Komite ${activeProgram} Unit`,
+      subtitle: isCommitteeHc
+        ? `Monitoring progres ${activeProgram} 3 status lintas Unit Usaha dan pengaturan Jadwal Pendampingan & Notif WA.`
+        : null,
+      icon: <Users className="h-5 w-5" />
+    },
+    monitoring: {
+      title:
+        detailPid && selectedCircle
+          ? `Monitoring Circle · ${selectedCircle.participation.circleNameSnapshot}`
+          : isCommitteeHc
+          ? 'Monitoring Circle Lintas Unit'
+          : 'Monitoring Circle',
+      subtitle: isCommitteeHc
+        ? 'Analisa Per Bulan, Distribusi Per Step (0/8–8/8), dan Data All Circle seluruh Unit Usaha.'
+        : null,
+      icon: <Layers className="h-5 w-5" />
+    },
+    settings: {
+      title: 'Pengaturan Jadwal & Notif WA',
+      subtitle:
+        'Atur Jadwal Pendampingan Periode 1 & 2, agenda utama, dan kontak WA mingguan PIC Unit.',
+      icon: <Settings2 className="h-5 w-5" />
+    },
+    faq: {
+      title: 'Panduan Pengguna',
+      subtitle: null,
+      icon: <HelpCircle className="h-5 w-5" />
+    }
+  };
 
   const sidebarNavItems: { id: CommitteeTab; label: string; icon: React.ComponentType<{ className?: string }> }[] =
     isCommitteeHc
       ? [
           { id: 'dashboard', label: 'Dashboard HC', icon: Home },
           { id: 'monitoring', label: 'Monitoring Circle', icon: Layers },
-          { id: 'settings', label: 'Jadwal & Notif WA', icon: Settings2 }
+          { id: 'settings', label: 'Jadwal & Notif WA', icon: Settings2 },
+          { id: 'faq', label: 'Panduan Pengguna', icon: HelpCircle }
         ]
       : [
           { id: 'dashboard', label: 'Dashboard', icon: Home },
-          { id: 'monitoring', label: 'Monitoring Circle', icon: Layers }
+          { id: 'monitoring', label: 'Monitoring Circle', icon: Layers },
+          { id: 'faq', label: 'Panduan Pengguna', icon: HelpCircle }
         ];
 
   const renderSidebarContent = (isMobile = false) => (
@@ -1141,6 +1160,13 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
             <button
               key={item.id}
               type="button"
+              data-tour={
+                !isMobile && isDesktopViewport
+                  ? isCommitteeHc
+                    ? `hc-nav-${item.id}`
+                    : `bu-nav-${item.id}`
+                  : undefined
+              }
               onClick={() => {
                 setProfileMenuOpen(false);
                 if (item.id === 'monitoring') {
@@ -1368,7 +1394,11 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
           </div>
         )}
         {/* Topbar */}
-        <header className="sticky top-0 z-20 h-[68px] bg-white/95 backdrop-blur-xs border-b border-[#E8E1EF] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+        <header
+          className={`sticky top-0 z-20 ${
+            topbarMeta[activeTab].subtitle ? 'h-[68px]' : 'h-[60px] sm:h-[62px]'
+          } bg-white/95 backdrop-blur-xs border-b border-[#E8E1EF] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3`}
+        >
           <div className="flex items-center gap-3 min-w-0">
             <SidebarToggleButton
               isCollapsed={!mobileMenuOpen}
@@ -1390,13 +1420,21 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
               {topbarMeta[activeTab].icon}
             </div>
 
-            <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-extrabold text-[#241B2B] leading-tight truncate">
+            <div className={`min-w-0 ${topbarMeta[activeTab].subtitle ? '' : 'flex items-center'}`}>
+              <h1
+                className={`${
+                  topbarMeta[activeTab].subtitle
+                    ? 'text-base sm:text-lg leading-tight'
+                    : 'text-[15.5px] sm:text-[17px] leading-snug'
+                } font-extrabold text-[#241B2B] truncate`}
+              >
                 {topbarMeta[activeTab].title}
               </h1>
-              <p className="text-[11px] sm:text-xs text-[#756B7D] truncate">
-                {topbarMeta[activeTab].subtitle}
-              </p>
+              {topbarMeta[activeTab].subtitle && (
+                <p className="text-[11px] sm:text-xs text-[#756B7D] truncate">
+                  {topbarMeta[activeTab].subtitle}
+                </p>
+              )}
             </div>
           </div>
 
@@ -1404,28 +1442,41 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
             <div
               role="tablist"
               aria-label="Pilih Program QCC atau QCP"
+              data-tour={isCommitteeHc ? 'hc-program-switcher' : undefined}
               className="grid h-9 grid-cols-2 rounded-full bg-[#EFE7FA] p-1 shrink-0"
             >
               {(['QCC', 'QCP'] as const).map(prog => {
-                const isSelected = activeProgram === prog;
+                const isLocked = prog === 'QCP';
+                const isSelected = !isLocked && activeProgram === prog;
                 return (
                   <button
                     key={prog}
                     type="button"
                     role="tab"
                     aria-selected={isSelected}
+                    disabled={isLocked}
+                    aria-disabled={isLocked}
+                    title={
+                      isLocked
+                        ? 'Program QCP sementara dikunci oleh manajemen'
+                        : undefined
+                    }
                     onClick={() => {
+                      if (isLocked) return;
                       setActiveProgram(prog);
                       setDetailPid(null);
                       setCurrentPage(1);
                     }}
-                    className={`flex h-full items-center justify-center rounded-full px-3 sm:px-4 text-xs font-bold tracking-tight transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7]/40 cursor-pointer whitespace-nowrap ${
-                      isSelected
-                        ? 'bg-[#4B1C75] text-white shadow-[0_4px_12px_-4px_rgba(75,28,117,0.45)]'
-                        : 'bg-transparent text-[#4B1C75] hover:text-[#32114E]'
+                    className={`flex h-full items-center justify-center gap-1 rounded-full px-3 sm:px-4 text-xs font-bold tracking-tight transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7]/40 whitespace-nowrap ${
+                      isLocked
+                        ? 'bg-transparent text-[#756B7D]/70 cursor-not-allowed select-none'
+                        : isSelected
+                          ? 'bg-[#4B1C75] text-white shadow-[0_4px_12px_-4px_rgba(75,28,117,0.45)] cursor-pointer'
+                          : 'bg-transparent text-[#4B1C75] hover:text-[#32114E] cursor-pointer'
                     }`}
                   >
-                    {prog}
+                    {isLocked && <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                    <span>{prog}</span>
                   </button>
                 );
               })}
@@ -1514,8 +1565,15 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
         )}
 
         {/* Main Workspace Container */}
-        <main className="flex-1 w-full px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-6 lg:pb-7 space-y-4">
-          {errorMsg ? (
+        <main className="flex-1 w-full px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-24 lg:pb-7 space-y-4">
+          {activeTab === 'faq' ? (
+            /* ======================== TAB 4: PANDUAN PENGGUNA (ROLE-BASED FAQ) ======================== */
+            <WorkspaceFaqPage
+              key={isCommitteeHc ? 'central_committee_hc' : 'business_unit_committee'}
+              workspaceId={isCommitteeHc ? 'central_committee_hc' : 'business_unit_committee'}
+              user={guidedTourUser}
+            />
+          ) : errorMsg ? (
             <div className="max-w-lg mx-auto rounded-2xl border border-[#FECDD3] bg-white p-8 text-center space-y-3 shadow-2xs">
               <div className="h-12 w-12 rounded-2xl bg-[#FDECEF] text-[#DC4C5A] flex items-center justify-center mx-auto">
                 <AlertCircle className="h-6 w-6" />
@@ -1538,6 +1596,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                     {/* 1. Bar Status Progres (4 Summary CTA Cards) */}
                     <section
                       aria-label="Status Progres"
+                      data-tour={!isCommitteeHc ? 'bu-status-summary' : undefined}
                       className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5"
                     >
                       <button
@@ -1673,7 +1732,10 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
               })()}
 
               {/* Prioritas Tindak Lanjut (Bottleneck Follow-Up Panel) */}
-              <section className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4">
+              <section
+                data-tour={isCommitteeHc ? 'hc-priority-followup' : 'bu-priority-followup'}
+                className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <AlertTriangle className="h-5 w-5 text-[#4B1C75]" />
@@ -1887,14 +1949,16 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
               {!isCommitteeHc && (
                 <>
                   {/* Monitoring Facilitator — Khusus Komite Unit Usaha (Point 7) */}
-                  <MonitoringFacilitatorSection
-                    scopedCircles={scopedCircles}
-                    hcSettings={hcSettings}
-                    unitLabel={picUnitLabel}
-                    copiedPid={copiedPid}
-                    onCopyWaReminder={(c, e) => void handleCopyWaReminder(c, e)}
-                    onOpenCircleDetail={openCircleDetail}
-                  />
+                  <div data-tour="bu-monitoring-facilitator">
+                    <MonitoringFacilitatorSection
+                      scopedCircles={scopedCircles}
+                      hcSettings={hcSettings}
+                      unitLabel={picUnitLabel}
+                      copiedPid={copiedPid}
+                      onCopyWaReminder={(c, e) => void handleCopyWaReminder(c, e)}
+                      onOpenCircleDetail={openCircleDetail}
+                    />
+                  </div>
 
                   {/* Full-Width Monitoring Circle & Bottleneck Table */}
               <section className="rounded-2xl border border-[#E8E1EF] bg-white shadow-2xs overflow-hidden">
@@ -2840,17 +2904,6 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                                                         : ''}
                                                     </span>
                                                   </button>
-                                                  {active.viewUrl && (
-                                                    <a
-                                                      href={active.viewUrl}
-                                                      target="_blank"
-                                                      rel="noopener noreferrer"
-                                                      className="inline-flex items-center gap-1 rounded-md bg-[#F1EAF8] px-2 py-0.5 text-[10.5px] font-semibold text-[#4B1C75] hover:bg-[#DDC9EB]"
-                                                    >
-                                                      <span>Drive</span>
-                                                      <ExternalLink className="h-2.5 w-2.5" />
-                                                    </a>
-                                                  )}
                                                 </div>
                                               </div>
                                             </div>
@@ -2945,7 +2998,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
       {/* Mobile Bottom Navigation */}
       <nav
         className={`lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-xs border-t border-[#E8E1EF] px-2 py-2 grid gap-1 shadow-lg ${
-          isCommitteeHc ? 'grid-cols-3' : 'grid-cols-2'
+          isCommitteeHc ? 'grid-cols-4' : 'grid-cols-3'
         }`}
       >
         {sidebarNavItems.map(item => {
@@ -2955,6 +3008,13 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
             <button
               key={item.id}
               type="button"
+              data-tour={
+                !isDesktopViewport
+                  ? isCommitteeHc
+                    ? `hc-nav-${item.id}`
+                    : `bu-nav-${item.id}`
+                  : undefined
+              }
               onClick={() => {
                 if (item.id === 'monitoring') openMonitoringDirectory();
                 else if (item.id === 'settings') openHcSettings();
@@ -3393,6 +3453,20 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
           </div>
         </div>
       )}
+      <WorkspaceGuidedTour
+        key={isCommitteeHc ? 'central_committee_hc' : 'business_unit_committee'}
+        workspaceId={
+          (isCommitteeHc
+            ? 'central_committee_hc'
+            : 'business_unit_committee') as GuidedTourWorkspaceId
+        }
+        user={guidedTourUser}
+        isWorkspaceReady={!loading && !errorMsg && activeTab === 'dashboard'}
+        sidebarControl={{
+          isCollapsed: isSidebarCollapsed,
+          setCollapsedTemporary: setIsSidebarCollapsed
+        }}
+      />
     </div>
   );
 };

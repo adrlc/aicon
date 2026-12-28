@@ -55,6 +55,8 @@ interface RisalahFullVersionPanelProps {
   actorRole?: 'CIRCLE' | 'FACILITATOR' | 'DEPT_HEAD' | 'COMMITTEE';
   actorEmployeeId?: string;
   accessDeniedMessage?: string | null;
+  /** Optional: hide the green "Kompilasi Berhasil" status badge (e.g. Facilitator Workspace) */
+  hideCompiledSuccessBadge?: boolean;
 }
 
 interface CompilationFailureState {
@@ -72,7 +74,8 @@ export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = (
   readOnly = false,
   actorRole,
   actorEmployeeId,
-  accessDeniedMessage = null
+  accessDeniedMessage = null,
+  hideCompiledSuccessBadge = false
 }) => {
   const latestSnapshot = snapshots[0] || null;
   const previousSnapshot = snapshots.length >= 2 ? snapshots[1] : null;
@@ -396,12 +399,16 @@ export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = (
                 >
                   {isViewingLatest ? 'Terbaru' : 'Versi Sebelumnya'}
                 </span>
-                {readOnly && !isCompiling && activeArtifact && !activeFailure && (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-[#C6F0D8] bg-[#E6F8EE] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
-                    <CheckCircle2 className="h-3 w-3 shrink-0" />
-                    <span>Kompilasi Berhasil</span>
-                  </span>
-                )}
+                {!hideCompiledSuccessBadge &&
+                  readOnly &&
+                  !isCompiling &&
+                  activeArtifact &&
+                  !activeFailure && (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[#C6F0D8] bg-[#E6F8EE] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
+                      <CheckCircle2 className="h-3 w-3 shrink-0" />
+                      <span>Kompilasi Berhasil</span>
+                    </span>
+                  )}
                 {readOnly && !isCompiling && activeFailure && (
                   <span className="inline-flex items-center gap-1 rounded-md border border-[#F7C6C6] bg-[#FDECEC] px-2 py-0.5 text-[11px] font-semibold text-[#B91C1C]">
                     <AlertCircle className="h-3 w-3 shrink-0" />

@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronRight,
   CloudUpload,
+  Download,
   ExternalLink,
   Eye,
   FileText,
@@ -80,6 +81,11 @@ import {
 } from '../../services/risalahFullVersionStore';
 import { saveEvidenceBlob } from '../../services/risalahBlobStore';
 import { RisalahFullVersionPanel } from './RisalahFullVersionPanel';
+import {
+  ABSTRAK_TEMPLATE_CONFIG,
+  ABSTRAK_TEMPLATE_ERROR_MESSAGES,
+  isValidGoogleDriveDirectDownloadUrl
+} from '../../config/abstrakTemplate';
 
 interface RisalahUploadTabProps {
   participation: CircleParticipation;
@@ -267,6 +273,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
   );
   const [loadingList, setLoadingList] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [allFiles, setAllFiles] = useState<StoredStepFile[]>(() =>
     Array.isArray(externalFiles)
       ? externalFiles.map((f) =>
@@ -505,6 +512,95 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
     },
     [participation.participationId]
   );
+
+  const handleDownloadAbstrakTemplate = async () => {
+    if (downloadingTemplate) return;
+    setErrorMsg(null);
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setErrorMsg(ABSTRAK_TEMPLATE_ERROR_MESSAGES.NETWORK_ERROR);
+      return;
+    }
+
+    if (!isValidGoogleDriveDirectDownloadUrl(ABSTRAK_TEMPLATE_CONFIG.directDownloadUrl)) {
+      setErrorMsg(ABSTRAK_TEMPLATE_ERROR_MESSAGES.INVALID_URL);
+      return;
+    }
+
+    setDownloadingTemplate(true);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+
+    try {
+      const res = await fetch('/api/drive/template-abstrak', {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal
+      });
+
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+
+      if (!res.ok) {
+        let errorMessage: string = ABSTRAK_TEMPLATE_ERROR_MESSAGES.DOWNLOAD_FAILED;
+        if (contentType.includes('application/json')) {
+          try {
+            const payload = (await res.json()) as { message?: string };
+            if (payload?.message) errorMessage = payload.message;
+          } catch {
+            // Keep default classified message
+          }
+        } else if (res.status === 404) {
+          errorMessage = ABSTRAK_TEMPLATE_ERROR_MESSAGES.NOT_FOUND;
+        } else if (res.status === 401 || res.status === 403) {
+          errorMessage = ABSTRAK_TEMPLATE_ERROR_MESSAGES.PERMISSION_DENIED;
+        } else if (res.status === 429) {
+          errorMessage = ABSTRAK_TEMPLATE_ERROR_MESSAGES.QUOTA_EXCEEDED;
+        } else if (res.status === 503) {
+          errorMessage = ABSTRAK_TEMPLATE_ERROR_MESSAGES.NETWORK_ERROR;
+        }
+        setErrorMsg(errorMessage);
+        return;
+      }
+
+      // If Express API is not mounted (e.g. pure static hosting returns SPA HTML),
+      // initiate direct Google Drive download via hidden iframe without opening preview or new tab.
+      if (contentType.includes('text/html')) {
+        const iframe = document.createElement('iframe');
+        iframe.style.display = 'none';
+        iframe.setAttribute('aria-hidden', 'true');
+        iframe.src = ABSTRAK_TEMPLATE_CONFIG.directDownloadUrl;
+        document.body.appendChild(iframe);
+        window.setTimeout(() => {
+          iframe.remove();
+        }, 15000);
+        return;
+      }
+
+      const rawBlob = await res.blob();
+      if (!rawBlob || rawBlob.size === 0) {
+        setErrorMsg(ABSTRAK_TEMPLATE_ERROR_MESSAGES.DOWNLOAD_FAILED);
+        return;
+      }
+
+      const docxBlob = new Blob([rawBlob], { type: ABSTRAK_TEMPLATE_CONFIG.mimeType });
+      const blobUrl = URL.createObjectURL(docxBlob);
+      const anchor = document.createElement('a');
+      anchor.href = blobUrl;
+      anchor.download = ABSTRAK_TEMPLATE_CONFIG.fileName;
+      anchor.rel = 'noopener noreferrer';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+
+      onShowNotice(`Mengunduh ${ABSTRAK_TEMPLATE_CONFIG.fileName}...`);
+    } catch {
+      setErrorMsg(ABSTRAK_TEMPLATE_ERROR_MESSAGES.NETWORK_ERROR);
+    } finally {
+      window.clearTimeout(timeoutId);
+      setDownloadingTemplate(false);
+    }
+  };
 
   const handleSelectStep = (stepNumber: number) => {
     setActiveStep(stepNumber);
@@ -985,18 +1081,6 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
               </button>
             )}
 
-            {active.viewUrl && active.fileId && (
-              <a
-                href={active.viewUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white hover:bg-[#F8F5FC] px-3 py-1.5 text-xs font-semibold text-[#4B1C75] transition-colors"
-              >
-                <span>Buka Drive</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            )}
-
             <button
               type="button"
               onClick={() => setHistoryGroupKey(group.documentTypeKey)}
@@ -1401,11 +1485,28 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                   <h2 className="mt-1 text-2xl font-bold text-[#241B2B] font-heading">
                     Abstrak
                   </h2>
-                  <p className="mt-1 text-xs sm:text-sm text-[#756B7D] leading-relaxed">
-                    Dokumen wajib untuk finalisasi QCC. Dapat diunggah kapan saja dalam format PDF
-                    atau PPT/PPTX, dan otomatis ditempatkan sebagai Halaman 1 pada Risalah Full
-                    Version.
+                  <p className="mt-1 text-xs text-[#756B7D] leading-[1.45]">
+                    Dokumen wajib untuk finalisasi QCC dalam format PDF atau PPT/PPTX, dan otomatis
+                    ditempatkan sebagai Halaman 1 pada Risalah Full Version.
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadAbstrakTemplate()}
+                    disabled={downloadingTemplate}
+                    className="mt-3.5 inline-flex items-center gap-2 rounded-full border border-[#4B1C75] bg-white px-4 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] active:bg-[#F1EAF8] disabled:opacity-60 disabled:cursor-wait transition-colors"
+                  >
+                    {downloadingTemplate ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                        <span>Mengunduh Template...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Download className="h-3.5 w-3.5 shrink-0" />
+                        <span>Unduh Template Abstrak</span>
+                      </>
+                    )}
+                  </button>
                 </>
               ) : (
                 <>
@@ -1415,7 +1516,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                   <h2 className="mt-1 text-2xl font-bold text-[#241B2B] font-heading">
                     {currentStepDef.title}
                   </h2>
-                  <p className="mt-1 text-xs sm:text-sm text-[#756B7D] leading-relaxed">
+                  <p className="mt-1 text-xs text-[#756B7D] leading-[1.45]">
                     {currentStepDef.description}
                   </p>
                 </>
@@ -1592,7 +1693,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
 
                 {isActive && (
                   <div className="px-4 pb-4 pt-2 border-t border-[#E8E1EF] space-y-4">
-                    <p className="text-xs text-[#756B7D] leading-relaxed">{s.description}</p>
+                    <p className="text-xs text-[#756B7D] leading-[1.45]">{s.description}</p>
                     {renderStepDocumentBody()}
                     <button
                       type="button"
@@ -1674,10 +1775,30 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
 
               {isViewingAbstrak && (
                 <div className="px-4 pb-4 pt-2 border-t border-[#E8E1EF] space-y-4">
-                  <p className="text-xs text-[#756B7D] leading-relaxed">
-                    Dokumen wajib untuk finalisasi QCC. Otomatis ditempatkan sebagai Halaman 1 pada
-                    Risalah Full Version.
-                  </p>
+                  <div className="pb-3.5 border-b border-[#E8E1EF] space-y-3">
+                    <p className="text-xs text-[#756B7D] leading-[1.45]">
+                      Dokumen wajib untuk finalisasi QCC dalam format PDF atau PPT/PPTX, dan otomatis
+                      ditempatkan sebagai Halaman 1 pada Risalah Full Version.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadAbstrakTemplate()}
+                      disabled={downloadingTemplate}
+                      className="inline-flex items-center gap-2 rounded-full border border-[#4B1C75] bg-white px-4 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] active:bg-[#F1EAF8] disabled:opacity-60 disabled:cursor-wait transition-colors"
+                    >
+                      {downloadingTemplate ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                          <span>Mengunduh Template...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Download className="h-3.5 w-3.5 shrink-0" />
+                          <span>Unduh Template Abstrak</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                   {abstrakState.awarenessNotice && (
                     <div
                       className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${

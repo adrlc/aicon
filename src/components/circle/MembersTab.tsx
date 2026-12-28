@@ -119,18 +119,15 @@ export const MembersTab: React.FC<MembersTabProps> = ({
       {/* Main Unified Members Card */}
       <div className="rounded-2xl border border-[#E8E1EF] bg-white p-5 sm:p-7">
         {/* Card Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E8E1EF]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E8E1EF]">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="h-11 w-11 rounded-xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0">
               <Users className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-lg sm:text-2xl font-bold text-[#241B2B] font-heading truncate">
+              <h2 className="text-lg sm:text-2xl leading-tight font-bold text-[#241B2B] font-heading truncate">
                 Circle Members Management
               </h2>
-              <p className="mt-0.5 text-xs text-[#756B7D]">
-                Kelola anggota Circle, tetapkan peran, dan pantau kelengkapan data.
-              </p>
             </div>
           </div>
 

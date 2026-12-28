@@ -47,7 +47,7 @@ export const AICON_PROGRAMS: Record<ProgramId, ProgramMeta> = {
     name: 'Quality Control Project',
     fullLabel: 'QCP – Quality Control Project',
     shortDescription: 'Menyelesaikan masalah strategis di tingkat bisnis.',
-    isAvailable: true
+    isAvailable: false
   }
 };
 

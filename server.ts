@@ -8,15 +8,53 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   extractSafeDriveFileId,
+  fetchAbstrakTemplateFromDrive,
   fetchDriveSourceDocument
-} from './server/driveAccessService';
+} from './server/driveAccessService.ts';
+import {
+  issueWorkspaceSessionToken,
+  verifyWorkspaceSessionToken
+} from './server/guidedTourSession.ts';
+import {
+  claimFirstRunDeveloperPasscode,
+  getDeveloperAuthStatus,
+  loginDeveloperWithPasscode,
+  verifyDeveloperSessionToken,
+  type DeveloperSessionPayload
+} from './server/faqDeveloperAuth.ts';
+import { getDefaultFaqStore } from './server/faqStore.ts';
+import { getDefaultGuidedTourDevReplayStore } from './server/guidedTourDevReplayStore.ts';
+import { getDefaultGuidedTourStore } from './server/guidedTourStore.ts';
+import { isValidFaqStatus, type FaqGovernanceRole } from './src/types/faq.ts';
+import {
+  isValidGuidedTourPersistableStatus,
+  isValidGuidedTourResetCommand,
+  isValidGuidedTourWorkspaceId,
+  isValidTourVersion
+} from './src/types/guidedTour.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+function resolveServerPort(): number {
+  const portFlagIndex = process.argv.findIndex((arg) => arg === '--port' || arg === '-p');
+  if (portFlagIndex !== -1 && process.argv[portFlagIndex + 1]) {
+    const parsed = Number(process.argv[portFlagIndex + 1]);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  const eqArg = process.argv.find((arg) => arg.startsWith('--port='));
+  if (eqArg) {
+    const parsed = Number(eqArg.slice('--port='.length));
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  const envPort = Number(process.env.PORT);
+  if (Number.isFinite(envPort) && envPort > 0) return envPort;
+  return 3000;
+}
+
 async function startServer() {
   const app = express();
-  const PORT = Number(process.env.PORT || 3000);
+  const PORT = resolveServerPort();
 
   app.use(express.json({ limit: '2mb' }));
 
@@ -101,6 +139,751 @@ async function startServer() {
     });
 
     res.status(200).json(result);
+  });
+
+  // Validated Google Drive Direct Download for the single master Template Abstrak (.docx)
+  app.get('/api/drive/template-abstrak', async (_req, res) => {
+    const result = await fetchAbstrakTemplateFromDrive();
+    if (!result.ok) {
+      res.status(result.httpStatus).json({
+        ok: false,
+        code: result.code,
+        message: result.message
+      });
+      return;
+    }
+
+    res.setHeader('Content-Type', result.mimeType);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${result.fileName}"`
+    );
+    res.setHeader('Content-Length', String(result.bytes.length));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).send(Buffer.from(result.bytes));
+  });
+
+  // Workspace session issuance for server-validated Guided Tour authorization
+  app.post('/api/auth/workspace-session', (req, res) => {
+    const issued = issueWorkspaceSessionToken({
+      userId: String(req.body?.userId || ''),
+      username: String(req.body?.username || ''),
+      role: String(req.body?.role || ''),
+      picUnit: req.body?.picUnit ? String(req.body.picUnit) : undefined,
+      lokasi: req.body?.lokasi ? String(req.body.lokasi) : undefined,
+      circleId: req.body?.circleId ? String(req.body.circleId) : undefined,
+      participationId: req.body?.participationId ? String(req.body.participationId) : undefined
+    });
+
+    if (!issued.ok) {
+      res.status(400).json({ ok: false, error: issued.error });
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Vary', 'Authorization');
+    res.status(200).json({
+      ok: true,
+      token: issued.token,
+      userId: issued.payload.userId,
+      authorizedWorkspaces: issued.payload.authorizedWorkspaces,
+      faqGovernanceRoles: issued.payload.faqGovernanceRoles
+    });
+  });
+
+  // Read authenticated user's onboarding status for a specific workspace & active tour version
+  app.get('/api/guided-tour/status', (req, res) => {
+    const session = verifyWorkspaceSessionToken(req.headers.authorization);
+    if (!session) {
+      res.status(401).json({
+        ok: false,
+        error: 'Sesi autentikasi tidak valid atau telah berakhir.'
+      });
+      return;
+    }
+
+    const workspaceId = String(req.query.workspace_id || '').trim();
+    const tourVersion = String(req.query.tour_version || '').trim();
+
+    if (!isValidGuidedTourWorkspaceId(workspaceId) || !isValidTourVersion(tourVersion)) {
+      res.status(400).json({
+        ok: false,
+        error: 'Parameter workspace_id atau tour_version tidak valid.'
+      });
+      return;
+    }
+
+    if (!session.authorizedWorkspaces.includes(workspaceId)) {
+      res.status(403).json({
+        ok: false,
+        error: 'Anda tidak memiliki akses ke status onboarding workspace ini.'
+      });
+      return;
+    }
+
+    // Isolated Development Replay Mode: activates ONLY when a cryptographically verified
+    // Developer Bearer token is supplied in X-Aicon-Developer-Auth AND an explicit replay cycle is active.
+    const devAuthHeader =
+      typeof req.headers['x-aicon-developer-auth'] === 'string'
+        ? req.headers['x-aicon-developer-auth']
+        : undefined;
+    const verifiedDev = verifyDeveloperSessionToken(devAuthHeader);
+    if (verifiedDev) {
+      const devReplayStore = getDefaultGuidedTourDevReplayStore();
+      const replayEntry = devReplayStore.getReplayStatusForWorkspace({
+        developerId: verifiedDev.developerId,
+        workspaceId,
+        tourVersion
+      });
+      if (replayEntry) {
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('Vary', 'Authorization, X-Aicon-Developer-Auth');
+        res.status(200).json({
+          ok: true,
+          replay_mode: true,
+          replay_cycle_id: replayEntry.replayCycleId,
+          data: replayEntry.record
+        });
+        return;
+      }
+    }
+
+    const store = getDefaultGuidedTourStore();
+    const record = store.getStatus({
+      userId: session.userId,
+      workspaceId,
+      tourVersion
+    });
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ ok: true, replay_mode: false, data: record });
+  });
+
+  // Idempotent update of authenticated user's onboarding status (In Progress / Skipped / Completed)
+  app.put('/api/guided-tour/status', (req, res) => {
+    const session = verifyWorkspaceSessionToken(req.headers.authorization);
+    if (!session) {
+      res.status(401).json({
+        ok: false,
+        error: 'Sesi autentikasi tidak valid atau telah berakhir.'
+      });
+      return;
+    }
+
+    // Reject spoofed user_id in request payload if provided and mismatched
+    if (req.body?.user_id && String(req.body.user_id).trim() !== session.userId) {
+      res.status(403).json({
+        ok: false,
+        error: 'Tidak diizinkan mengubah status onboarding pengguna lain.'
+      });
+      return;
+    }
+
+    const workspaceId = String(req.body?.workspace_id || '').trim();
+    const tourVersion = String(req.body?.tour_version || '').trim();
+    const status = String(req.body?.status || '').trim();
+
+    if (
+      !isValidGuidedTourWorkspaceId(workspaceId) ||
+      !isValidTourVersion(tourVersion) ||
+      !isValidGuidedTourPersistableStatus(status)
+    ) {
+      res.status(400).json({
+        ok: false,
+        error: 'Data status onboarding tidak valid.'
+      });
+      return;
+    }
+
+    if (!session.authorizedWorkspaces.includes(workspaceId)) {
+      res.status(403).json({
+        ok: false,
+        error: 'Anda tidak memiliki izin mengakses workspace ini.'
+      });
+      return;
+    }
+
+    // Isolated Development Replay Mode write path: NEVER touches normal onboarding records
+    const devAuthHeader =
+      typeof req.headers['x-aicon-developer-auth'] === 'string'
+        ? req.headers['x-aicon-developer-auth']
+        : undefined;
+    const verifiedDev = verifyDeveloperSessionToken(devAuthHeader);
+    if (verifiedDev) {
+      const devReplayStore = getDefaultGuidedTourDevReplayStore();
+      if (devReplayStore.getActiveCycle(verifiedDev.developerId)) {
+        const savedReplay = devReplayStore.upsertReplayStatus({
+          developerId: verifiedDev.developerId,
+          workspaceId,
+          tourVersion,
+          status
+        });
+        if (!savedReplay.ok) {
+          const httpStatus =
+            savedReplay.code === 'INVALID_TRANSITION'
+              ? 409
+              : savedReplay.code === 'INVALID_INPUT'
+                ? 400
+                : 500;
+          res.status(httpStatus).json({
+            ok: false,
+            code: savedReplay.code,
+            error: savedReplay.message
+          });
+          return;
+        }
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('Vary', 'Authorization, X-Aicon-Developer-Auth');
+        res.status(200).json({
+          ok: true,
+          replay_mode: true,
+          replay_cycle_id: savedReplay.replayCycleId,
+          idempotent: savedReplay.idempotent,
+          data: savedReplay.record
+        });
+        return;
+      }
+    }
+
+    const store = getDefaultGuidedTourStore();
+    const saved = store.upsertStatus({
+      userId: session.userId,
+      workspaceId,
+      tourVersion,
+      status
+    });
+
+    if (!saved.ok) {
+      const httpStatus = saved.code === 'INVALID_TRANSITION' ? 409 : saved.code === 'INVALID_INPUT' ? 400 : 500;
+      res.status(httpStatus).json({
+        ok: false,
+        code: saved.code,
+        error: saved.message
+      });
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({
+      ok: true,
+      replay_mode: false,
+      idempotent: saved.idempotent,
+      data: saved.record
+    });
+  });
+
+  // =========================================================================
+  // DEVELOPER-ONLY GUIDED TOUR DEVELOPMENT REPLAY MODE API
+  // =========================================================================
+
+  const requireGuidedTourDeveloperSession = (
+    req: express.Request,
+    res: express.Response
+  ): DeveloperSessionPayload | null => {
+    const devSession = verifyDeveloperSessionToken(req.headers.authorization);
+    if (devSession) {
+      return devSession;
+    }
+    const workspaceSession = verifyWorkspaceSessionToken(req.headers.authorization);
+    if (workspaceSession) {
+      res.status(403).json({
+        ok: false,
+        error:
+          'Development Replay Mode Guided Tour hanya dapat diakses oleh Developer AICON 2027 yang terotorisasi.'
+      });
+      return null;
+    }
+    res.status(401).json({
+      ok: false,
+      error: 'Autentikasi Developer diperlukan untuk mengakses Development Replay Mode Guided Tour.'
+    });
+    return null;
+  };
+
+  // Developer-Only: inspect active Development Replay Mode status across all 4 workspaces
+  app.get('/api/dev/guided-tour/status', (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Vary', 'Authorization');
+    const devSession = requireGuidedTourDeveloperSession(req, res);
+    if (!devSession) return;
+
+    const tourVersionParam = String(req.query.tour_version || '').trim();
+    const tourVersion = isValidTourVersion(tourVersionParam) ? tourVersionParam : 'v1.0';
+    const devReplayStore = getDefaultGuidedTourDevReplayStore();
+    const overview = devReplayStore.getOverview({
+      developerId: devSession.developerId,
+      tourVersion
+    });
+
+    res.status(200).json({ ok: true, data: overview });
+  });
+
+  // Developer-Only: explicit reset command initializing Development Replay Mode to 'Not Started' for all 4 workspaces
+  app.post('/api/dev/guided-tour/reset', (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Vary', 'Authorization');
+    const devSession = requireGuidedTourDeveloperSession(req, res);
+    if (!devSession) return;
+
+    if (!isValidGuidedTourResetCommand(req.body?.command)) {
+      res.status(400).json({
+        ok: false,
+        error:
+          'Instruksi reset eksplisit tidak valid. Kirimkan perintah: RESET GUIDED TOUR — ALL WORKSPACES'
+      });
+      return;
+    }
+
+    const tourVersionParam = String(req.body?.tour_version || '').trim();
+    const tourVersion = isValidTourVersion(tourVersionParam) ? tourVersionParam : 'v1.0';
+    const devReplayStore = getDefaultGuidedTourDevReplayStore();
+    const overview = devReplayStore.resetAllWorkspaces({
+      developerId: devSession.developerId,
+      tourVersion
+    });
+
+    res.status(200).json({
+      ok: true,
+      message:
+        'Development Replay Mode aktif. Seluruh 4 workspace di-reset ke status development Not Started tanpa mengubah status normal pengguna.',
+      data: overview
+    });
+  });
+
+  // =========================================================================
+  // ROLE-BASED FAQ SYSTEM (PANDUAN PENGGUNA) API — AICON 2027
+  // =========================================================================
+
+  const applyPrivateFaqHeaders = (res: express.Response) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Vary', 'Authorization');
+  };
+
+  const mapFaqStoreErrorStatus = (
+    code: 'INVALID_INPUT' | 'NOT_FOUND' | 'FORBIDDEN' | 'INVALID_TRANSITION' | 'CONFLICT'
+  ): number => {
+    switch (code) {
+      case 'NOT_FOUND':
+        return 404;
+      case 'FORBIDDEN':
+        return 403;
+      case 'INVALID_TRANSITION':
+      case 'CONFLICT':
+        return 409;
+      default:
+        return 400;
+    }
+  };
+
+  const DEVELOPER_GOVERNANCE_ROLES: FaqGovernanceRole[] = [
+    'faq_admin',
+    'content_reviewer',
+    'publisher'
+  ];
+
+  const requireFaqDeveloperSession = (
+    req: express.Request,
+    res: express.Response
+  ): DeveloperSessionPayload | null => {
+    const devSession = verifyDeveloperSessionToken(req.headers.authorization);
+    if (devSession) {
+      return devSession;
+    }
+    const workspaceSession = verifyWorkspaceSessionToken(req.headers.authorization);
+    if (workspaceSession) {
+      res.status(403).json({
+        ok: false,
+        error:
+          'Pengelolaan konten Panduan Pengguna hanya dapat diakses oleh Developer AICON 2027.'
+      });
+      return null;
+    }
+    res.status(401).json({
+      ok: false,
+      error: 'Autentikasi Developer diperlukan untuk mengakses manajemen FAQ.'
+    });
+    return null;
+  };
+
+  // Developer-Only FAQ Auth: status probe (never returns secrets)
+  app.get('/api/faq/dev/auth/status', (req, res) => {
+    applyPrivateFaqHeaders(res);
+    const store = getDefaultFaqStore();
+    const status = getDeveloperAuthStatus(store.getDatabase(), req.headers.authorization);
+    res.status(200).json({ ok: true, data: status });
+  });
+
+  // Developer-Only FAQ Auth: one-time atomic first-run developer passcode setup
+  // (automatically locked once claimed or whenever FAQ_DEVELOPER_PASSCODE env var is set)
+  app.post('/api/faq/dev/auth/setup', (req, res) => {
+    applyPrivateFaqHeaders(res);
+    const store = getDefaultFaqStore();
+    const result = claimFirstRunDeveloperPasscode(store.getDatabase(), {
+      developerName:
+        typeof req.body?.developerName === 'string' ? req.body.developerName : undefined,
+      passcode: String(req.body?.passcode || '')
+    });
+    if (!result.ok) {
+      res.status(result.httpStatus).json({ ok: false, error: result.error });
+      return;
+    }
+    res.status(201).json({
+      ok: true,
+      data: {
+        token: result.token,
+        developerId: result.payload.developerId,
+        developerName: result.payload.developerName,
+        expiresAt: result.payload.exp * 1000
+      }
+    });
+  });
+
+  // Developer-Only FAQ Auth: passcode login issuing HMAC-signed Developer Bearer token
+  app.post('/api/faq/dev/auth/login', (req, res) => {
+    applyPrivateFaqHeaders(res);
+    const store = getDefaultFaqStore();
+    const result = loginDeveloperWithPasscode(store.getDatabase(), {
+      passcode: String(req.body?.passcode || ''),
+      developerName:
+        typeof req.body?.developerName === 'string' ? req.body.developerName : undefined
+    });
+    if (!result.ok) {
+      res.status(result.httpStatus).json({ ok: false, error: result.error });
+      return;
+    }
+    res.status(200).json({
+      ok: true,
+      data: {
+        token: result.token,
+        developerId: result.payload.developerId,
+        developerName: result.payload.developerName,
+        expiresAt: result.payload.exp * 1000
+      }
+    });
+  });
+
+  // Workspace-scoped Published FAQ listing & weighted relevance search
+  app.get('/api/faq/workspace', (req, res) => {
+    applyPrivateFaqHeaders(res);
+    const session = verifyWorkspaceSessionToken(req.headers.authorization);
+    if (!session) {
+      res.status(401).json({
+        ok: false,
+        error: 'Sesi autentikasi tidak valid atau telah berakhir.'
+      });
+      return;
+    }
+
+    const workspaceId = String(req.query.workspace_id || '').trim();
+    if (!isValidGuidedTourWorkspaceId(workspaceId)) {
+      res.status(400).json({
+        ok: false,
+        error: 'Parameter workspace_id tidak valid.'
+      });
+      return;
+    }
+
+    if (!session.authorizedWorkspaces.includes(workspaceId)) {
+      res.status(403).json({
+        ok: false,
+        error: 'Anda tidak memiliki izin mengakses Panduan Pengguna untuk workspace ini.'
+      });
+      return;
+    }
+
+    const q = typeof req.query.q === 'string' ? req.query.q : '';
+    const categoryId =
+      typeof req.query.category_id === 'string' && req.query.category_id.trim()
+        ? req.query.category_id.trim()
+        : null;
+
+    const store = getDefaultFaqStore();
+    const data = store.queryWorkspaceFaqs({
+      workspaceId,
+      query: q,
+      categoryId,
+      governanceRoles: []
+    });
+
+    res.status(200).json({ ok: true, data });
+  });
+
+  // Direct single Published FAQ lookup — enforces active workspace & Published-only isolation
+  app.get('/api/faq/item/:id', (req, res) => {
+    applyPrivateFaqHeaders(res);
+    const session = verifyWorkspaceSessionToken(req.headers.authorization);
+    if (!session) {
+      res.status(401).json({
+        ok: false,
+        error: 'Sesi autentikasi tidak valid atau telah berakhir.'
+      });
+      return;
+    }
+
+    const workspaceId = String(req.query.workspace_id || '').trim();
+    const faqId = String(req.params.id || '').trim();
+    if (!isValidGuidedTourWorkspaceId(workspaceId) || !faqId) {
+      res.status(400).json({
+        ok: false,
+        error: 'Parameter workspace_id atau id FAQ tidak valid.'
+      });
+      return;
+    }
+
+    if (!session.authorizedWorkspaces.includes(workspaceId)) {
+      res.status(403).json({
+        ok: false,
+        error: 'Anda tidak memiliki akses ke workspace ini.'
+      });
+      return;
+    }
+
+    const store = getDefaultFaqStore();
+    const item = store.getPublishedFaqByIdForWorkspace(faqId, workspaceId);
+    if (!item) {
+      res.status(404).json({
+        ok: false,
+        error: 'FAQ tidak ditemukan pada workspace aktif.'
+      });
+      return;
+    }
+
+    res.status(200).json({ ok: true, data: item });
+  });
+
+  // Developer-Only overview: list all managed FAQs (all statuses) and categories
+  app.get('/api/faq/admin/overview', (req, res) => {
+    applyPrivateFaqHeaders(res);
+    const devSession = requireFaqDeveloperSession(req, res);
+    if (!devSession) return;
+
+    const statusParam = String(req.query.status || '').trim();
+    const workspaceParam = String(req.query.workspace_id || '').trim();
+    const queryParam = typeof req.query.q === 'string' ? req.query.q : '';
+    const statusFilter = isValidFaqStatus(statusParam) ? statusParam : undefined;
+    const workspaceFilter = isValidGuidedTourWorkspaceId(workspaceParam)
+      ? workspaceParam
+      : undefined;
+
+    const store = getDefaultFaqStore();
+    const faqs = store.listManagedFaqs({
+      status: statusFilter,
+      workspaceId: workspaceFilter,
+      query: queryParam
+    });
+    const categories = store.listAllCategories();
+
+    res.status(200).json({
+      ok: true,
+      data: {
+        faqs,
+        categories,
+        governance_roles: DEVELOPER_GOVERNANCE_ROLES,
+        developer: {
+          developerId: devSession.developerId,
+          developerName: devSession.developerName
+        }
+      }
+    });
+  });
+
+  // Developer-Only: read immutable version history for a specific FAQ
+  app.get('/api/faq/admin/faqs/:id/versions', (req, res) => {
+    applyPrivateFaqHeaders(res);
+    const devSession = requireFaqDeveloperSession(req, res);
+    if (!devSession) return;
+
+    const faqId = String(req.params.id || '').trim();
+    const store = getDefaultFaqStore();
+    const existing = store.getManagedFaqById(faqId);
+    if (!existing) {
+      res.status(404).json({ ok: false, error: 'FAQ tidak ditemukan.' });
+      return;
+    }
+
+    res.status(200).json({ ok: true, data: store.getFaqVersions(faqId) });
+  });
+
+  // Developer-Only: create new FAQ (always starts in Draft)
+  app.post('/api/faq/admin/faqs', (req, res) => {
+    applyPrivateFaqHeaders(res);
+    const devSession = requireFaqDeveloperSession(req, res);
+    if (!devSession) return;
+
+    const store = getDefaultFaqStore();
+    const result = store.createFaq({
+      question: String(req.body?.question || ''),
+      answer: String(req.body?.answer || ''),
+      question_type: req.body?.question_type,
+      search_keywords: Array.isArray(req.body?.search_keywords) ? req.body.search_keywords : [],
+      synonyms: Array.isArray(req.body?.synonyms) ? req.body.synonyms : [],
+      tags: Array.isArray(req.body?.tags) ? req.body.tags : [],
+      media: Array.isArray(req.body?.media) ? req.body.media : [],
+      content_owner: String(req.body?.content_owner || devSession.developerName),
+      source_reference: String(req.body?.source_reference || ''),
+      next_review_date: req.body?.next_review_date ?? null,
+      review_notes: req.body?.review_notes ?? null,
+      mappings: Array.isArray(req.body?.mappings) ? req.body.mappings : [],
+      editor: devSession.developerName
+    });
+
+    if (!result.ok) {
+      res.status(mapFaqStoreErrorStatus(result.code)).json({
+        ok: false,
+        code: result.code,
+        error: result.message
+      });
+      return;
+    }
+
+    res.status(201).json({ ok: true, data: result.data });
+  });
+
+  // Developer-Only: update FAQ content, keywords/synonyms, media, or workspace mappings
+  app.put('/api/faq/admin/faqs/:id', (req, res) => {
+    applyPrivateFaqHeaders(res);
+    const devSession = requireFaqDeveloperSession(req, res);
+    if (!devSession) return;
+
+    const faqId = String(req.params.id || '').trim();
+    const store = getDefaultFaqStore();
+    const result = store.updateFaq(faqId, {
+      question: req.body?.question,
+      answer: req.body?.answer,
+      question_type: req.body?.question_type,
+      search_keywords: req.body?.search_keywords,
+      synonyms: req.body?.synonyms,
+      tags: req.body?.tags,
+      media: req.body?.media,
+      content_owner: req.body?.content_owner,
+      reviewer: req.body?.reviewer,
+      source_reference: req.body?.source_reference,
+      next_review_date: req.body?.next_review_date,
+      review_notes: req.body?.review_notes,
+      mappings: req.body?.mappings,
+      change_summary: req.body?.change_summary,
+      minor_edit: Boolean(req.body?.minor_edit),
+      editor: devSession.developerName
+    });
+
+    if (!result.ok) {
+      res.status(mapFaqStoreErrorStatus(result.code)).json({
+        ok: false,
+        code: result.code,
+        error: result.message
+      });
+      return;
+    }
+
+    res.status(200).json({ ok: true, data: result.data });
+  });
+
+  // Developer-Only: delete FAQ permanently when genuinely required
+  app.delete('/api/faq/admin/faqs/:id', (req, res) => {
+    applyPrivateFaqHeaders(res);
+    const devSession = requireFaqDeveloperSession(req, res);
+    if (!devSession) return;
+
+    const faqId = String(req.params.id || '').trim();
+    const store = getDefaultFaqStore();
+    const result = store.deleteFaq(faqId);
+    if (!result.ok) {
+      res.status(mapFaqStoreErrorStatus(result.code)).json({
+        ok: false,
+        code: result.code,
+        error: result.message
+      });
+      return;
+    }
+
+    res.status(200).json({ ok: true, data: result.data });
+  });
+
+  // Developer-Only: controlled publication lifecycle transition
+  app.post('/api/faq/admin/faqs/:id/transition', (req, res) => {
+    applyPrivateFaqHeaders(res);
+    const devSession = requireFaqDeveloperSession(req, res);
+    if (!devSession) return;
+
+    const faqId = String(req.params.id || '').trim();
+    const store = getDefaultFaqStore();
+    const result = store.transitionFaqStatus({
+      faqId,
+      targetStatus: req.body?.target_status,
+      actor: devSession.developerName,
+      governanceRoles: DEVELOPER_GOVERNANCE_ROLES,
+      reviewer: req.body?.reviewer,
+      content_owner: req.body?.content_owner,
+      source_reference: req.body?.source_reference,
+      next_review_date: req.body?.next_review_date,
+      review_notes: req.body?.review_notes
+    });
+
+    if (!result.ok) {
+      res.status(mapFaqStoreErrorStatus(result.code)).json({
+        ok: false,
+        code: result.code,
+        error: result.message
+      });
+      return;
+    }
+
+    res.status(200).json({ ok: true, data: result.data });
+  });
+
+  // Developer-Only: create internal category record (backward compatibility)
+  app.post('/api/faq/admin/categories', (req, res) => {
+    applyPrivateFaqHeaders(res);
+    const devSession = requireFaqDeveloperSession(req, res);
+    if (!devSession) return;
+
+    const store = getDefaultFaqStore();
+    const result = store.createCategory({
+      workspace_id: req.body?.workspace_id,
+      name: String(req.body?.name || ''),
+      description: String(req.body?.description || ''),
+      display_order: req.body?.display_order,
+      status: req.body?.status
+    });
+
+    if (!result.ok) {
+      res.status(mapFaqStoreErrorStatus(result.code)).json({
+        ok: false,
+        code: result.code,
+        error: result.message
+      });
+      return;
+    }
+
+    res.status(201).json({ ok: true, data: result.data });
+  });
+
+  // Developer-Only: update internal category record (backward compatibility)
+  app.put('/api/faq/admin/categories/:id', (req, res) => {
+    applyPrivateFaqHeaders(res);
+    const devSession = requireFaqDeveloperSession(req, res);
+    if (!devSession) return;
+
+    const categoryId = String(req.params.id || '').trim();
+    const store = getDefaultFaqStore();
+    const result = store.updateCategory(categoryId, {
+      name: req.body?.name,
+      description: req.body?.description,
+      display_order: req.body?.display_order,
+      status: req.body?.status
+    });
+
+    if (!result.ok) {
+      res.status(mapFaqStoreErrorStatus(result.code)).json({
+        ok: false,
+        code: result.code,
+        error: result.message
+      });
+      return;
+    }
+
+    res.status(200).json({ ok: true, data: result.data });
   });
 
   // Server-side WhatsApp Gateway proxy for instant testing & sending without exposing CORS issues.
@@ -362,15 +1145,22 @@ async function startServer() {
   // Mount Vite dev middleware in development, or serve static dist in production
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
+    const disableHmr = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        hmr: !disableHmr,
+        ws: disableHmr ? false : undefined,
+        watch: disableHmr ? null : {}
+      },
       appType: 'spa'
     });
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
+    app.use((_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

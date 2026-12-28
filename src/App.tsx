@@ -15,6 +15,7 @@ import { QcpRegistrationModal } from './components/qcp/QcpRegistrationModal';
 import { CircleDashboard } from './components/circle/CircleDashboard';
 import { ReviewerDashboard } from './components/reviewer/ReviewerDashboard';
 import { CommitteeDashboard } from './components/committee/CommitteeDashboard';
+import { DeveloperFaqManagerPage } from './pages/DeveloperFaqManagerPage';
 import { CircleUser } from './types/circle';
 import { ArrowLeft, ArrowRight, BookOpen, ShieldCheck } from 'lucide-react';
 import {
@@ -25,6 +26,7 @@ import {
   type DevPreviewCommitteeType,
   type ProgramId
 } from './services/authProgramRolePolicy';
+import { clearWorkspaceSessionToken } from './services/guidedTourService';
 
 const DEFAULT_DEMO_USER: CircleUser = {
   userId: 'USR-C001',
@@ -39,7 +41,7 @@ const DEFAULT_DEMO_USER: CircleUser = {
 
 const SESSION_KEY = 'aicon_session_user';
 
-type AppRoute = 'landing' | 'guide' | 'qcc' | 'qcp' | 'login' | 'register';
+type AppRoute = 'landing' | 'guide' | 'qcc' | 'qcp' | 'login' | 'register' | 'dev-faq-manager';
 
 export default function App() {
   const [isRegistrationGatewayOpen, setIsRegistrationGatewayOpen] = useState(false);
@@ -53,6 +55,7 @@ export default function App() {
   const [appRoute, setAppRoute] = useState<AppRoute>(() => {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname;
+      if (path === '/dev/faq-manager') return 'dev-faq-manager';
       if (path === '/login') return 'login';
       if (path === '/register' || path === '/signup') return 'register';
       if (path === '/panduan' || path === '/guide') return 'guide';
@@ -117,7 +120,12 @@ export default function App() {
   useEffect(() => {
     const handleLocation = () => {
       const path = window.location.pathname;
-      if (path === '/login') {
+      if (path === '/dev/faq-manager') {
+        setAppRoute('dev-faq-manager');
+        setShowDashboardView(false);
+        setIsRegistrationGatewayOpen(false);
+        setIsQcpRegistrationOpen(false);
+      } else if (path === '/login') {
         setSelectedLoginProgram(parseProgramFromSearch(window.location.search));
         setAppRoute('login');
         setShowDashboardView(false);
@@ -198,6 +206,7 @@ export default function App() {
   };
 
   const handleSignOut = () => {
+    clearWorkspaceSessionToken();
     setCurrentCircleUser(null);
     try {
       sessionStorage.removeItem(SESSION_KEY);
@@ -249,6 +258,7 @@ export default function App() {
     ) {
       return;
     }
+    clearWorkspaceSessionToken();
     setCurrentCircleUser(authenticatedUser);
     try {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(authenticatedUser));
@@ -332,6 +342,11 @@ export default function App() {
         onGoToPublic={handleExitDevPreviewCommittee}
       />
     );
+  }
+
+  // Dedicated Developer-Only FAQ Management Console (/dev/faq-manager)
+  if (appRoute === 'dev-faq-manager') {
+    return <DeveloperFaqManagerPage onBackHome={handleGoToPublic} />;
   }
 
   // Dedicated Full-Page: QCC Circle Registration

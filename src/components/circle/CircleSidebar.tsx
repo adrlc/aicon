@@ -11,14 +11,15 @@ import {
   LogOut,
   ExternalLink,
   ChevronDown,
-  PanelLeftOpen
+  PanelLeftOpen,
+  HelpCircle
 } from 'lucide-react';
 import { CircleParticipation, CircleUser, Employee } from '../../types/circle';
 import { PasswordSettingsModal } from './PasswordSettingsModal';
 import { ProfileModal } from './ProfileModal';
 import { AiconLogo, AiconMark } from '../AiconLogo';
 
-export type CircleTabKey = 'overview' | 'profile' | 'members' | 'risalah' | 'feedback';
+export type CircleTabKey = 'overview' | 'profile' | 'members' | 'risalah' | 'feedback' | 'faq';
 
 interface CircleSidebarProps {
   currentTab: CircleTabKey;
@@ -34,6 +35,7 @@ interface CircleSidebarProps {
   hasRevisionRequired?: boolean;
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
+  attachDesktopTourTargets?: boolean;
 }
 
 export const CircleSidebar: React.FC<CircleSidebarProps> = ({
@@ -49,7 +51,8 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
   onCloseMobile,
   hasRevisionRequired = false,
   isCollapsed = false,
-  onToggleCollapse
+  onToggleCollapse,
+  attachDesktopTourTargets = false
 }) => {
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
@@ -100,7 +103,8 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
       icon: <CheckCircle2 className="h-4 w-4" />,
       badge: hasRevisionRequired ? 'Revision' : undefined,
       badgeType: hasRevisionRequired ? 'revision' : undefined
-    }
+    },
+    { key: 'faq', label: 'Panduan Pengguna', icon: <HelpCircle className="h-4 w-4" /> }
   ];
 
   const renderAccountPopover = (collapsed: boolean) => {
@@ -171,7 +175,7 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
     );
   };
 
-  const renderSidebarContent = (collapsed: boolean) => {
+  const renderSidebarContent = (collapsed: boolean, attachTourTargets: boolean) => {
     if (collapsed) {
       return (
         <div className="flex flex-col h-full bg-[#4B1C75] text-white select-none relative items-center justify-between py-4">
@@ -193,6 +197,7 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
                   <button
                     key={item.key}
                     type="button"
+                    data-tour={attachTourTargets ? `circle-nav-${item.key}` : undefined}
                     onClick={() => onSelectTab(item.key)}
                     title={item.label}
                     className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
@@ -272,6 +277,7 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
               <button
                 key={item.key}
                 type="button"
+                data-tour={attachTourTargets ? `circle-nav-${item.key}` : undefined}
                 onClick={() => {
                   onSelectTab(item.key);
                   onCloseMobile?.();
@@ -375,7 +381,7 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
           isCollapsed ? 'w-[72px]' : 'w-[256px]'
         }`}
       >
-        {renderSidebarContent(isCollapsed)}
+        {renderSidebarContent(isCollapsed, attachDesktopTourTargets)}
       </aside>
 
       {/* Mobile Drawer Sidebar */}
@@ -387,7 +393,7 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
             aria-hidden="true"
           />
           <aside className="relative w-[270px] max-w-[85vw] h-full shadow-2xl z-10">
-            {renderSidebarContent(false)}
+            {renderSidebarContent(false, false)}
           </aside>
         </div>
       )}

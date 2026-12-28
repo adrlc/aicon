@@ -228,15 +228,15 @@ export const DocumentVersionHistoryModal: React.FC<DocumentVersionHistoryModalPr
                       <span>Preview</span>
                     </button>
                   )}
-                  {ver.viewUrl && (
+                  {!ver.fileId && ver.viewUrl && (
                     <a
                       href={ver.viewUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      download={ver.fileId ? undefined : ver.fileName}
+                      download={ver.fileName}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#F1EAF8] hover:bg-[#DDC9EB] px-3 py-1.5 text-xs font-semibold text-[#4B1C75] transition-colors"
                     >
-                      <span>{ver.fileId ? 'Buka Drive' : 'Unduh'}</span>
+                      <span>Unduh</span>
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   )}

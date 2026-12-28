@@ -30,6 +30,9 @@ import {
 } from '../../services/facilitatorReassignmentService';
 import { CloudConnectionModal } from '../common/CloudConnectionModal';
 import { UbeLoadingState } from '../common/UbeLoadingState';
+import { WorkspaceGuidedTour } from '../common/WorkspaceGuidedTour';
+import { WorkspaceFaqPage } from '../common/WorkspaceFaqPage';
+import { useIsDesktopViewport } from '../../hooks/useIsDesktopViewport';
 import {
   type RawDocumentRecord,
   evaluateCircleCompletionStatus,
@@ -44,7 +47,7 @@ import {
   startResilientBackgroundSync,
   subscribeStatusSync
 } from '../../services/realtimeStatusSync';
-import { Info, X, ArrowRight, FolderX, Cloud, Home, Layers, Users, FileText, CheckCircle2 } from 'lucide-react';
+import { Info, X, ArrowRight, FolderX, Cloud, Home, Layers, Users, FileText, CheckCircle2, HelpCircle } from 'lucide-react';
 
 interface CircleDashboardProps {
   user: CircleUser;
@@ -115,6 +118,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
   const [rawReviews, setRawReviews] = useState<GasReviewRecord[]>([]);
   const [targetRisalahStep, setTargetRisalahStep] = useState<number | undefined>(undefined);
 
+  const isDesktopViewport = useIsDesktopViewport();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     try {
@@ -791,6 +795,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
         hasRevisionRequired={reactiveCircleStatus.hasPendingRevision}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={handleToggleSidebarCollapse}
+        attachDesktopTourTargets={isDesktopViewport}
       />
 
       {/* Main Workspace Canvas */}
@@ -920,6 +925,11 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               onShowNotice={handleShowNotice}
             />
           )}
+
+          {/* TAB 6: PANDUAN PENGGUNA (ROLE-BASED FAQ) */}
+          {currentTab === 'faq' && (
+            <WorkspaceFaqPage workspaceId="circle" user={user} />
+          )}
         </main>
       </div>
 
@@ -928,13 +938,14 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
         className="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-white border-t border-[#E8E1EF] px-1 py-1.5"
         aria-label="Navigasi Mobile Workspace"
       >
-        <div className="grid grid-cols-5 gap-0.5">
+        <div className="grid grid-cols-6 gap-0.5">
           {[
             { key: 'overview' as const, label: 'Overview', icon: Home },
             { key: 'profile' as const, label: 'Profile', icon: Layers },
             { key: 'members' as const, label: 'Members', icon: Users },
             { key: 'risalah' as const, label: '8-Step', icon: FileText },
-            { key: 'feedback' as const, label: 'Review', icon: CheckCircle2 }
+            { key: 'feedback' as const, label: 'Review', icon: CheckCircle2 },
+            { key: 'faq' as const, label: 'Panduan', icon: HelpCircle }
           ].map((item) => {
             const Icon = item.icon;
             const isActive = currentTab === item.key;
@@ -942,13 +953,14 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               <button
                 key={item.key}
                 type="button"
+                data-tour={!isDesktopViewport ? `circle-nav-${item.key}` : undefined}
                 onClick={() => setCurrentTab(item.key)}
-                className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[10.5px] font-semibold transition-colors ${
+                className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[10px] font-semibold transition-colors ${
                   isActive ? 'text-[#4B1C75]' : 'text-[#756B7D]'
                 }`}
               >
-                <Icon className={`h-5 w-5 ${isActive ? 'text-[#4B1C75]' : 'text-[#756B7D]'}`} />
-                <span>{item.label}</span>
+                <Icon className={`h-4 w-4 sm:h-5 sm:w-5 ${isActive ? 'text-[#4B1C75]' : 'text-[#756B7D]'}`} />
+                <span className="truncate max-w-full">{item.label}</span>
               </button>
             );
           })}
@@ -961,6 +973,16 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
         onConnectionChanged={() => {
           setIsCloudMode(isGasBackendConfigured());
           void loadCircleData(activeIdentifier);
+        }}
+      />
+
+      <WorkspaceGuidedTour
+        workspaceId="circle"
+        user={user}
+        isWorkspaceReady={!isLoading && Boolean(participation) && !notFoundId}
+        sidebarControl={{
+          isCollapsed: isSidebarCollapsed,
+          setCollapsedTemporary: setIsSidebarCollapsed
         }}
       />
     </div>

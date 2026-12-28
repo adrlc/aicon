@@ -180,18 +180,15 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
       {/* Main Unified Profile & Governance Card */}
       <div className="rounded-2xl border border-[#E8E1EF] bg-white p-5 sm:p-7">
         {/* Card Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E8E1EF]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E8E1EF]">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="h-11 w-11 rounded-xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0">
               <FileText className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-lg sm:text-2xl font-bold text-[#241B2B] font-heading truncate">
+              <h2 className="text-lg sm:text-2xl leading-tight font-bold text-[#241B2B] font-heading truncate">
                 Circle Profile & Governance
               </h2>
-              <p className="mt-0.5 text-xs text-[#756B7D]">
-                Informasi profil Circle, data kepemimpinan, dan tata kelola organisasi.
-              </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -237,7 +234,7 @@ export const CircleProfileTab: React.FC<CircleProfileTabProps> = ({
           <div className="mt-4 rounded-xl bg-[#FEF9E7] border border-[#FDE68A] p-3.5 flex items-start gap-2.5 text-xs text-[#78350F]">
             <Info className="h-4 w-4 text-[#D97706] shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              <strong>Catatan Level Final:</strong> Data pada Circle Profile akan digunakan sebagai referensi final evaluasi dan sertifikasi. Pastikan seluruh informasi sudah sesuai.
+              <strong>Catatan:</strong> Data pada Circle Profile akan digunakan sebagai referensi final evaluasi dan sertifikasi. Pastikan seluruh informasi sudah sesuai.
             </p>
           </div>
         )}

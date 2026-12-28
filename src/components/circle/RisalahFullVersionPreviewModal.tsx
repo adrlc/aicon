@@ -9,7 +9,6 @@ import {
   Download,
   ExternalLink,
   FileText,
-  Layers,
   Presentation,
   X
 } from 'lucide-react';
@@ -51,16 +50,12 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
 
   const firstAvailableStep = availableDocs[0]?.step ?? 1;
 
-  const [viewMode, setViewMode] = useState<'UNIFIED' | 'BY_STEP'>(
-    canRenderUnifiedPdf ? 'UNIFIED' : 'BY_STEP'
-  );
   const [selectedStepNum, setSelectedStepNum] = useState<number>(firstAvailableStep);
 
   useEffect(() => {
     if (!isOpen) return;
-    setViewMode(canRenderUnifiedPdf ? 'UNIFIED' : 'BY_STEP');
     setSelectedStepNum(firstAvailableStep);
-  }, [isOpen, snapshot?.fullVersionId, canRenderUnifiedPdf, firstAvailableStep]);
+  }, [isOpen, snapshot?.fullVersionId, firstAvailableStep]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -80,6 +75,14 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
   const activeStepBlob = artifact?.perStepBlobs?.[selectedStepNum];
   const activeDocLabel =
     selectedStepNum === 0 ? 'Abstrak (Halaman 1)' : `Step ${selectedStepNum}`;
+  const newTabUrl =
+    activeStepSnap?.available && activeStepSnap.viewUrl
+      ? activeStepSnap.viewUrl
+      : activeStepSnap?.available && activeStepSnap.fileId
+        ? `https://drive.google.com/file/d/${activeStepSnap.fileId}/view`
+        : canRenderUnifiedPdf && artifact?.blobUrl
+          ? artifact.blobUrl
+          : undefined;
 
   const renderStepPreviewPane = () => {
     if (!activeStepSnap || !activeStepSnap.available) {
@@ -209,38 +212,14 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
           </div>
 
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            {canRenderUnifiedPdf && (
-              <div className="inline-flex rounded-lg border border-[#DDC9EB] bg-white p-0.5 text-[11px] font-semibold">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('UNIFIED')}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition-colors ${
-                    viewMode === 'UNIFIED'
-                      ? 'bg-[#4B1C75] text-white'
-                      : 'text-[#4B1C75] hover:bg-[#F8F5FC]'
-                  }`}
-                >
-                  <Layers className="h-3 w-3" />
-                  <span>PDF Gabungan</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('BY_STEP')}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition-colors ${
-                    viewMode === 'BY_STEP'
-                      ? 'bg-[#4B1C75] text-white'
-                      : 'text-[#4B1C75] hover:bg-[#F8F5FC]'
-                  }`}
-                >
-                  <FileText className="h-3 w-3" />
-                  <span>Navigasi Step</span>
-                </button>
-              </div>
-            )}
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#4B1C75] px-3 py-1.5 text-xs font-semibold text-white">
+              <FileText className="h-3.5 w-3.5" />
+              <span>Navigasi Step</span>
+            </span>
 
-            {canRenderUnifiedPdf && artifact?.blobUrl && (
+            {newTabUrl && (
               <a
-                href={artifact.blobUrl}
+                href={newTabUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-lg border border-[#DDC9EB] bg-white hover:bg-[#F8F5FC] px-3 py-1.5 text-xs font-semibold text-[#4B1C75] transition-colors"
@@ -273,14 +252,7 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
         </div>
 
         {/* Body */}
-        {viewMode === 'UNIFIED' && canRenderUnifiedPdf && artifact ? (
-          <iframe
-            title={`Risalah Full Version ${snapshot.versionTag}`}
-            src={artifact.blobUrl}
-            className="flex-1 w-full border-0 bg-[#F8F5FC]"
-          />
-        ) : (
-          <div className="flex-1 min-h-0 flex flex-col md:flex-row">
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row">
             {/* Reader Rail: Abstrak (Page 1, if uploaded) -> Step 1..8 */}
             <aside className="w-full md:w-68 shrink-0 border-b md:border-b-0 md:border-r border-[#E8E1EF] bg-[#FAF8FC] overflow-y-auto max-h-44 md:max-h-none">
               <div className="p-2 space-y-1">
@@ -358,15 +330,15 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
                       ({activeStepSnap.stepVersionTag})
                     </span>
                   </div>
-                  {activeStepSnap.viewUrl && (
+                  {!activeStepSnap.fileId && activeStepSnap.viewUrl && (
                     <a
                       href={activeStepSnap.viewUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      download={activeStepSnap.fileId ? undefined : activeStepSnap.fileName}
+                      download={activeStepSnap.fileName}
                       className="inline-flex items-center gap-1 text-[#4B1C75] hover:text-[#8B3FC7] font-semibold shrink-0"
                     >
-                      <span>{activeStepSnap.fileId ? 'Buka Drive' : 'Unduh'}</span>
+                      <span>Unduh</span>
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   )}
@@ -375,7 +347,6 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
               {renderStepPreviewPane()}
             </div>
           </div>
-        )}
       </div>
     </div>
   );

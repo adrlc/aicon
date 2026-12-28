@@ -67,8 +67,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   showDevPreview = false,
   onPreviewCommittee
 }) => {
-  const [selectedProgram, setSelectedProgram] = useState<ProgramId>(program);
-  const activeProgram: ProgramId = selectedProgram === 'qcp' ? 'qcp' : 'qcc';
+  const [selectedProgram, setSelectedProgram] = useState<ProgramId>(
+    AICON_PROGRAMS[program]?.isAvailable ? program : 'qcc'
+  );
+  const activeProgram: ProgramId =
+    selectedProgram === 'qcp' && AICON_PROGRAMS.qcp.isAvailable ? 'qcp' : 'qcc';
   const activeProgramMeta = AICON_PROGRAMS[activeProgram] || AICON_PROGRAMS.qcc;
   const programRoleOptions = getRoleOptionsForProgram(activeProgram);
 
@@ -97,7 +100,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
   // Sync local selection if parent route program changes (e.g., via URL navigation)
   useEffect(() => {
-    const normalized: ProgramId = program === 'qcp' ? 'qcp' : 'qcc';
+    const normalized: ProgramId =
+      program === 'qcp' && AICON_PROGRAMS.qcp.isAvailable ? 'qcp' : 'qcc';
     setSelectedProgram(normalized);
     if (!AICON_PROGRAMS[normalized].isAvailable) {
       setSelectedRole('');
@@ -475,21 +479,35 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 >
                   {PROGRAM_OPTIONS.map((programKey) => {
                     const meta = AICON_PROGRAMS[programKey];
-                    const isSelected = activeProgram === programKey;
+                    const isLocked = programKey === 'qcp';
+                    const isSelected = !isLocked && activeProgram === programKey;
                     return (
                       <button
                         key={programKey}
                         type="button"
                         role="tab"
                         aria-selected={isSelected}
-                        onClick={() => handleSelectProgram(programKey)}
-                        className={`flex h-full items-center justify-center rounded-full px-4 text-[14px] lg:text-[15px] font-semibold tracking-tight transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7]/40 cursor-pointer whitespace-nowrap ${
-                          isSelected
-                            ? 'bg-[#4B1C75] text-white shadow-[0_4px_12px_-4px_rgba(75,28,117,0.45)]'
-                            : 'bg-transparent text-[#4B1C75] hover:text-[#32114E]'
+                        disabled={isLocked}
+                        aria-disabled={isLocked}
+                        title={
+                          isLocked
+                            ? 'Program QCP sementara dikunci oleh manajemen'
+                            : undefined
+                        }
+                        onClick={() => {
+                          if (isLocked) return;
+                          handleSelectProgram(programKey);
+                        }}
+                        className={`flex h-full items-center justify-center gap-1.5 rounded-full px-4 text-[14px] lg:text-[15px] font-semibold tracking-tight transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7]/40 whitespace-nowrap ${
+                          isLocked
+                            ? 'bg-transparent text-[#756B7D]/70 cursor-not-allowed select-none'
+                            : isSelected
+                              ? 'bg-[#4B1C75] text-white shadow-[0_4px_12px_-4px_rgba(75,28,117,0.45)] cursor-pointer'
+                              : 'bg-transparent text-[#4B1C75] hover:text-[#32114E] cursor-pointer'
                         }`}
                       >
-                        {meta.code}
+                        {isLocked && <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                        <span>{meta.code}</span>
                       </button>
                     );
                   })}
