@@ -8,10 +8,12 @@
 //  3. Strict HTTP status classification, HTML/JSON error page rejection, MIME & magic-byte validation.
 //  4. Zero credential/token leakage in responses or diagnostics.
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   ABSTRAK_TEMPLATE_CONFIG,
   ABSTRAK_TEMPLATE_ERROR_MESSAGES,
-  isValidGoogleDriveDirectDownloadUrl,
   type AbstrakTemplateErrorCode
 } from '../src/config/abstrakTemplate.ts';
 
@@ -809,138 +811,31 @@ function classifyTemplateHtmlFailure(html: string): {
 }
 
 /**
- * Downloads and validates the single master Template Abstrak Word document
- * strictly from the configured Google Drive Direct Download URL.
- * Validates redirects, confirmation pages, access restrictions, quota limits,
- * and binary Word signature without storing copies or exposing arbitrary URL fetching.
+ * Loads and validates the bundled master Template Abstrak Word document (.docx)
+ * directly from local project storage (public/templates/ or dist/templates/).
+ * Eliminates external Google Drive quota, permission, and third-party account dependencies.
  */
-export async function fetchAbstrakTemplateFromDrive(options?: {
-  fetchImpl?: typeof fetch;
-}): Promise<AbstrakTemplateFetchResult> {
-  const fetchFn = options?.fetchImpl || fetch;
-  const targetUrl = ABSTRAK_TEMPLATE_CONFIG.directDownloadUrl;
-  const fileId = ABSTRAK_TEMPLATE_CONFIG.googleDriveFileId;
-
-  if (!isValidGoogleDriveDirectDownloadUrl(targetUrl)) {
-    return {
-      ok: false,
-      code: 'INVALID_URL',
-      httpStatus: 400,
-      message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.INVALID_URL
-    };
-  }
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 20000);
-
+export async function fetchAbstrakTemplateFromDrive(): Promise<AbstrakTemplateFetchResult> {
   try {
-    let res = await fetchFn(targetUrl, {
-      method: 'GET',
-      redirect: 'follow',
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'AICON-2027-TemplateDownloader/1.0'
-      }
-    });
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const projectRoot = path.resolve(currentDir, '..');
+    const relativePath = ABSTRAK_TEMPLATE_CONFIG.localAssetPath.replace(/^\/+/, '');
+    const candidatePaths = [
+      path.join(projectRoot, 'public', relativePath),
+      path.join(projectRoot, 'dist', relativePath)
+    ];
 
-    if (!res.ok) {
-      const errBody = await res.text().catch(() => '');
-      const lower = errBody.toLowerCase();
-
-      if (res.status === 404 || res.status === 410) {
-        return {
-          ok: false,
-          code: 'NOT_FOUND',
-          httpStatus: 404,
-          message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.NOT_FOUND
-        };
-      }
-      if (
-        res.status === 429 ||
-        (res.status === 403 &&
-          (lower.includes('quota') ||
-            lower.includes('ratelimit') ||
-            lower.includes('too many users')))
-      ) {
-        return {
-          ok: false,
-          code: 'QUOTA_EXCEEDED',
-          httpStatus: 429,
-          message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.QUOTA_EXCEEDED
-        };
-      }
-      if (res.status === 401 || res.status === 403) {
-        return {
-          ok: false,
-          code: 'PERMISSION_DENIED',
-          httpStatus: 403,
-          message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.PERMISSION_DENIED
-        };
-      }
+    const resolvedPath = candidatePaths.find((p) => fs.existsSync(p));
+    if (!resolvedPath) {
       return {
         ok: false,
-        code: 'DOWNLOAD_FAILED',
-        httpStatus: 502,
-        message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.DOWNLOAD_FAILED
+        code: 'NOT_FOUND',
+        httpStatus: 404,
+        message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.NOT_FOUND
       };
     }
 
-    let contentType = res.headers.get('content-type') || 'application/octet-stream';
-    let bytes = new Uint8Array(await res.arrayBuffer());
-
-    // Handle Google Drive HTML confirmation or error responses cleanly
-    if (isHtmlOrJsonPayload(bytes, contentType) === 'HTML') {
-      const html = Buffer.from(bytes.slice(0, 16384)).toString('utf8');
-      const confirmUrl = extractDriveConfirmUrl(html, fileId);
-      if (confirmUrl && isAllowedGoogleDriveDownloadOrigin(confirmUrl)) {
-        res = await fetchFn(confirmUrl, {
-          method: 'GET',
-          redirect: 'follow',
-          signal: controller.signal,
-          headers: {
-            'User-Agent': 'AICON-2027-TemplateDownloader/1.0'
-          }
-        });
-        if (!res.ok) {
-          const code: AbstrakTemplateErrorCode =
-            res.status === 404
-              ? 'NOT_FOUND'
-              : res.status === 429
-                ? 'QUOTA_EXCEEDED'
-                : res.status === 401 || res.status === 403
-                  ? 'PERMISSION_DENIED'
-                  : 'DOWNLOAD_FAILED';
-          return {
-            ok: false,
-            code,
-            httpStatus: res.status,
-            message: ABSTRAK_TEMPLATE_ERROR_MESSAGES[code]
-          };
-        }
-        contentType = res.headers.get('content-type') || 'application/octet-stream';
-        bytes = new Uint8Array(await res.arrayBuffer());
-      } else {
-        const classified = classifyTemplateHtmlFailure(html);
-        return {
-          ok: false,
-          code: classified.code,
-          httpStatus: classified.httpStatus,
-          message: ABSTRAK_TEMPLATE_ERROR_MESSAGES[classified.code]
-        };
-      }
-    }
-
-    if (isHtmlOrJsonPayload(bytes, contentType) === 'HTML') {
-      const html = Buffer.from(bytes.slice(0, 16384)).toString('utf8');
-      const classified = classifyTemplateHtmlFailure(html);
-      return {
-        ok: false,
-        code: classified.code,
-        httpStatus: classified.httpStatus,
-        message: ABSTRAK_TEMPLATE_ERROR_MESSAGES[classified.code]
-      };
-    }
-
+    const bytes = new Uint8Array(fs.readFileSync(resolvedPath));
     if (
       bytes.length === 0 ||
       bytes.length > MAX_BINARY_BYTES ||
@@ -949,7 +844,7 @@ export async function fetchAbstrakTemplateFromDrive(options?: {
       return {
         ok: false,
         code: 'DOWNLOAD_FAILED',
-        httpStatus: 502,
+        httpStatus: 500,
         message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.DOWNLOAD_FAILED
       };
     }
@@ -963,11 +858,9 @@ export async function fetchAbstrakTemplateFromDrive(options?: {
   } catch {
     return {
       ok: false,
-      code: 'NETWORK_ERROR',
-      httpStatus: 503,
-      message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.NETWORK_ERROR
+      code: 'DOWNLOAD_FAILED',
+      httpStatus: 500,
+      message: ABSTRAK_TEMPLATE_ERROR_MESSAGES.DOWNLOAD_FAILED
     };
-  } finally {
-    clearTimeout(timeoutId);
   }
 }

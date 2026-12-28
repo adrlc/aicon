@@ -83,8 +83,7 @@ import { saveEvidenceBlob } from '../../services/risalahBlobStore';
 import { RisalahFullVersionPanel } from './RisalahFullVersionPanel';
 import {
   ABSTRAK_TEMPLATE_CONFIG,
-  ABSTRAK_TEMPLATE_ERROR_MESSAGES,
-  isValidGoogleDriveDirectDownloadUrl
+  ABSTRAK_TEMPLATE_ERROR_MESSAGES
 } from '../../config/abstrakTemplate';
 
 interface RisalahUploadTabProps {
@@ -522,25 +521,35 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
       return;
     }
 
-    if (!isValidGoogleDriveDirectDownloadUrl(ABSTRAK_TEMPLATE_CONFIG.directDownloadUrl)) {
-      setErrorMsg(ABSTRAK_TEMPLATE_ERROR_MESSAGES.INVALID_URL);
-      return;
-    }
-
     setDownloadingTemplate(true);
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 25000);
 
     try {
-      const res = await fetch('/api/drive/template-abstrak', {
+      let res = await fetch('/api/drive/template-abstrak', {
         method: 'GET',
         cache: 'no-store',
         signal: controller.signal
       });
 
-      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      let contentType = (res.headers.get('content-type') || '').toLowerCase();
 
-      if (!res.ok) {
+      // If Express API is not mounted (e.g. pure static hosting returns SPA HTML),
+      // fetch the bundled static .docx directly from /templates/.
+      if (!res.ok || contentType.includes('text/html')) {
+        const staticRes = await fetch(ABSTRAK_TEMPLATE_CONFIG.localAssetPath, {
+          method: 'GET',
+          cache: 'no-store',
+          signal: controller.signal
+        });
+        const staticCt = (staticRes.headers.get('content-type') || '').toLowerCase();
+        if (staticRes.ok && !staticCt.includes('text/html')) {
+          res = staticRes;
+          contentType = staticCt;
+        }
+      }
+
+      if (!res.ok || contentType.includes('text/html')) {
         let errorMessage: string = ABSTRAK_TEMPLATE_ERROR_MESSAGES.DOWNLOAD_FAILED;
         if (contentType.includes('application/json')) {
           try {
@@ -559,20 +568,6 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
           errorMessage = ABSTRAK_TEMPLATE_ERROR_MESSAGES.NETWORK_ERROR;
         }
         setErrorMsg(errorMessage);
-        return;
-      }
-
-      // If Express API is not mounted (e.g. pure static hosting returns SPA HTML),
-      // initiate direct Google Drive download via hidden iframe without opening preview or new tab.
-      if (contentType.includes('text/html')) {
-        const iframe = document.createElement('iframe');
-        iframe.style.display = 'none';
-        iframe.setAttribute('aria-hidden', 'true');
-        iframe.src = ABSTRAK_TEMPLATE_CONFIG.directDownloadUrl;
-        document.body.appendChild(iframe);
-        window.setTimeout(() => {
-          iframe.remove();
-        }, 15000);
         return;
       }
 

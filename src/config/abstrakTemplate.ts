@@ -1,13 +1,12 @@
 // src/config/abstrakTemplate.ts
-// Single authoritative master configuration for Template Abstrak AICON 2027 (Google Drive Direct Download).
-// Updating the File ID and Direct Download URL here applies consistently across the app.
+// Single authoritative master configuration for Template Abstrak AICON 2027.
+// Served directly from the bundled local template in public/templates/ (zero external Drive quota/permission dependency).
 
 export const ABSTRAK_TEMPLATE_CONFIG = {
   fileName: 'Template_Abstrak_AICON_2027.docx',
   mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  googleDriveFileId: '1Zvj7IJucCq5gJrNELxe8JIn3mdFE7ix3',
-  directDownloadUrl:
-    'https://drive.google.com/uc?export=download&id=1Zvj7IJucCq5gJrNELxe8JIn3mdFE7ix3'
+  localAssetPath: '/templates/Template_Abstrak_AICON_2027.docx',
+  directDownloadUrl: '/templates/Template_Abstrak_AICON_2027.docx'
 } as const;
 
 export type AbstrakTemplateErrorCode =
