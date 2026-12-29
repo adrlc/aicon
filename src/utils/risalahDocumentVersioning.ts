@@ -209,8 +209,26 @@ export const ABSTRAK_APPROVAL_LOCK_MESSAGE =
  * Identifies whether a raw evidence file represents the QCC Finalization Abstrak document
  * (strictly separated from Risalah Step 1..8 documents).
  */
-export function isAbstrakDocument(raw: Partial<RawDocumentRecord> | null | undefined): boolean {
+export function isStepVideoFile(raw: Partial<RawDocumentRecord> | null | undefined): boolean {
   if (!raw) return false;
+  const label = String(raw.label || '').trim().toUpperCase();
+  const docType = String(raw.documentType || '').trim().toUpperCase();
+  const mime = String(raw.mimeType || '').trim().toLowerCase();
+  const fileName = String(raw.fileName || '').trim().toLowerCase();
+  const evId = String(raw.evidenceId || raw.id || '').trim().toUpperCase();
+  if (label === 'STEP_VIDEO' || docType === 'STEP_VIDEO') return true;
+  if (evId.startsWith('VID-')) return true;
+  if (mime.startsWith('video/')) return true;
+  if (/\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(fileName)) return true;
+  return false;
+}
+
+export function filterDocumentEvidenceFiles<T extends Partial<RawDocumentRecord>>(files: T[]): T[] {
+  return (files || []).filter((raw) => !isStepVideoFile(raw));
+}
+
+export function isAbstrakDocument(raw: Partial<RawDocumentRecord> | null | undefined): boolean {
+  if (!raw || isStepVideoFile(raw)) return false;
   const rawStep = raw.step;
   const hasExplicitStep = rawStep !== undefined && rawStep !== null && String(rawStep).trim() !== '';
   const stepNum = hasExplicitStep ? Number(rawStep) : Number.NaN;
@@ -990,7 +1008,7 @@ export function buildStepDocumentGroups(
   reviews: NormalizedReviewItem[] = []
 ): DocumentTypeGroup[] {
   const stepFiles = (allFiles || [])
-    .filter((raw) => !isAbstrakDocument(raw as RawDocumentRecord))
+    .filter((raw) => !isStepVideoFile(raw as RawDocumentRecord) && !isAbstrakDocument(raw as RawDocumentRecord))
     .map((raw, originalIdx) => {
       const rec = raw as RawDocumentRecord;
       const parsedStep = Number(rec.step || 1);
@@ -1572,7 +1590,7 @@ export function buildAbstrakDocumentGroup(
   reviews: NormalizedReviewItem[] = []
 ): DocumentTypeGroup | null {
   const abstrakFiles = (allFiles || [])
-    .filter((raw) => isAbstrakDocument(raw as RawDocumentRecord))
+    .filter((raw) => !isStepVideoFile(raw as RawDocumentRecord) && isAbstrakDocument(raw as RawDocumentRecord))
     .map((raw, originalIdx) => {
       const rec = raw as RawDocumentRecord;
       const id = String(

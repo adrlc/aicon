@@ -13,6 +13,7 @@ import {
   Download,
   ExternalLink,
   Eye,
+  FileStack,
   FileText,
   History,
   Loader2,
@@ -295,6 +296,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
   // Version History Drawer & Drive Preview Modal
   const [historyGroupKey, setHistoryGroupKey] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<RisalahDocumentVersion | null>(null);
+  const [fullVersionPreviewReq, setFullVersionPreviewReq] = useState(0);
 
   useEffect(() => {
     if (initialStep !== undefined && initialStep >= 0 && initialStep <= 8) {
@@ -1303,6 +1305,11 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
         loading={loadingFullVersions || loadingList}
         onUpdateCompilationState={handleUpdateFullVersionCompilation}
         onShowNotice={onShowNotice}
+        actorRole="CIRCLE"
+        actorEmployeeId={participation.leaderEmployeeId}
+        actorParticipationId={participation.participationId}
+        actorCircleId={participation.circleId}
+        externalPreviewRequestCount={fullVersionPreviewReq}
       />
 
       {/* DESKTOP & TABLET (lg+): 2-Column Sidebar + Active Step Card */}
@@ -1582,6 +1589,8 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
               participationId={participation.participationId}
               stepNumber={activeStep}
               locked={judgingLock.locked}
+              actorEmployeeId={participation.leaderEmployeeId}
+              actorCircleId={participation.circleId}
               onShowNotice={onShowNotice}
             />
           )}
@@ -1704,6 +1713,8 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                       participationId={participation.participationId}
                       stepNumber={s.step}
                       locked={judgingLock.locked}
+                      actorEmployeeId={participation.leaderEmployeeId}
+                      actorCircleId={participation.circleId}
                       onShowNotice={onShowNotice}
                     />
                     <button
@@ -1966,6 +1977,19 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                   : `Step ${previewItem.step} · ${previewItem.versionTag} · ${previewItem.fileName}`}
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                {fullVersions.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewItem(null);
+                      setFullVersionPreviewReq((c) => c + 1);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#4B1C75] hover:bg-[#3A145C] px-3 py-1.5 text-xs font-semibold text-white transition-colors"
+                  >
+                    <FileStack className="h-3.5 w-3.5" />
+                    <span>Full Version</span>
+                  </button>
+                )}
                 {previewItem.viewUrl && (
                   <a
                     href={previewItem.viewUrl}

@@ -22,6 +22,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FileStack,
   FileText,
   FolderOpen,
   HelpCircle,
@@ -35,6 +36,7 @@ import {
   LogOut,
   Mail,
   MessageSquare,
+  Play,
   Presentation,
   RefreshCw,
   Search,
@@ -42,6 +44,7 @@ import {
   ShieldCheck,
   User,
   Users,
+  Video,
   X
 } from 'lucide-react';
 import { AiconLogo } from '../AiconLogo';
@@ -52,7 +55,12 @@ import { SidebarToggleButton } from '../common/SidebarToggleButton';
 import { WorkspaceGuidedTour } from '../common/WorkspaceGuidedTour';
 import { WorkspaceFaqPage } from '../common/WorkspaceFaqPage';
 import { useIsDesktopViewport } from '../../hooks/useIsDesktopViewport';
-import { removeCachedStepVideo } from '../circle/StepVideoAttachmentSection';
+import {
+  STEP_VIDEOS_UPDATED_EVENT,
+  StepSupportingVideoReadOnlyCard,
+  StepVideoPlayerModal,
+  removeCachedStepVideo
+} from '../circle/StepVideoAttachmentSection';
 import {
   RisalahStepProgress,
   computeStepProgressMetrics,
@@ -75,6 +83,7 @@ import {
   formatDateTimeId,
   formatFileSize,
   isAbstrakDocument,
+  isStepVideoFile,
   normalizeGasReviews
 } from '../../utils/risalahDocumentVersioning';
 import { CircleUser } from '../../types/circle';
@@ -113,6 +122,10 @@ import {
 import { DelayedBottleneckCard } from '../common/DelayedBottleneckCard';
 import { ProgramScheduleTimeline } from '../common/ProgramScheduleTimeline';
 import { RisalahFullVersionPanel } from '../circle/RisalahFullVersionPanel';
+import {
+  loadStepVideosForFullVersion,
+  type FullVersionStepVideoItem
+} from '../../services/risalahContinuousPdfLoader';
 
 interface ReviewerDashboardProps {
   user: CircleUser;
@@ -189,7 +202,7 @@ function isPptFile(fileName: string, mimeType: string): boolean {
 function countUploadedSteps(files: GasEvidenceFile[]): number {
   const set = new Set<number>();
   files.forEach(f => {
-    if (isAbstrakDocument(f)) return;
+    if (isAbstrakDocument(f) || isStepVideoFile(f)) return;
     const s = Number(f.step);
     if (Number.isInteger(s) && s >= 1 && s <= 8) set.add(s);
   });
@@ -446,7 +459,11 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const [detailPid, setDetailPid] = useState<string | null>(initialUrlState.circlePid);
   const [searchQuery, setSearchQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
+  const [periodeFilter, setPeriodeFilter] = useState<'ALL' | 'Periode 1' | 'Periode 2'>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | CircleHealthStatus>('ALL');
+  const [priorityStatusSort, setPriorityStatusSort] = useState<
+    'TERLAMBAT_FIRST' | 'ON_TRACK_FIRST' | 'SELESAI_FIRST'
+  >('TERLAMBAT_FIRST');
   const [sortBy, setSortBy] = useState<'progress_desc' | 'progress_asc' | 'name_asc' | 'id_asc'>('progress_desc');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const PAGE_SIZE = 8;
@@ -709,10 +726,33 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const [facFullVersions, setFacFullVersions] = useState<RisalahFullVersionRecord[]>([]);
   const [facFullVersionsLoading, setFacFullVersionsLoading] = useState(false);
   const [facFullVersionsAccessError, setFacFullVersionsAccessError] = useState<string | null>(null);
+  const [facFullVersionPreviewReq, setFacFullVersionPreviewReq] = useState(0);
+
+  const [facStepVideos, setFacStepVideos] = useState<
+    Partial<Record<number, FullVersionStepVideoItem>>
+  >({});
+  const [facStepVideosLoading, setFacStepVideosLoading] = useState(false);
+  const [facStepVideosAccessDenied, setFacStepVideosAccessDenied] = useState(false);
+  const [facStepVideosAccessError, setFacStepVideosAccessError] = useState<string>('');
+  const [facStepVideosLoadError, setFacStepVideosLoadError] = useState<string | null>(null);
+  const [facVideoPlayerModal, setFacVideoPlayerModal] = useState<FullVersionStepVideoItem | null>(
+    null
+  );
+
+  const authorizedFacParticipationIds = useMemo(
+    () => circles.map(c => c.participation.participationId),
+    [circles]
+  );
 
   const selectedCircleFilesSignature = useMemo(() => {
     if (!selectedCircle) return '';
-    return selectedCircle.files.map(f => `${f.evidenceId || f.fileId || f.fileName}:${f.step}:${f.uploadedAt}`).join('|');
+    const docSig = selectedCircle.files
+      .map(f => `${f.evidenceId || f.fileId || f.fileName}:${f.step}:${f.uploadedAt}`)
+      .join('|');
+    const vidSig = (selectedCircle.stepVideos || [])
+      .map(v => `${v.evidenceId || v.fileId || v.fileName}:${v.step}:${v.uploadedAt}`)
+      .join('|');
+    return `${docSig}##${vidSig}`;
   }, [selectedCircle]);
 
   useEffect(() => {
@@ -779,6 +819,92 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     user.leaderEmployeeId,
     user.username
   ]);
+
+  const refreshFacStepVideos = useCallback(async () => {
+    if (role !== 'FACILITATOR' || !detailPid || !selectedCircle) {
+      setFacStepVideos({});
+      setFacStepVideosLoading(false);
+      setFacStepVideosAccessDenied(false);
+      setFacStepVideosAccessError('');
+      setFacStepVideosLoadError(null);
+      return;
+    }
+
+    const pid = selectedCircle.participation.participationId;
+    setFacStepVideosLoading(true);
+    setFacStepVideosLoadError(null);
+
+    try {
+      const res = await loadStepVideosForFullVersion({
+        participationId: pid,
+        circleId: selectedCircle.participation.circleId,
+        readOnly: true,
+        actorRole: 'FACILITATOR',
+        actorEmployeeId: user.leaderEmployeeId || user.username,
+        authorizedParticipationIds: authorizedFacParticipationIds,
+        evidenceFilesFallback: selectedCircle.files,
+        stepVideosFallback: selectedCircle.stepVideos
+      });
+
+      setFacStepVideos(res.videosByStep || {});
+      setFacStepVideosAccessDenied(Boolean(res.accessDenied));
+      setFacStepVideosAccessError(res.accessDeniedMessage || '');
+      setFacStepVideosLoadError(res.loadError || null);
+    } catch {
+      setFacStepVideos({});
+      setFacStepVideosAccessDenied(false);
+      setFacStepVideosAccessError('');
+      setFacStepVideosLoadError('Gagal memuat video pendukung. Silakan coba lagi.');
+    } finally {
+      setFacStepVideosLoading(false);
+    }
+  }, [
+    role,
+    detailPid,
+    selectedCircle,
+    user.leaderEmployeeId,
+    user.username,
+    authorizedFacParticipationIds
+  ]);
+
+  useEffect(() => {
+    void refreshFacStepVideos();
+  }, [refreshFacStepVideos, selectedCircleFilesSignature]);
+
+  useEffect(() => {
+    if (!detailPid || !selectedCircle || typeof window === 'undefined') return;
+    const pid = selectedCircle.participation.participationId;
+    const expectedKey = `aicon_step_videos_v1:${pid || 'local'}`;
+
+    const handleCustom = (event: Event) => {
+      const detailEventPid = (event as CustomEvent<{ participationId?: string }>).detail
+        ?.participationId;
+      if (detailEventPid && detailEventPid !== pid) return;
+      void refreshFacStepVideos();
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key && event.key !== expectedKey) return;
+      void refreshFacStepVideos();
+    };
+    const unsub = subscribeStatusSync(event => {
+      if (event.participationId !== pid) return;
+      if (
+        event.type === 'DOCUMENT_UPLOADED' ||
+        event.type === 'REVIEW_SUBMITTED' ||
+        event.type === 'WORKSPACE_REFRESH_REQUESTED'
+      ) {
+        void refreshFacStepVideos();
+      }
+    });
+
+    window.addEventListener(STEP_VIDEOS_UPDATED_EVENT, handleCustom);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      unsub();
+      window.removeEventListener(STEP_VIDEOS_UPDATED_EVENT, handleCustom);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [detailPid, selectedCircle?.participation.participationId, refreshFacStepVideos]);
 
   const availableDepartments = useMemo(() => {
     const set = new Set<string>();
@@ -1170,6 +1296,11 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         })
       }))
       .sort((a, b) => {
+        if (priorityStatusSort === 'TERLAMBAT_FIRST') {
+          if (a.hasTerlambat !== b.hasTerlambat) return a.hasTerlambat ? -1 : 1;
+        } else {
+          if (a.hasTerlambat !== b.hasTerlambat) return a.hasTerlambat ? 1 : -1;
+        }
         if (a.highestPriorityRank !== b.highestPriorityRank) {
           return a.highestPriorityRank - b.highestPriorityRank;
         }
@@ -1213,7 +1344,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       priorityActionItems,
       priorityActionGroups
     };
-  }, [circles, getCircleEval, getCircleHealth, getCircleStepItems, hcSettings]);
+  }, [circles, getCircleEval, getCircleHealth, getCircleStepItems, hcSettings, priorityStatusSort]);
 
   const openOverview = () => {
     setActiveTab('overview');
@@ -1402,7 +1533,27 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         `Step ${stepNum}${activeVersionTag ? ` (${activeVersionTag})` : ''} untuk ${selectedCircle.participation.circleNameSnapshot} telah berstatus Approved.`
       );
     } else {
-      removeCachedStepVideo(selectedCircle.participation.participationId, stepNum);
+      const targetPid = selectedCircle.participation.participationId;
+      removeCachedStepVideo(targetPid, stepNum);
+      setFacStepVideos(prev => {
+        if (!prev[stepNum]) return prev;
+        const next = { ...prev };
+        delete next[stepNum];
+        return next;
+      });
+      setCircles(prev =>
+        prev.map(c =>
+          c.participation.participationId !== targetPid
+            ? c
+            : {
+                ...c,
+                files: c.files.filter(f => !(isStepVideoFile(f) && Number(f.step) === stepNum)),
+                ...(Array.isArray(c.stepVideos)
+                  ? { stepVideos: c.stepVideos.filter(v => Number(v.step) !== stepNum) }
+                  : {})
+              }
+        )
+      );
       setNotice(
         cascadedStepNumbers.length > 0
           ? `Step ${stepNum}${activeVersionTag ? ` (${activeVersionTag})` : ''} untuk ${selectedCircle.participation.circleNameSnapshot} diubah menjadi Belum Approve • Revisi. Status Step ${cascadedStepNumbers.join(', ')} otomatis dikembalikan menjadi Belum Approve • Belum Direview.`
@@ -1937,6 +2088,19 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <UbeSelect
+              value={periodeFilter}
+              onChange={val => setPeriodeFilter(val as 'ALL' | 'Periode 1' | 'Periode 2')}
+              ariaLabel="Filter Periode"
+              alignMenu="right"
+              className="w-[140px] sm:w-[150px] shrink-0"
+              buttonClassName="!h-9 !text-xs !font-bold !rounded-full !border-[#E8E1EF] !bg-[#F8F5FC] !text-[#4B1C75]"
+              options={[
+                { value: 'ALL', label: 'Semua Periode' },
+                { value: 'Periode 1', label: 'Periode 1' },
+                { value: 'Periode 2', label: 'Periode 2' }
+              ]}
+            />
             <button
               type="button"
               onClick={() => void loadCircles()}
@@ -2156,21 +2320,40 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                           </span>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const firstItem = facilitatorOverviewData.priorityActionItems[0];
-                          if (firstItem) {
-                            openCircleDetail(firstItem.participationId, firstItem.step);
-                          } else {
-                            openDataCircleDirectory();
+                      <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                        <UbeSelect
+                          value={priorityStatusSort}
+                          onChange={val =>
+                            setPriorityStatusSort(
+                              val as 'TERLAMBAT_FIRST' | 'ON_TRACK_FIRST' | 'SELESAI_FIRST'
+                            )
                           }
-                        }}
-                        className="w-full sm:w-auto min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-full border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] px-3.5 py-1.5 text-[11px] font-bold text-[#4B1C75] transition-colors whitespace-nowrap shrink-0"
-                      >
-                        <span>Lihat di Review &amp; Feedback</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
+                          ariaLabel="Urutkan Status Progres"
+                          alignMenu="right"
+                          className="w-full sm:w-[135px] shrink-0"
+                          buttonClassName="!h-9 !text-xs !font-bold !rounded-lg !border-[#DDC9EB] !bg-[#F8F5FD] !text-[#4B1C75]"
+                          options={[
+                            { value: 'TERLAMBAT_FIRST', label: 'Terlambat' },
+                            { value: 'ON_TRACK_FIRST', label: 'On Track' },
+                            { value: 'SELESAI_FIRST', label: 'Selesai' }
+                          ]}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const firstItem = facilitatorOverviewData.priorityActionItems[0];
+                            if (firstItem) {
+                              openCircleDetail(firstItem.participationId, firstItem.step);
+                            } else {
+                              openDataCircleDirectory();
+                            }
+                          }}
+                          className="w-full sm:w-auto min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-full border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] px-3.5 py-1.5 text-[11px] font-bold text-[#4B1C75] transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <span>Lihat di Review &amp; Feedback</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
 
                     {facilitatorOverviewData.priorityActionItems.length === 0 ? (
@@ -2604,7 +2787,11 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
               {/* Unified 5-Stage Program Timeline (Driven by HC Schedule — Read-Only for Facilitator) */}
               <div data-tour="facilitator-program-timeline">
-                <ProgramScheduleTimeline settings={hcSettings} />
+                <ProgramScheduleTimeline
+                  settings={hcSettings}
+                  selectedPeriodeFilter={periodeFilter}
+                  onChangePeriodeFilter={p => setPeriodeFilter(p)}
+                />
               </div>
             </div>
           ) : (
@@ -3235,8 +3422,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                           hideCompiledSuccessBadge
                           actorRole="FACILITATOR"
                           actorEmployeeId={user.leaderEmployeeId || user.username}
+                          authorizedParticipationIds={authorizedFacParticipationIds}
+                          evidenceFilesFallback={selectedCircle.files}
+                          stepVideosFallback={selectedCircle.stepVideos}
                           accessDeniedMessage={facFullVersionsAccessError}
                           onShowNotice={msg => setNotice(msg)}
+                          externalPreviewRequestCount={facFullVersionPreviewReq}
                         />
                       )}
 
@@ -3657,12 +3848,24 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                           </span>
 
                                           <div className="min-w-0 flex-1">
-                                            <div
-                                              className={`text-xs font-bold leading-snug break-words ${
-                                                isSelected ? 'text-[#32114E]' : 'text-[#241B2B]'
-                                              }`}
-                                            >
-                                              {meta.title}
+                                            <div className="flex items-center justify-between gap-1.5">
+                                              <div
+                                                className={`text-xs font-bold leading-snug break-words ${
+                                                  isSelected ? 'text-[#32114E]' : 'text-[#241B2B]'
+                                                }`}
+                                              >
+                                                {meta.title}
+                                              </div>
+                                              {!facStepVideosAccessDenied && facStepVideos[stepNum] && (
+                                                <span
+                                                  data-fac-nav-video-indicator={stepNum}
+                                                  title={`Step ${stepNum} memiliki video pendukung`}
+                                                  aria-label={`Step ${stepNum} memiliki video pendukung`}
+                                                  className="inline-flex items-center text-[#4B1C75] shrink-0"
+                                                >
+                                                  <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                                                </span>
+                                              )}
                                             </div>
                                             <div className="mt-0.5 flex items-center gap-1.5 flex-wrap text-[11px] leading-tight">
                                               {stepActiveVer ? (
@@ -3997,6 +4200,21 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                       </div>
                                     )}
                                   </div>
+
+                                  {/* Read-Only Supporting Video Section (Steps 1-8 only, independent of PDF existence) */}
+                                  {!isAbstrakSelected &&
+                                    currentStepNum >= 1 &&
+                                    currentStepNum <= 8 && (
+                                      <StepSupportingVideoReadOnlyCard
+                                        stepNumber={currentStepNum}
+                                        video={facStepVideos[currentStepNum] || null}
+                                        loading={facStepVideosLoading}
+                                        accessDenied={facStepVideosAccessDenied}
+                                        accessDeniedMessage={facStepVideosAccessError}
+                                        loadError={facStepVideosLoadError}
+                                        onRetry={() => void refreshFacStepVideos()}
+                                      />
+                                    )}
 
                                   {/* Review & Feedback Facilitator Panel (when active document exists) */}
                                   {latest && (
@@ -4761,6 +4979,37 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                 · {previewFile.fileName}
               </div>
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {previewFile.step >= 1 &&
+                  previewFile.step <= 8 &&
+                  !facStepVideosAccessDenied &&
+                  facStepVideos[previewFile.step] && (
+                    <button
+                      type="button"
+                      data-preview-modal-video-btn={previewFile.step}
+                      onClick={() =>
+                        setFacVideoPlayerModal(facStepVideos[previewFile.step] || null)
+                      }
+                      className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg border border-[#4B1C75] bg-white hover:bg-[#F1EAF8] px-3 sm:px-2.5 py-1.5 text-xs font-semibold text-[#4B1C75] transition-colors"
+                    >
+                      <Play className="h-3 w-3 fill-current shrink-0" aria-hidden="true" />
+                      <span>Tonton Video</span>
+                    </button>
+                  )}
+                {role === 'FACILITATOR' &&
+                  facFullVersions.length > 0 &&
+                  !facFullVersionsAccessError && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreviewFile(null);
+                        setFacFullVersionPreviewReq((c) => c + 1);
+                      }}
+                      className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg bg-[#4B1C75] hover:bg-[#3A145C] px-3 sm:px-2.5 py-1.5 text-xs font-semibold text-white transition-colors"
+                    >
+                      <FileStack className="h-3.5 w-3.5 shrink-0" />
+                      <span>Full Version</span>
+                    </button>
+                  )}
                 <a
                   href={previewFile.viewUrl}
                   target="_blank"
@@ -4788,6 +5037,20 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
             />
           </div>
         </div>
+      )}
+
+      {/* Circle-Compatible Read-Only Video Player Modal (triggered from Step Preview header) */}
+      {facVideoPlayerModal && (
+        <StepVideoPlayerModal
+          isOpen={Boolean(facVideoPlayerModal)}
+          stepNumber={facVideoPlayerModal.step}
+          fileName={facVideoPlayerModal.fileName}
+          description={facVideoPlayerModal.description}
+          watchUrl={facVideoPlayerModal.watchUrl}
+          embedUrl={facVideoPlayerModal.embedUrl}
+          fileId={facVideoPlayerModal.fileId}
+          onClose={() => setFacVideoPlayerModal(null)}
+        />
       )}
 
       {/* Facilitator Account Profile Modal */}

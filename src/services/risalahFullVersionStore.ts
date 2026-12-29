@@ -212,6 +212,8 @@ export async function loadFullVersionsReadOnlyForCircle(params: {
   allFiles: (GasEvidenceFile | RawDocumentRecord)[];
   actorRole?: 'FACILITATOR' | 'DEPT_HEAD' | 'COMMITTEE';
   actorEmployeeId?: string;
+  actorPicUnit?: string;
+  actorCommitteeScope?: 'UNIT' | 'HC';
   gasListImpl?: typeof gasListFullVersions;
   isGasConfiguredImpl?: () => boolean;
 }): Promise<{
@@ -227,6 +229,8 @@ export async function loadFullVersionsReadOnlyForCircle(params: {
     allFiles,
     actorRole = 'FACILITATOR',
     actorEmployeeId,
+    actorPicUnit,
+    actorCommitteeScope,
     gasListImpl = gasListFullVersions,
     isGasConfiguredImpl = isGasBackendConfigured
   } = params;
@@ -236,7 +240,9 @@ export async function loadFullVersionsReadOnlyForCircle(params: {
   if (isGasConfiguredImpl()) {
     const remoteRes = await gasListImpl(participationId, {
       actorRole,
-      actorEmployeeId
+      actorEmployeeId,
+      actorPicUnit,
+      actorCommitteeScope
     });
 
     if (!remoteRes.ok) {

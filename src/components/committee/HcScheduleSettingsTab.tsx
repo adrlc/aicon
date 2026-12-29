@@ -173,7 +173,7 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
     () =>
       [
         'Yth. {{1}},',
-        'Laporan Mingguan QCC Unit Usaha {{2}} (per {{3}}):',
+        'Laporan Bulanan QCC Unit Usaha {{2}} (per {{3}}):',
         '',
         'Ringkasan Progres: {{4}}',
         'Daftar Circle Terlambat: {{5}}',
@@ -1271,7 +1271,7 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
           </h2>
           <p className="text-xs sm:text-[13px] text-white/85 leading-relaxed">
             Atur batas waktu Pendampingan 1 (Step 1–4 Approved) dan Pendampingan 2 (Step 5–8 Approved)
-            untuk masing-masing Periode, serta kontak WhatsApp PIC Komite Unit Usaha untuk laporan mingguan.
+            untuk masing-masing Periode, serta kontak WhatsApp PIC Komite Unit Usaha untuk laporan bulanan.
           </p>
         </div>
 
@@ -1380,17 +1380,17 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
         </div>
       </section>
 
-      {/* Section 2: Notifikasi WA Mingguan ke PIC Komite Unit Usaha */}
+      {/* Section 2: Notifikasi WA Bulanan ke PIC Komite Unit Usaha */}
       <section className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Bell className="h-5 w-5 text-[#4B1C75]" />
             <div>
               <h3 className="text-[15px] font-extrabold text-[#241B2B]">
-                Notifikasi WA Mingguan ke PIC Komite Unit Usaha
+                Notifikasi WA Bulanan ke PIC Komite Unit Usaha
               </h3>
               <p className="text-[11.5px] text-[#756B7D]">
-                Dikirim setiap awal minggu (Senin, pukul {String(draft.weeklyWa.sendHourWib).padStart(2, '0')}:00 WIB) ke penanggung jawab masing-masing unit.
+                Dikirim setiap awal bulan (tanggal 1, pukul {String(draft.weeklyWa.sendHourWib).padStart(2, '0')}:00 WIB) ke penanggung jawab masing-masing unit.
               </p>
             </div>
           </div>
@@ -1407,7 +1407,7 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
               }
               className="accent-[#8B3FC7] h-4 w-4"
             />
-            <span>Laporan Mingguan Aktif</span>
+            <span>Laporan Bulanan Aktif</span>
           </label>
         </div>
 
@@ -1555,7 +1555,7 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
 
             <label className="block space-y-1">
               <span className="text-[10.5px] font-bold text-[#4B1C75]">
-                Jam Kirim Otomatis (Senin, WIB)
+                Jam Kirim Otomatis (Tanggal 1, WIB)
               </span>
               <select
                 value={draft.weeklyWa.sendHourWib}
@@ -1571,7 +1571,7 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
               >
                 {Array.from({ length: 12 }, (_, idx) => idx + 6).map(h => (
                   <option key={h} value={h}>
-                    Setiap Senin, {String(h).padStart(2, '0')}:00 WIB
+                    Setiap tanggal 1, {String(h).padStart(2, '0')}:00 WIB
                   </option>
                 ))}
               </select>

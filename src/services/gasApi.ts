@@ -75,6 +75,7 @@ export interface GasReviewerCircleItem {
   facilitatorEmployee: Employee | null;
   members: { member: CircleMember; employee: Employee }[];
   files: GasEvidenceFile[];
+  stepVideos?: GasStepVideoFile[];
   reviews: GasReviewRecord[];
   lokasi?: string;
   picUnit?: string;
@@ -477,6 +478,16 @@ export function gasListEvidence(
 
 export interface GasStepVideoFile extends GasEvidenceFile {
   step: number;
+  description?: string;
+}
+
+export interface StepVideoActorContext {
+  actorRole?: 'CIRCLE' | 'FACILITATOR' | 'DEPT_HEAD' | 'COMMITTEE';
+  actorEmployeeId?: string;
+  actorParticipationId?: string;
+  actorCircleId?: string;
+  actorPicUnit?: string;
+  actorCommitteeScope?: 'UNIT' | 'HC';
 }
 
 const DIRECT_VIDEO_UPLOAD_THRESHOLD = 20 * 1024 * 1024; // 20 MB
@@ -492,9 +503,19 @@ export async function gasUploadStepVideo(params: {
   step: number;
   file: File;
   uploadedBy?: string;
+  actorRole?: 'CIRCLE';
+  actorEmployeeId?: string;
+  actorParticipationId?: string;
+  actorCircleId?: string;
   onProgress?: (pct: number) => void;
 }): Promise<GasResponse<GasStepVideoFile>> {
   const mimeType = params.file.type || 'video/mp4';
+  const actorPayload = {
+    actorRole: params.actorRole || 'CIRCLE',
+    ...(params.actorEmployeeId ? { actorEmployeeId: params.actorEmployeeId } : {}),
+    ...(params.actorParticipationId ? { actorParticipationId: params.actorParticipationId } : {}),
+    ...(params.actorCircleId ? { actorCircleId: params.actorCircleId } : {})
+  };
 
   if (params.file.size <= DIRECT_VIDEO_UPLOAD_THRESHOLD) {
     params.onProgress?.(25);
@@ -506,7 +527,8 @@ export async function gasUploadStepVideo(params: {
       fileName: params.file.name,
       mimeType,
       base64Data,
-      uploadedBy: params.uploadedBy || 'circle'
+      uploadedBy: params.uploadedBy || 'circle',
+      ...actorPayload
     });
     params.onProgress?.(100);
     return res;
@@ -523,7 +545,8 @@ export async function gasUploadStepVideo(params: {
     fileName: params.file.name,
     mimeType,
     fileSize: params.file.size,
-    origin: typeof window !== 'undefined' ? window.location.origin : ''
+    origin: typeof window !== 'undefined' ? window.location.origin : '',
+    ...actorPayload
   });
 
   if (!initRes.ok || !initRes.data?.uploadUrl) {
@@ -585,16 +608,26 @@ export async function gasUploadStepVideo(params: {
     step: params.step,
     fileId: uploadedDriveFile.fileId,
     mimeType,
-    uploadedBy: params.uploadedBy || 'circle'
+    uploadedBy: params.uploadedBy || 'circle',
+    ...actorPayload
   });
   params.onProgress?.(100);
   return finRes;
 }
 
 export function gasListStepVideos(
-  participationId: string
+  participationId: string,
+  actor?: StepVideoActorContext
 ): Promise<GasResponse<{ videos: GasStepVideoFile[] }>> {
-  return callGasAction('drive.listStepVideos', { participationId });
+  return callGasAction('drive.listStepVideos', {
+    participationId,
+    ...(actor?.actorRole ? { actorRole: actor.actorRole } : {}),
+    ...(actor?.actorEmployeeId ? { actorEmployeeId: actor.actorEmployeeId } : {}),
+    ...(actor?.actorParticipationId ? { actorParticipationId: actor.actorParticipationId } : {}),
+    ...(actor?.actorCircleId ? { actorCircleId: actor.actorCircleId } : {}),
+    ...(actor?.actorPicUnit ? { actorPicUnit: actor.actorPicUnit } : {}),
+    ...(actor?.actorCommitteeScope ? { actorCommitteeScope: actor.actorCommitteeScope } : {})
+  });
 }
 
 export function gasDeleteStepVideo(params: {
@@ -602,6 +635,10 @@ export function gasDeleteStepVideo(params: {
   step: number;
   actorId?: string;
   actorName?: string;
+  actorRole?: 'CIRCLE' | 'FACILITATOR';
+  actorEmployeeId?: string;
+  actorParticipationId?: string;
+  actorCircleId?: string;
 }): Promise<GasResponse<{ deletedCount: number; deletedIds: string[] }>> {
   return callGasAction('drive.deleteStepVideo', params);
 }
@@ -886,6 +923,8 @@ export interface GasFullVersionPayload {
 export interface GasActorContext {
   actorRole?: 'CIRCLE' | 'FACILITATOR' | 'DEPT_HEAD' | 'COMMITTEE';
   actorEmployeeId?: string;
+  actorPicUnit?: string;
+  actorCommitteeScope?: 'UNIT' | 'HC';
 }
 
 export function gasListFullVersions(
@@ -895,7 +934,9 @@ export function gasListFullVersions(
   return callGasAction<{ versions: GasFullVersionPayload[] }>('risalah.listFullVersions', {
     participationId,
     ...(actor?.actorRole ? { actorRole: actor.actorRole } : {}),
-    ...(actor?.actorEmployeeId ? { actorEmployeeId: actor.actorEmployeeId } : {})
+    ...(actor?.actorEmployeeId ? { actorEmployeeId: actor.actorEmployeeId } : {}),
+    ...(actor?.actorPicUnit ? { actorPicUnit: actor.actorPicUnit } : {}),
+    ...(actor?.actorCommitteeScope ? { actorCommitteeScope: actor.actorCommitteeScope } : {})
   });
 }
 

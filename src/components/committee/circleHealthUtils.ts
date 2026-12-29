@@ -16,6 +16,7 @@ import {
   evaluateFacilitatorEightStepWorkflow,
   formatProgressPct,
   isAbstrakDocument,
+  isStepVideoFile,
   normalizeGasReviews
 } from '../../utils/risalahDocumentVersioning';
 import {
@@ -131,7 +132,7 @@ export function getLatestReviewByType(
 export function countUploadedSteps(files: GasEvidenceFile[]): number {
   const set = new Set<number>();
   files.forEach(f => {
-    if (isAbstrakDocument(f)) return;
+    if (isStepVideoFile(f) || isAbstrakDocument(f)) return;
     const s = Number(f.step || 0);
     if (s >= 1 && s <= 8) set.add(s);
   });
@@ -140,7 +141,7 @@ export function countUploadedSteps(files: GasEvidenceFile[]): number {
 
 export function getHighestUploadedStep(files: GasEvidenceFile[]): number {
   return files.reduce((max, f) => {
-    if (isAbstrakDocument(f)) return max;
+    if (isStepVideoFile(f) || isAbstrakDocument(f)) return max;
     const s = Number(f.step || 0);
     return s >= 1 && s <= 8 ? Math.max(max, s) : max;
   }, 0);

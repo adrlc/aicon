@@ -1,39 +1,22 @@
 // src/components/circle/RisalahFullVersionPanel.tsx
 // AICON 2027 — Circle Workspace — Risalah 8-Step — Compact Risalah Full Version Card.
-// - Single unified card directly integrated into Risalah 8-Step.
-// - Accurate category-specific error messages + collapsible per-step diagnostic breakdown.
-// - Idempotent retry guarded against duplicate concurrent runs (never increments version).
-// - Preview works for 1/8..8/8 snapshots; Unduh strictly active only when compiled artifact is ready.
+// - Single unified card directly integrated into Risalah 8-Step (preserved layout & design tokens).
+// - Preview opens the integrated continuous Step 1 -> Step 8 Full Version view directly from
+//   each Step's original source document without compiling or merging PDFs.
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle,
   ArrowLeft,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
-  Download,
   Eye,
   FileStack,
   History,
   Loader2,
-  RefreshCw,
   ShieldAlert
 } from 'lucide-react';
-import type {
-  CompiledFullVersionArtifact,
-  RisalahFullVersionRecord,
-  SourceAccessStatus,
-  StepSourceValidationResult
-} from '../../types/risalahFullVersion';
+import type { RisalahFullVersionRecord } from '../../types/risalahFullVersion';
+import type { GasEvidenceFile, GasStepVideoFile } from '../../services/gasApi';
 import { formatDateTimeId } from '../../utils/risalahDocumentVersioning';
-import { getFailureSummaryForAccessStatus } from '../../utils/risalahFullVersionEngine';
-import {
-  compileFullVersionSnapshot,
-  loadCachedCompiledArtifact,
-  triggerArtifactDownload
-} from '../../services/risalahFullVersionCompiler';
 import { RisalahFullVersionPreviewModal } from './RisalahFullVersionPreviewModal';
 
 interface RisalahFullVersionPanelProps {
@@ -50,53 +33,54 @@ interface RisalahFullVersionPanelProps {
     compilationNote?: string;
   }) => Promise<void>;
   onShowNotice: (msg: string) => void;
-  /** Read-only RBAC mode (e.g. Facilitator Workspace): zero mutations, no manual recompile button */
+  /** Read-only RBAC mode (e.g. Facilitator / Committee Workspace) */
   readOnly?: boolean;
   actorRole?: 'CIRCLE' | 'FACILITATOR' | 'DEPT_HEAD' | 'COMMITTEE';
   actorEmployeeId?: string;
+  actorParticipationId?: string;
+  actorCircleId?: string;
+  actorPicUnit?: string;
+  actorCommitteeScope?: 'UNIT' | 'HC';
+  circlePicUnit?: string;
+  authorizedParticipationIds?: string[];
+  evidenceFilesFallback?: Array<GasEvidenceFile | Record<string, unknown>>;
+  stepVideosFallback?: GasStepVideoFile[];
+  isDevelopmentPreview?: boolean;
   accessDeniedMessage?: string | null;
-  /** Optional: hide the green "Kompilasi Berhasil" status badge (e.g. Facilitator Workspace) */
+  /** Optional: kept for prop compatibility */
   hideCompiledSuccessBadge?: boolean;
-}
-
-interface CompilationFailureState {
-  primaryStatus: SourceAccessStatus;
-  summary: string;
-  failedSteps: StepSourceValidationResult[];
-  fallbackDiagnostics: string[];
+  /** Optional counter incremented by individual Step Preview modals to open Full Version directly */
+  externalPreviewRequestCount?: number;
 }
 
 export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = ({
   snapshots,
   loading,
-  onUpdateCompilationState,
-  onShowNotice,
   readOnly = false,
   actorRole,
   actorEmployeeId,
+  actorParticipationId,
+  actorCircleId,
+  actorPicUnit,
+  actorCommitteeScope,
+  circlePicUnit,
+  authorizedParticipationIds,
+  evidenceFilesFallback,
+  stepVideosFallback,
+  isDevelopmentPreview = false,
   accessDeniedMessage = null,
-  hideCompiledSuccessBadge = false
+  externalPreviewRequestCount = 0
 }) => {
   const latestSnapshot = snapshots[0] || null;
   const previousSnapshot = snapshots.length >= 2 ? snapshots[1] : null;
 
   const [viewingPrevious, setViewingPrevious] = useState(false);
-  const [compilingVersionId, setCompilingVersionId] = useState<string | null>(null);
-  const [artifactsByVersionId, setArtifactsByVersionId] = useState<
-    Record<string, CompiledFullVersionArtifact>
-  >({});
-  const [failureByVersionId, setFailureByVersionId] = useState<
-    Record<string, CompilationFailureState>
-  >({});
-  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-
-  const attemptedAutoCompileRef = useRef<Set<string>>(new Set());
+  const lastHandledExternalReqRef = useRef<number>(externalPreviewRequestCount);
 
   const latestId = latestSnapshot?.fullVersionId || null;
   useEffect(() => {
     setViewingPrevious(false);
-    setShowDiagnostics(false);
   }, [latestId]);
 
   const activeSnapshot = useMemo(() => {
@@ -109,201 +93,25 @@ export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = (
     activeSnapshot && latestSnapshot && activeSnapshot.fullVersionId === latestSnapshot.fullVersionId
   );
 
-  const runCompilation = useCallback(
-    async (
-      target: RisalahFullVersionRecord,
-      options?: { forceRecompile?: boolean }
-    ): Promise<CompiledFullVersionArtifact | null> => {
-      const forceRecompile = Boolean(options?.forceRecompile);
-      if (readOnly && forceRecompile) {
-        return null;
-      }
-
-      if (!forceRecompile && !readOnly) {
-        const cached = await loadCachedCompiledArtifact(target);
-        if (cached) {
-          setArtifactsByVersionId((prev) => ({
-            ...prev,
-            [target.fullVersionId]: cached
-          }));
-          setFailureByVersionId((prev) => {
-            if (!prev[target.fullVersionId]) return prev;
-            const copy = { ...prev };
-            delete copy[target.fullVersionId];
-            return copy;
-          });
-          if (onUpdateCompilationState && target.compilationStatus !== 'BERHASIL_DIKOMPILASI') {
-            await onUpdateCompilationState({
-              fullVersionId: target.fullVersionId,
-              compilationStatus: 'BERHASIL_DIKOMPILASI',
-              compiledFormat: cached.format,
-              compiledFileName: cached.fileName,
-              compiledAt: cached.compiledAt,
-              compiledPageCount: cached.pageCount,
-              compilationError: '',
-              compilationNote: cached.warnings.join(' ')
-            });
-          }
-          return cached;
-        }
-      }
-
-      // In read-only mode, strictly respect an already-failed persisted compilation status
-      // instead of regenerating or mutating the Circle's snapshot status.
-      if (readOnly && target.compilationStatus === 'GAGAL_DIKOMPILASI') {
-        return null;
-      }
-
-      setCompilingVersionId(target.fullVersionId);
-      setFailureByVersionId((prev) => {
-        if (!prev[target.fullVersionId]) return prev;
-        const copy = { ...prev };
-        delete copy[target.fullVersionId];
-        return copy;
-      });
-
-      const result = await compileFullVersionSnapshot(target, {
-        readOnly,
-        actorRole,
-        actorEmployeeId
-      });
-      setCompilingVersionId((curr) => (curr === target.fullVersionId ? null : curr));
-
-      if (!result.ok || !result.artifact) {
-        const primaryStatus: SourceAccessStatus = result.primaryFailureStatus || 'DOWNLOAD_FAILED';
-        const summary =
-          result.error || getFailureSummaryForAccessStatus(primaryStatus);
-        const failedSteps = (result.validationResults || []).filter(
-          (v) => v.status !== 'ACCESSIBLE'
-        );
-        const fallbackDiagnostics =
-          result.diagnosticDetails && result.diagnosticDetails.length > 0
-            ? result.diagnosticDetails
-            : [summary];
-
-        setFailureByVersionId((prev) => ({
-          ...prev,
-          [target.fullVersionId]: {
-            primaryStatus,
-            summary,
-            failedSteps,
-            fallbackDiagnostics
-          }
-        }));
-
-        if (!readOnly && onUpdateCompilationState) {
-          await onUpdateCompilationState({
-            fullVersionId: target.fullVersionId,
-            compilationStatus: 'GAGAL_DIKOMPILASI',
-            compiledFormat: 'NONE',
-            compilationError: fallbackDiagnostics.join(' | ')
-          });
-        }
-        return null;
-      }
-
-      const artifact = result.artifact;
-      setArtifactsByVersionId((prev) => ({
-        ...prev,
-        [target.fullVersionId]: artifact
-      }));
-
-      if (!readOnly && onUpdateCompilationState) {
-        await onUpdateCompilationState({
-          fullVersionId: target.fullVersionId,
-          compilationStatus: 'BERHASIL_DIKOMPILASI',
-          compiledFormat: artifact.format,
-          compiledFileName: artifact.fileName,
-          compiledAt: artifact.compiledAt,
-          compiledPageCount: artifact.pageCount,
-          compilationError: '',
-          compilationNote: artifact.warnings.join(' ')
-        });
-      }
-
-      return artifact;
-    },
-    [onUpdateCompilationState, readOnly, actorRole, actorEmployeeId]
+  const hasAnySnapshotDoc = Boolean(
+    activeSnapshot &&
+      (activeSnapshot.uploadedStepsCount > 0 || Boolean(activeSnapshot.abstractDoc?.available))
   );
 
-  // Automatically hydrate or compile active snapshot in background (idempotent & deduplicated)
+  // Allow individual Step Preview modals in the same workspace to open Full Version directly
   useEffect(() => {
-    const hasAnyDoc = Boolean(
-      activeSnapshot && (activeSnapshot.uploadedStepsCount > 0 || activeSnapshot.abstractDoc?.available)
-    );
-    if (!activeSnapshot || !hasAnyDoc) return;
-    if (artifactsByVersionId[activeSnapshot.fullVersionId]) return;
-    if (attemptedAutoCompileRef.current.has(activeSnapshot.fullVersionId)) return;
-    if (readOnly && activeSnapshot.compilationStatus === 'GAGAL_DIKOMPILASI') return;
-
-    attemptedAutoCompileRef.current.add(activeSnapshot.fullVersionId);
-    void runCompilation(activeSnapshot, { forceRecompile: false });
-  }, [activeSnapshot, artifactsByVersionId, runCompilation, readOnly]);
-
-  const activeArtifact = activeSnapshot
-    ? artifactsByVersionId[activeSnapshot.fullVersionId] || null
-    : null;
-
-  const activeFailure = useMemo<CompilationFailureState | null>(() => {
-    if (!activeSnapshot) return null;
-    const runtimeFailure = failureByVersionId[activeSnapshot.fullVersionId];
-    if (runtimeFailure) return runtimeFailure;
-
-    // Reflect persisted Circle compilation failure truthfully in read-only mode
-    if (readOnly && !activeArtifact && activeSnapshot.compilationStatus === 'GAGAL_DIKOMPILASI') {
-      const rawLines = String(activeSnapshot.compilationError || '')
-        .split('|')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      return {
-        primaryStatus: 'DOWNLOAD_FAILED',
-        summary:
-          'Kompilasi Risalah Full Version pada snapshot ini belum berhasil diselesaikan oleh sistem.',
-        failedSteps: [],
-        fallbackDiagnostics:
-          rawLines.length > 0
-            ? rawLines
-            : ['Dokumen hasil kompilasi belum tersedia untuk snapshot ini.']
-      };
+    if (externalPreviewRequestCount > lastHandledExternalReqRef.current) {
+      lastHandledExternalReqRef.current = externalPreviewRequestCount;
+      if (!accessDeniedMessage && hasAnySnapshotDoc) {
+        setViewingPrevious(false);
+        setPreviewOpen(true);
+      }
     }
+  }, [externalPreviewRequestCount, accessDeniedMessage, hasAnySnapshotDoc]);
 
-    return null;
-  }, [activeSnapshot, failureByVersionId, readOnly, activeArtifact]);
-
-  const isCompiling = Boolean(
-    activeSnapshot && compilingVersionId === activeSnapshot.fullVersionId
-  );
-
-  const handlePreview = async () => {
-    const hasAnyDoc = Boolean(
-      activeSnapshot && (activeSnapshot.uploadedStepsCount > 0 || activeSnapshot.abstractDoc?.available)
-    );
-    if (!activeSnapshot || !hasAnyDoc || isCompiling) return;
-    if (activeArtifact) {
-      setPreviewOpen(true);
-      return;
-    }
-    if (readOnly && (activeFailure || activeSnapshot.compilationStatus === 'GAGAL_DIKOMPILASI')) {
-      // Allow read-only inspection of available uploaded steps in the immutable snapshot without recompiling
-      setPreviewOpen(true);
-      return;
-    }
-    const compiled = await runCompilation(activeSnapshot, { forceRecompile: false });
-    if (compiled || readOnly) {
-      setPreviewOpen(true);
-    }
-  };
-
-  const handleDownload = () => {
-    if (!activeSnapshot || !activeArtifact || isCompiling) return;
-    triggerArtifactDownload(activeArtifact.blob, activeArtifact.fileName);
-    onShowNotice(`Risalah Full Version ${activeSnapshot.versionTag} berhasil diunduh.`);
-  };
-
-  const handleRetryCompile = async () => {
-    if (readOnly || !activeSnapshot || isCompiling) return;
-    setShowDiagnostics(false);
-    await runCompilation(activeSnapshot, { forceRecompile: true });
+  const handlePreview = () => {
+    if (!activeSnapshot || !hasAnySnapshotDoc) return;
+    setPreviewOpen(true);
   };
 
   if (accessDeniedMessage) {
@@ -361,10 +169,7 @@ export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = (
   }
 
   const completenessPct = Math.round((activeSnapshot.uploadedStepsCount / 8) * 100);
-  const hasAnySnapshotDoc =
-    activeSnapshot.uploadedStepsCount > 0 || Boolean(activeSnapshot.abstractDoc?.available);
-  const canPreview = hasAnySnapshotDoc && !isCompiling;
-  const canDownload = Boolean(activeArtifact) && !isCompiling && !activeFailure;
+  const canPreview = hasAnySnapshotDoc;
 
   return (
     <section
@@ -399,22 +204,6 @@ export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = (
                 >
                   {isViewingLatest ? 'Terbaru' : 'Versi Sebelumnya'}
                 </span>
-                {!hideCompiledSuccessBadge &&
-                  readOnly &&
-                  !isCompiling &&
-                  activeArtifact &&
-                  !activeFailure && (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-[#C6F0D8] bg-[#E6F8EE] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
-                      <CheckCircle2 className="h-3 w-3 shrink-0" />
-                      <span>Kompilasi Berhasil</span>
-                    </span>
-                  )}
-                {readOnly && !isCompiling && activeFailure && (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-[#F7C6C6] bg-[#FDECEC] px-2 py-0.5 text-[11px] font-semibold text-[#B91C1C]">
-                    <AlertCircle className="h-3 w-3 shrink-0" />
-                    <span>Kompilasi Gagal</span>
-                  </span>
-                )}
               </div>
 
               <div className="max-w-md space-y-1.5">
@@ -473,113 +262,19 @@ export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = (
             </div>
           </div>
 
-          {/* Right: Action Hierarchy (Preview | Unduh) */}
+          {/* Right: Action (Integrated Preview Full Version) */}
           <div className="flex items-center gap-2.5 shrink-0 pt-1 md:pt-0">
             <button
               type="button"
               disabled={!canPreview}
-              onClick={() => void handlePreview()}
-              className="flex-1 md:flex-initial inline-flex items-center justify-center gap-2 rounded-xl border border-[#DDC9EB] bg-white hover:bg-[#F8F5FD] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#4B1C75] transition-colors"
-            >
-              {isCompiling ? (
-                <Loader2 className="h-4 w-4 animate-spin text-[#8B3FC7]" />
-              ) : (
-                <Eye className="h-4 w-4 text-[#8B3FC7]" />
-              )}
-              <span>Preview</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={!canDownload}
-              onClick={handleDownload}
-              title={
-                !canDownload
-                  ? isCompiling
-                    ? 'Menyiapkan dokumen hasil kompilasi...'
-                    : 'Unduh tersedia setelah kompilasi dokumen berhasil.'
-                  : `Unduh Risalah Full Version ${activeSnapshot.versionTag}`
-              }
+              onClick={handlePreview}
               className="flex-1 md:flex-initial inline-flex items-center justify-center gap-2 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] disabled:bg-[#E8E1EF] disabled:text-[#756B7D] disabled:cursor-not-allowed px-4 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors"
             >
-              {isCompiling ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Download className="h-4 w-4" />
-              )}
-              <span>Unduh</span>
+              <Eye className="h-4 w-4" />
+              <span>Preview Full Version</span>
             </button>
           </div>
         </div>
-
-        {/* Contextual Compilation Error Banner (Specific Root-Cause Copy + Structured Diagnostics) */}
-        {activeFailure && !isCompiling && (
-          <div className="mt-4 rounded-xl border border-[#F7C6C6] bg-[#FDECEC] px-4 py-3 text-xs text-[#991B1B] space-y-2.5">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                <AlertCircle className="h-4 w-4 text-[#B91C1C] shrink-0 mt-0.5" />
-                <p className="leading-relaxed font-medium">{activeFailure.summary}</p>
-              </div>
-              {!readOnly && (
-                <button
-                  type="button"
-                  disabled={isCompiling}
-                  onClick={() => void handleRetryCompile()}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-white transition-colors shrink-0"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  <span>Coba Kompilasi Ulang</span>
-                </button>
-              )}
-            </div>
-
-            {(activeFailure.failedSteps.length > 0 ||
-              activeFailure.fallbackDiagnostics.length > 0) && (
-              <div className="pt-1.5 border-t border-[#F7C6C6]/70">
-                <button
-                  type="button"
-                  onClick={() => setShowDiagnostics((prev) => !prev)}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#991B1B] hover:underline"
-                >
-                  <span>
-                    Detail diagnostik (
-                    {activeFailure.failedSteps.length || activeFailure.fallbackDiagnostics.length}{' '}
-                    dokumen)
-                  </span>
-                  {showDiagnostics ? (
-                    <ChevronUp className="h-3.5 w-3.5" />
-                  ) : (
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  )}
-                </button>
-                {showDiagnostics && (
-                  <ul className="mt-2 space-y-1.5 text-[11px] text-[#7F1D1D]">
-                    {activeFailure.failedSteps.length > 0
-                      ? activeFailure.failedSteps.map((st) => (
-                          <li
-                            key={`${st.step}-${st.stepVersionTag}`}
-                            className="flex flex-wrap items-baseline gap-1.5 leading-snug"
-                          >
-                            <span className="font-bold tabular-nums">
-                              {st.step === 0 ? `Abstrak (${st.stepVersionTag})` : `Step ${st.step} (${st.stepVersionTag})`}
-                            </span>
-                            <span className="inline-flex items-center rounded border border-[#F7C6C6] bg-white px-1.5 py-0.25 text-[10px] font-semibold text-[#991B1B]">
-                              {st.statusLabel}
-                            </span>
-                            <span>— {st.reason}</span>
-                          </li>
-                        ))
-                      : activeFailure.fallbackDiagnostics.map((line, idx) => (
-                          <li key={idx} className="leading-snug">
-                            • {line}
-                          </li>
-                        ))}
-                  </ul>
-                )}
-              </div>
-            )}
-          </div>
-        )}
       </div>
 
       {/* Compact Single Previous Version Footer */}
@@ -602,10 +297,7 @@ export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = (
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setViewingPrevious(true);
-                  setShowDiagnostics(false);
-                }}
+                onClick={() => setViewingPrevious(true)}
                 className="inline-flex items-center gap-1.5 font-semibold text-[#4B1C75] hover:text-[#8B3FC7] transition-colors shrink-0"
               >
                 <span>Lihat Versi Sebelumnya</span>
@@ -623,10 +315,7 @@ export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = (
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setViewingPrevious(false);
-                  setShowDiagnostics(false);
-                }}
+                onClick={() => setViewingPrevious(false)}
                 className="inline-flex items-center gap-1.5 font-semibold text-[#4B1C75] hover:text-[#8B3FC7] transition-colors shrink-0"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
@@ -637,16 +326,23 @@ export const RisalahFullVersionPanel: React.FC<RisalahFullVersionPanelProps> = (
         </div>
       )}
 
-      {/* Interactive Compiled Full Version Preview Modal */}
+      {/* Interactive Continuous Full Version Preview Modal (Step 1 -> Step 8) */}
       <RisalahFullVersionPreviewModal
         isOpen={previewOpen}
         snapshot={activeSnapshot}
-        artifact={activeArtifact}
+        readOnly={readOnly}
+        actorRole={actorRole}
+        actorEmployeeId={actorEmployeeId}
+        actorParticipationId={actorParticipationId}
+        actorCircleId={actorCircleId}
+        actorPicUnit={actorPicUnit}
+        actorCommitteeScope={actorCommitteeScope}
+        circlePicUnit={circlePicUnit}
+        authorizedParticipationIds={authorizedParticipationIds}
+        evidenceFilesFallback={evidenceFilesFallback}
+        stepVideosFallback={stepVideosFallback}
+        isDevelopmentPreview={isDevelopmentPreview}
         onClose={() => setPreviewOpen(false)}
-        onDownloadArtifact={(art) => {
-          triggerArtifactDownload(art.blob, art.fileName);
-          onShowNotice(`Risalah Full Version ${art.versionTag} berhasil diunduh.`);
-        }}
       />
     </section>
   );

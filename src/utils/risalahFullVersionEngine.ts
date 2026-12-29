@@ -16,6 +16,7 @@ import {
   type RawDocumentRecord,
   getFileTypeLabel,
   isAbstrakDocument,
+  isStepVideoFile,
   normalizeDocumentType
 } from './risalahDocumentVersioning';
 
@@ -129,6 +130,8 @@ function normalizeUploadEntries(
 
   (allFiles || []).forEach((raw, idx) => {
     const rec = raw as RawDocumentRecord;
+    // Supporting videos (STEP_VIDEO / video/*) are strictly separated from Risalah PDF documents
+    if (isStepVideoFile(rec)) return;
     const isAbstrak = isAbstrakDocument(rec);
     const stepNum = isAbstrak ? ABSTRAK_STEP_NUMBER : Number(rec.step || 0);
     if (!isAbstrak && (stepNum < 1 || stepNum > 8)) return;
@@ -401,26 +404,54 @@ export function reconcileFullVersionHistory(params: {
 } {
   const { participationId, circleId, circleName, persistedSnapshots, allFiles } = params;
 
-  // Keep only snapshots belonging strictly to this Circle (data isolation guard)
-  const isolatedPersisted = (persistedSnapshots || [])
-    .filter((snap) => String(snap.participationId) === String(participationId))
-    .map((snap) => ({
-      ...snap,
-      abstractDoc: snap.abstractDoc?.available
-        ? {
-            ...snap.abstractDoc,
-            step: ABSTRAK_STEP_NUMBER,
-            phase: 'FINALISASI' as const,
-            stepTitle: ABSTRAK_DOCUMENT_TYPE_LABEL,
-            fileId: extractGoogleDriveFileId(snap.abstractDoc.fileId, snap.abstractDoc.viewUrl)
-          }
-        : null,
-      hasAbstract: Boolean(snap.abstractDoc?.available),
-      // Ensure 8-step ordering invariant even on legacy records
-      steps: ensureOrderedEightSteps(snap.steps)
-    }));
-
   const normalizedAsc = normalizeUploadEntries(allFiles);
+  const latestDocSnapshotByStep = buildFrozenStepSnapshots(normalizedAsc);
+
+  // Keep only snapshots belonging strictly to this Circle (data isolation guard)
+  // Also strip/heal any legacy snapshots that were inadvertently polluted by STEP_VIDEO rows
+  const isolatedPersisted = (persistedSnapshots || [])
+    .filter((snap) => {
+      if (String(snap.participationId) !== String(participationId)) return false;
+      if (
+        isStepVideoFile({
+          evidenceId: snap.triggeringEvidenceId,
+          fileName: snap.triggeringFileName
+        })
+      ) {
+        return false;
+      }
+      return true;
+    })
+    .map((snap) => {
+      const cleanedSteps = ensureOrderedEightSteps(snap.steps, latestDocSnapshotByStep.steps);
+      const uploadedStepsCount = cleanedSteps.filter((s) => s.available).length;
+      const validAbstract =
+        snap.abstractDoc?.available &&
+        !isStepVideoFile({
+          evidenceId: snap.abstractDoc.evidenceId || undefined,
+          fileName: snap.abstractDoc.fileName,
+          mimeType: snap.abstractDoc.mimeType
+        })
+          ? {
+              ...snap.abstractDoc,
+              step: ABSTRAK_STEP_NUMBER,
+              phase: 'FINALISASI' as const,
+              stepTitle: ABSTRAK_DOCUMENT_TYPE_LABEL,
+              fileId: extractGoogleDriveFileId(snap.abstractDoc.fileId, snap.abstractDoc.viewUrl)
+            }
+          : null;
+
+      return {
+        ...snap,
+        uploadedStepsCount,
+        missingStepsCount: 8 - uploadedStepsCount,
+        isComplete: uploadedStepsCount === 8,
+        abstractDoc: validAbstract,
+        hasAbstract: Boolean(validAbstract?.available),
+        steps: cleanedSteps
+      };
+    });
+
   if (normalizedAsc.length === 0) {
     return {
       snapshotsDesc: [...isolatedPersisted].sort(compareFullVersionsDesc),
@@ -491,7 +522,8 @@ export function reconcileFullVersionHistory(params: {
 }
 
 function ensureOrderedEightSteps(
-  rawSteps: FullVersionStepSnapshot[] | undefined
+  rawSteps: FullVersionStepSnapshot[] | undefined,
+  fallbackValidSteps?: FullVersionStepSnapshot[]
 ): FullVersionStepSnapshot[] {
   const byStep = new Map<number, FullVersionStepSnapshot>();
   (rawSteps || []).forEach((s) => {
@@ -500,9 +532,24 @@ function ensureOrderedEightSteps(
     }
   });
 
+  const fallbackByStep = new Map<number, FullVersionStepSnapshot>();
+  (fallbackValidSteps || []).forEach((s) => {
+    if (s && s.step >= 1 && s.step <= 8 && s.available) {
+      fallbackByStep.set(s.step, s);
+    }
+  });
+
   return FULL_VERSION_EIGHT_STEPS.map((meta) => {
     const found = byStep.get(meta.step);
-    if (found) {
+    const isPollutedVideo =
+      found &&
+      isStepVideoFile({
+        evidenceId: found.evidenceId || undefined,
+        fileName: found.fileName,
+        mimeType: found.mimeType
+      });
+
+    if (found && !isPollutedVideo) {
       return {
         ...found,
         step: meta.step,
@@ -511,6 +558,20 @@ function ensureOrderedEightSteps(
         fileId: extractGoogleDriveFileId(found.fileId, found.viewUrl)
       };
     }
+
+    if (isPollutedVideo) {
+      const healed = fallbackByStep.get(meta.step);
+      if (healed) {
+        return {
+          ...healed,
+          step: meta.step,
+          phase: meta.phase,
+          stepTitle: meta.title,
+          fileId: extractGoogleDriveFileId(healed.fileId, healed.viewUrl)
+        };
+      }
+    }
+
     return {
       step: meta.step,
       phase: meta.phase,

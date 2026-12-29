@@ -3,8 +3,8 @@
  * AICON 2026 — Google Apps Script Backend API (Google Sheets + Google Drive)
  * ============================================================================
  * Arsitektur Hybrid:
- * - Google Sheets : Data tabular & metadata (Users, Employees, Circles,
- *                   Participations, Members, Projects, Risalah_Versions,
+ * - Google Sheets : Data tabular & metadata (Users, Personal_Profile_2, Circles,
+ *                   Participations, Members, Projects,
  *                   Reviews_Approvals, Audit_Log, Evidence_Files).
  * - Google Drive  : File JSON snapshot Risalah per versi (bebas batas 50.000
  *                   karakter/sel) & file lampiran evidence per Circle.
@@ -28,13 +28,11 @@ const CONFIG = {
   SHEETS: {
     PERSONAL_PROFILE_2: 'Personal_Profile_2',
     PERSONAL_PROFILE: 'Personal Profile',
-    EMPLOYEES: 'Employees',
     USERS: 'Users',
     CIRCLES: 'Circles',
     PARTICIPATIONS: 'Participations',
     MEMBERS: 'Members',
     PROJECTS: 'Projects',
-    RISALAH_VERSIONS: 'Risalah_Versions',
     REVIEWS_APPROVALS: 'Reviews_Approvals',
     AUDIT_LOG: 'Audit_Log',
     EVIDENCE_FILES: 'Evidence_Files',
@@ -44,10 +42,6 @@ const CONFIG = {
 };
 
 const SHEET_HEADERS = {
-  Employees: [
-    'employeeId', 'nip', 'namaLengkap', 'namaPanggilan',
-    'divisi', 'subDivisi', 'departemen', 'jabatan', 'levelJabatan'
-  ],
   Users: [
     'userId', 'username', 'password', 'role', 'circleId',
     'participationId', 'leaderEmployeeId', 'email', 'circleName', 'isActive', 'createdAt'
@@ -64,12 +58,6 @@ const SHEET_HEADERS = {
   Projects: [
     'projectId', 'participationId', 'title', 'currentStep', 'stepName',
     'status', 'summary', 'theme', 'targetSaving', 'updatedAt'
-  ],
-  Risalah_Versions: [
-    'versionId', 'participationId', 'projectId', 'versionNumber', 'status',
-    'isFrozen', 'contentHash', 'parentVersionId', 'previousApprovedVersionId',
-    'driveFileId', 'driveFileUrl', 'createdAt', 'updatedAt',
-    'submittedAt', 'approvedAt', 'frozenAt'
   ],
   Reviews_Approvals: [
     'recordId', 'recordType', 'sequence', 'participationId', 'versionId',
@@ -147,23 +135,6 @@ function setupAiconDatabase() {
 
 function seedInitialData_(ss) {
   const now = new Date().toISOString();
-
-  // Seed Employees
-  const empSheet = ss.getSheetByName(CONFIG.SHEETS.EMPLOYEES);
-  if (empSheet.getLastRow() <= 1) {
-    const employees = [
-      ['EMP-100120', '100120', 'Ir. Bambang Triyono', 'Bambang', 'OPERATION & MANUFACTURING', 'Plant 1 Operations', 'Welding & Assembly', 'Dept Head Welding & Assembly', 'Departemen'],
-      ['EMP-102340', '102340', 'Hendra Gunawan', 'Hendra G', 'OPERATION & MANUFACTURING', 'Plant 1 Operations', 'Welding & Assembly', 'Section Head Welding', 'Seksi'],
-      ['EMP-104821', '104821', 'Andri Suseno', 'Andri', 'OPERATION & MANUFACTURING', 'Plant 1 Operations', 'Welding & Assembly', 'Line Leader Robotic Welding', 'Sub Seksi'],
-      ['EMP-105211', '105211', 'Rudi Hermawan', 'Rudi', 'OPERATION & MANUFACTURING', 'Plant 1 Operations', 'Welding & Assembly', 'Operator Robotic Welding', 'Operator'],
-      ['EMP-105390', '105390', 'Dedi Kurniawan', 'Dedi', 'OPERATION & MANUFACTURING', 'Plant 1 Operations', 'Welding & Assembly', 'Operator Jig & Fixture', 'Operator'],
-      ['EMP-105488', '105488', 'Fajar Pratama', 'Fajar', 'OPERATION & MANUFACTURING', 'Plant 1 Operations', 'Welding & Assembly', 'Operator Quality Check', 'Operator'],
-      ['EMP-105612', '105612', 'Agus Santoso', 'Agus', 'OPERATION & MANUFACTURING', 'Plant 1 Operations', 'Welding & Assembly', 'Technician Welding', 'Operator'],
-      ['EMP-200105', '200105', 'Siti Rahmawati', 'Siti', 'QUALITY ASSURANCE & ENG', 'Quality Management', 'Quality Control (Process)', 'Section Head QC Process', 'Seksi'],
-      ['EMP-201334', '201334', 'Nadia Kusuma', 'Nadia', 'QUALITY ASSURANCE & ENG', 'Quality Management', 'Quality Control (Process)', 'QC Inspector', 'Operator']
-    ];
-    empSheet.getRange(2, 1, employees.length, employees[0].length).setValues(employees);
-  }
 
   // Seed Demo Circle & Participation
   const circleSheet = ss.getSheetByName(CONFIG.SHEETS.CIRCLES);
@@ -271,6 +242,7 @@ function doPost(e) {
     'risalah.load': true,
     'risalah.listFullVersions': true,
     'drive.listEvidence': true,
+    'drive.listStepVideos': true,
     'drive.getEvidenceContent': true,
     'drive.validateEvidenceAccess': true,
     'committee.getSettings': true,
@@ -741,8 +713,8 @@ function readMasterEmployees_() {
   }
 
   return {
-    source: CONFIG.SHEETS.EMPLOYEES,
-    employees: readSheetObjects_(CONFIG.SHEETS.EMPLOYEES)
+    source: CONFIG.SHEETS.PERSONAL_PROFILE_2,
+    employees: []
   };
 }
 
@@ -1206,7 +1178,6 @@ function handleReviewerGetCircles_(payload) {
       empMap['EMP-' + nipNoZero] = e;
     }
   };
-  readSheetObjects_(CONFIG.SHEETS.EMPLOYEES).forEach(indexEmployee);
   masterResult.employees.forEach(indexEmployee);
 
   const lookupEmp = function (rawId) {
@@ -1317,7 +1288,12 @@ function handleReviewerGetCircles_(payload) {
         return { member: m, employee: emp };
       });
 
-    const files = allFiles.filter(function (f) { return String(f.participationId) === pid; });
+    const circleAllRows = allFiles.filter(function (f) { return String(f.participationId) === pid; });
+    const files = circleAllRows.filter(function (f) { return !isStepVideoEvidenceRow_(f); });
+    const stepVideos = deduplicateLatestStepVideos_(
+      circleAllRows.filter(function (f) { return isStepVideoEvidenceRow_(f); }),
+      false
+    );
     const reviews = allReviews.filter(function (r) { return String(r.participationId) === pid; });
 
     const leaderEmp = lookupEmp(p.leaderEmployeeId);
@@ -1346,6 +1322,7 @@ function handleReviewerGetCircles_(payload) {
       facilitatorEmployee: lookupEmp(p.facilitatorEmployeeId),
       members: circleMembers,
       files: files,
+      stepVideos: stepVideos,
       reviews: reviews,
       lokasi: circleLokasi,
       picUnit: circlePicUnit
@@ -1445,20 +1422,20 @@ function handleReviewerSubmitDecision_(payload) {
   };
   var stepsToCascadeReset = [];
 
+  const extractStepVersionKey_ = function (labelText) {
+    const text = String(labelText || '');
+    const stepMatch = text.match(/Step\s*(\d)/i);
+    const verMatch = text.match(/\b(V\d+)\b/i);
+    return {
+      step: stepMatch ? Number(stepMatch[1]) : 0,
+      ver: verMatch ? verMatch[1].toUpperCase() : ''
+    };
+  };
+
   if (role === 'FACILITATOR') {
     if (decision === 'PERLU_REVISI' && !comment) {
       return { ok: false, error: 'Catatan feedback wajib diisi saat memilih Perlu Revisi.' };
     }
-
-    const extractStepVersionKey_ = function (labelText) {
-      const text = String(labelText || '');
-      const stepMatch = text.match(/Step\s*(\d)/i);
-      const verMatch = text.match(/\b(V\d+)\b/i);
-      return {
-        step: stepMatch ? Number(stepMatch[1]) : 0,
-        ver: verMatch ? verMatch[1].toUpperCase() : ''
-      };
-    };
 
     const parseTimeMs_ = function (isoStr) {
       const ms = isoStr ? new Date(String(isoStr)).getTime() : 0;
@@ -1466,7 +1443,7 @@ function handleReviewerSubmitDecision_(payload) {
     };
 
     const allPartEvidence = readSheetObjects_(CONFIG.SHEETS.EVIDENCE_FILES).filter(function (f) {
-      return String(f.participationId) === participationId;
+      return String(f.participationId) === participationId && !isStepVideoEvidenceRow_(f);
     });
 
     const getStepFilesChrono_ = function (targetStep) {
@@ -1785,13 +1762,9 @@ function handleGetWorkspace_(payload) {
     return { ok: false, error: 'Data Circle tidak ditemukan: ' + targetId };
   }
 
-  // Prioritaskan lookup karyawan dari sheet "Personal Profile", fallback ke "Employees" jika ID lama
+  // Lookup karyawan langsung dari master data Personal_Profile_2
   const masterResult = readMasterEmployees_();
   const empMap = {};
-  readSheetObjects_(CONFIG.SHEETS.EMPLOYEES).forEach(function (e) {
-    empMap[String(e.employeeId)] = e;
-    if (e.nip) empMap[String(e.nip)] = e;
-  });
   masterResult.employees.forEach(function (e) {
     empMap[String(e.employeeId)] = e;
     if (e.nip) empMap[String(e.nip)] = e;
@@ -1820,9 +1793,7 @@ function handleGetWorkspace_(payload) {
       String(pr.projectId) === String(participation.projectId);
   }) || null;
 
-  const versions = readSheetObjects_(CONFIG.SHEETS.RISALAH_VERSIONS).filter(function (v) {
-    return String(v.participationId) === String(participation.participationId);
-  });
+  const versions = [];
 
   const reviews = readSheetObjects_(CONFIG.SHEETS.REVIEWS_APPROVALS).filter(function (r) {
     return String(r.participationId) === String(participation.participationId);
@@ -2288,7 +2259,6 @@ function handleReassignFacilitator_(payload) {
     if (k1) empByKey[k1] = e;
     if (k2) empByKey[k2] = e;
   };
-  readSheetObjects_(CONFIG.SHEETS.EMPLOYEES).forEach(indexEmp);
   readMasterEmployees_().employees.forEach(indexEmp);
 
   const prevEmp = currentFacKey ? empByKey[currentFacKey] : null;
@@ -2555,9 +2525,9 @@ function handleSyncRisalahWorkflow_(payload) {
   const jsonString = JSON.stringify(workflowState, null, 2);
   const mainFile = upsertJsonFile_(folders.snapshots, mainFileName, jsonString);
 
-  // 2. Sinkronisasi index versi ke Sheet Risalah_Versions & buat file immutable jika frozen
-  const verSheet = ss.getSheetByName(CONFIG.SHEETS.RISALAH_VERSIONS);
-  const existingVersions = readSheetObjects_(CONFIG.SHEETS.RISALAH_VERSIONS);
+  // 2. Legacy sheet Risalah_Versions sudah dihapus; buat file immutable di Drive bila frozen
+  const verSheet = null;
+  const existingVersions = [];
   const existingMap = {};
   existingVersions.forEach(function (v, idx) {
     existingMap[String(v.versionId)] = idx + 2; // row number in sheet
@@ -2599,10 +2569,12 @@ function handleSyncRisalahWorkflow_(payload) {
       ver.frozenAt || ''
     ];
 
-    if (existingMap[verId]) {
-      verSheet.getRange(existingMap[verId], 1, 1, rowValues.length).setValues([rowValues]);
-    } else {
-      verSheet.appendRow(rowValues);
+    if (verSheet) {
+      if (existingMap[verId]) {
+        verSheet.getRange(existingMap[verId], 1, 1, rowValues.length).setValues([rowValues]);
+      } else {
+        verSheet.appendRow(rowValues);
+      }
     }
   });
 
@@ -2736,10 +2708,380 @@ function handleUploadEvidence_(payload) {
   };
 }
 
+function isStepVideoEvidenceRow_(f) {
+  if (!f) return false;
+  const label = String(f.label || '').trim().toUpperCase();
+  if (label === 'STEP_VIDEO') return true;
+  const evId = String(f.evidenceId || '').trim().toUpperCase();
+  if (evId.indexOf('VID-') === 0) return true;
+  const mime = String(f.mimeType || '').trim().toLowerCase();
+  if (mime.indexOf('video/') === 0) return true;
+  const fname = String(f.fileName || '').trim().toLowerCase();
+  return /\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(fname);
+}
+
+function deduplicateLatestStepVideos_(rows, checkDriveTrashed) {
+  const byStep = {};
+  (rows || []).forEach(function (f) {
+    const stepNum = Number(f.step || 0);
+    if (!Number.isInteger(stepNum) || stepNum < 1 || stepNum > 8) return;
+    const fid = extractDriveFileId_(f.driveFileId || f.fileId, f.driveViewUrl || f.viewUrl);
+    if (checkDriveTrashed && fid) {
+      try {
+        const driveFile = DriveApp.getFileById(fid);
+        if (driveFile && typeof driveFile.isTrashed === 'function' && driveFile.isTrashed()) {
+          return;
+        }
+      } catch (driveErr) {
+        // Ignore transient lookup failures; sheet metadata remains available
+      }
+    }
+    const prev = byStep[stepNum];
+    const currMs = Date.parse(String(f.uploadedAt || '')) || 0;
+    const prevMs = prev ? (Date.parse(String(prev.uploadedAt || '')) || 0) : -1;
+    if (!prev || currMs >= prevMs) {
+      byStep[stepNum] = f;
+    }
+  });
+  const out = [];
+  for (var s = 1; s <= 8; s += 1) {
+    if (byStep[s]) out.push(byStep[s]);
+  }
+  return out;
+}
+
+function matchesEmpIdNormalized_(candidate, target) {
+  const a = String(candidate || '').trim();
+  const b = String(target || '').trim();
+  if (!a || !b) return false;
+  if (a.toLowerCase() === b.toLowerCase()) return true;
+  const aNip = a.replace(/^EMP-/i, '').trim();
+  const bNip = b.replace(/^EMP-/i, '').trim();
+  if (!aNip || !bNip) return false;
+  if (aNip.toLowerCase() === bNip.toLowerCase()) return true;
+  const aNoZero = aNip.replace(/^0+/, '');
+  const bNoZero = bNip.replace(/^0+/, '');
+  return Boolean(aNoZero && aNoZero === bNoZero && /^\d+$/.test(aNip) && /^\d+$/.test(bNip));
+}
+
+function resolveParticipationScope_(participationId) {
+  const pid = String(participationId || '').trim();
+  if (!pid) return null;
+  const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
+  var targetPart = null;
+  for (var i = 0; i < parts.length; i += 1) {
+    if (String(parts[i].participationId || '').trim() === pid) {
+      targetPart = parts[i];
+      break;
+    }
+  }
+  if (!targetPart) return null;
+
+  const masterResult = readMasterEmployees_();
+  const empMap = {};
+  const indexEmp = function (e) {
+    if (!e) return;
+    const eid = String(e.employeeId || '').trim();
+    const nip = String(e.nip || '').trim();
+    const nipNoZero = nip.replace(/^0+/, '');
+    if (eid) empMap[eid] = e;
+    if (nip) {
+      empMap[nip] = e;
+      empMap['EMP-' + nip] = e;
+    }
+    if (nipNoZero) {
+      empMap[nipNoZero] = e;
+      empMap['EMP-' + nipNoZero] = e;
+    }
+  };
+  readSheetObjects_(CONFIG.SHEETS.EMPLOYEES).forEach(indexEmp);
+  masterResult.employees.forEach(indexEmp);
+
+  const lookupEmp = function (rawId) {
+    const s = String(rawId || '').trim();
+    if (!s) return null;
+    const stripped = s.replace(/^EMP-/i, '').trim();
+    const noZero = stripped.replace(/^0+/, '');
+    return empMap[s] || empMap[stripped] || (noZero ? empMap[noZero] : null) || null;
+  };
+
+  const leaderEmp = lookupEmp(targetPart.leaderEmployeeId);
+  const circleMembers = readSheetObjects_(CONFIG.SHEETS.MEMBERS).filter(function (m) {
+    return String(m.participationId || '').trim() === pid;
+  });
+  var memberLokasi = '';
+  var memberSubDivisi = '';
+  for (var m = 0; m < circleMembers.length; m += 1) {
+    const memEmp = lookupEmp(circleMembers[m].employeeId);
+    if (memEmp && memEmp.lokasi && !memberLokasi) memberLokasi = String(memEmp.lokasi);
+    if (memEmp && memEmp.subDivisi && !memberSubDivisi) memberSubDivisi = String(memEmp.subDivisi);
+  }
+
+  const circleLokasi = (leaderEmp && leaderEmp.lokasi) || memberLokasi || '';
+  const circleSubDivisi =
+    String(targetPart.subDivisi || '').trim() ||
+    (leaderEmp && leaderEmp.subDivisi) ||
+    memberSubDivisi ||
+    '';
+  const circlePicUnit = resolvePicUnit_(circleLokasi, circleSubDivisi);
+
+  return {
+    participation: targetPart,
+    circlePicUnit: circlePicUnit,
+    members: circleMembers,
+    lookupEmp: lookupEmp
+  };
+}
+
+function isDevPreviewCommitteeIdentity_(actorEmployeeId) {
+  const upper = String(actorEmployeeId || '').trim().toUpperCase();
+  return (
+    upper === 'PREVIEW-UNIT-SIM' ||
+    upper === 'PREVIEW-HC-SIM' ||
+    upper === 'DEV_PREVIEW_COMMITTEE_UNIT' ||
+    upper === 'DEV_PREVIEW_COMMITTEE_HC'
+  );
+}
+
+function resolveCommitteeActorUnitScope_(payload, lookupEmp) {
+  const actorEmployeeId = String((payload && payload.actorEmployeeId) || '').trim();
+  const requestedScope = String((payload && payload.actorCommitteeScope) || '').trim().toUpperCase();
+  const requestedPicUnit = String((payload && payload.actorPicUnit) || '').trim();
+
+  if (!actorEmployeeId) {
+    return { ok: false, error: 'Identitas Committee wajib disertakan untuk verifikasi akses.' };
+  }
+
+  if (isDevPreviewCommitteeIdentity_(actorEmployeeId)) {
+    const upperId = actorEmployeeId.toUpperCase();
+    const isHcPreview = upperId === 'PREVIEW-HC-SIM' || upperId === 'DEV_PREVIEW_COMMITTEE_HC';
+    if (isHcPreview) {
+      return { ok: true, isHc: true, picUnit: '' };
+    }
+    const resolvedPreviewUnit = resolvePicUnit_(requestedPicUnit, requestedPicUnit) || 'SSF SPIN ON';
+    return { ok: true, isHc: false, picUnit: resolvedPreviewUnit };
+  }
+
+  const allUsers = readSheetObjects_(CONFIG.SHEETS.USERS);
+  var committeeUser = null;
+  for (var i = 0; i < allUsers.length; i += 1) {
+    const u = allUsers[i];
+    if (String(u.role || '').trim().toUpperCase() !== 'COMMITTEE') continue;
+    if (String(u.isActive || '').trim().toUpperCase() === 'FALSE') continue;
+    if (
+      matchesEmpIdNormalized_(u.username, actorEmployeeId) ||
+      matchesEmpIdNormalized_(u.leaderEmployeeId, actorEmployeeId) ||
+      String(u.userId || '').trim().toLowerCase() === actorEmployeeId.toLowerCase()
+    ) {
+      committeeUser = u;
+      break;
+    }
+  }
+
+  if (!committeeUser) {
+    return {
+      ok: false,
+      error: 'Akses ditolak: akun Committee tidak terdaftar atau tidak aktif.'
+    };
+  }
+
+  const explicitUnit =
+    resolvePicUnit_(committeeUser.circleId, committeeUser.circleId) ||
+    resolvePicUnit_(committeeUser.participationId, committeeUser.participationId);
+  if (explicitUnit) {
+    return { ok: true, isHc: false, picUnit: explicitUnit };
+  }
+
+  const emp = lookupEmp ? lookupEmp(actorEmployeeId) : null;
+  const empUnit = emp ? resolvePicUnit_(emp.lokasi, emp.subDivisi) : '';
+  if (empUnit) {
+    return { ok: true, isHc: false, picUnit: empUnit };
+  }
+
+  if (requestedScope === 'UNIT' && requestedPicUnit && requestedPicUnit.toUpperCase() !== 'ALL') {
+    const fallbackUnit = resolvePicUnit_(requestedPicUnit, requestedPicUnit);
+    if (fallbackUnit) {
+      return { ok: true, isHc: false, picUnit: fallbackUnit };
+    }
+  }
+
+  return { ok: true, isHc: true, picUnit: '' };
+}
+
+/**
+ * Enforces RBAC across all 4 AICON 2027 workspaces for Step Supporting Videos:
+ * - WRITE (upload/init/finalize): owning Circle ONLY.
+ * - DELETE: owning Circle OR assigned Facilitator ONLY (preserves Perlu Revisi auto-delete).
+ * - READ (list): owning Circle, assigned Facilitator, authorized BU Committee, or HC Committee.
+ */
+function assertStepVideoActorAccess_(participationId, payload, operation) {
+  const pid = String(participationId || '').trim();
+  if (!pid) {
+    return {
+      ok: false,
+      error: 'participationId wajib disertakan.',
+      data: { accessStatus: 'NOT_FOUND', httpStatus: 404 }
+    };
+  }
+
+  const op = String(operation || 'READ').toUpperCase();
+  const actorRole = String((payload && payload.actorRole) || '').trim().toUpperCase();
+  const actorEmployeeId = String((payload && payload.actorEmployeeId) || '').trim();
+  const actorParticipationId = String((payload && payload.actorParticipationId) || '').trim();
+  const actorCircleId = String((payload && payload.actorCircleId) || '').trim();
+
+  if (op === 'WRITE') {
+    if (actorRole && actorRole !== 'CIRCLE' && actorRole !== 'CIRCLE_LEADER') {
+      return {
+        ok: false,
+        error: 'Akses ditolak: hanya Circle Workspace yang dapat mengunggah atau mengganti video pendukung.',
+        data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+      };
+    }
+    if (actorParticipationId && actorParticipationId !== pid) {
+      return {
+        ok: false,
+        error: 'Akses ditolak: tidak dapat mengunggah video untuk Circle lain.',
+        data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+      };
+    }
+  }
+
+  if (op === 'DELETE') {
+    if (actorRole === 'COMMITTEE' || actorRole === 'DEPT_HEAD') {
+      return {
+        ok: false,
+        error: 'Akses ditolak: role ' + actorRole + ' hanya memiliki akses baca (read-only) untuk video pendukung.',
+        data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+      };
+    }
+  }
+
+  const scope = resolveParticipationScope_(pid);
+  if (!scope) {
+    if (op === 'READ' && !actorRole) {
+      return null;
+    }
+    return {
+      ok: false,
+      error: 'Circle tidak ditemukan.',
+      data: { accessStatus: 'NOT_FOUND', httpStatus: 404 }
+    };
+  }
+
+  const targetPart = scope.participation;
+
+  if (actorRole === 'CIRCLE' || actorRole === 'CIRCLE_LEADER' || (!actorRole && op === 'WRITE')) {
+    if (actorParticipationId && actorParticipationId !== pid) {
+      return {
+        ok: false,
+        error: 'Akses ditolak: Circle tidak berwenang mengakses video milik Circle lain.',
+        data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+      };
+    }
+    if (
+      actorCircleId &&
+      targetPart.circleId &&
+      actorCircleId.toUpperCase() !== String(targetPart.circleId).trim().toUpperCase()
+    ) {
+      return {
+        ok: false,
+        error: 'Akses ditolak: Circle ID tidak cocok dengan kepemilikan video.',
+        data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+      };
+    }
+    if (actorEmployeeId) {
+      const isLeader = matchesEmpIdNormalized_(targetPart.leaderEmployeeId, actorEmployeeId);
+      const isMember = scope.members.some(function (m) {
+        return matchesEmpIdNormalized_(m.employeeId, actorEmployeeId);
+      });
+      const allUsers = readSheetObjects_(CONFIG.SHEETS.USERS);
+      const isCircleUser = allUsers.some(function (u) {
+        return (
+          String(u.role || '').trim().toUpperCase() === 'CIRCLE' &&
+          String(u.participationId || '').trim() === pid &&
+          (matchesEmpIdNormalized_(u.username, actorEmployeeId) ||
+            matchesEmpIdNormalized_(u.leaderEmployeeId, actorEmployeeId))
+        );
+      });
+      if (!isLeader && !isMember && !isCircleUser) {
+        return {
+          ok: false,
+          error: 'Akses ditolak: identitas peserta tidak terdaftar pada Circle ini.',
+          data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+        };
+      }
+    } else if (op === 'WRITE' || op === 'DELETE') {
+      if (!actorParticipationId && !actorCircleId) {
+        return {
+          ok: false,
+          error: 'Identitas Circle wajib disertakan untuk mengelola video pendukung.',
+          data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+        };
+      }
+    }
+    return null;
+  }
+
+  if (actorRole === 'FACILITATOR' || actorRole === 'DEPT_HEAD') {
+    if (!actorEmployeeId) {
+      return {
+        ok: false,
+        error: 'Identitas ' + actorRole + ' wajib disertakan untuk verifikasi kewenangan Circle.',
+        data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+      };
+    }
+    const assignedRaw = String(
+      actorRole === 'FACILITATOR'
+        ? targetPart.facilitatorEmployeeId || ''
+        : targetPart.deptHeadEmployeeId || ''
+    ).trim();
+    if (!matchesEmpIdNormalized_(assignedRaw, actorEmployeeId)) {
+      return {
+        ok: false,
+        error: 'Akses ditolak: Anda tidak memiliki kewenangan pendampingan pada Circle ini.',
+        data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+      };
+    }
+    return null;
+  }
+
+  if (actorRole === 'COMMITTEE') {
+    const committeeScope = resolveCommitteeActorUnitScope_(payload, scope.lookupEmp);
+    if (!committeeScope.ok) {
+      return {
+        ok: false,
+        error: committeeScope.error,
+        data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+      };
+    }
+    if (!committeeScope.isHc && committeeScope.picUnit) {
+      if (String(scope.circlePicUnit || '').trim().toUpperCase() !== committeeScope.picUnit.toUpperCase()) {
+        return {
+          ok: false,
+          error: 'Akses ditolak: Circle ini berada di luar cakupan Unit Usaha Anda.',
+          data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+        };
+      }
+    }
+    return null;
+  }
+
+  if (actorRole) {
+    return {
+      ok: false,
+      error: 'Akses ditolak: peran tidak dikenal untuk akses video pendukung.',
+      data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+    };
+  }
+
+  return null;
+}
+
 function handleListEvidence_(payload) {
   const participationId = String(payload.participationId || '').trim();
   const files = readSheetObjects_(CONFIG.SHEETS.EVIDENCE_FILES).filter(function (f) {
-    if (String(f.label || '').trim().toUpperCase() === 'STEP_VIDEO') return false;
+    if (isStepVideoEvidenceRow_(f)) return false;
     return !participationId || String(f.participationId) === participationId;
   });
   return { ok: true, data: { files: files } };
@@ -2771,7 +3113,7 @@ function shareFileForViewing_(file) {
  * Menghapus semua baris STEP_VIDEO milik (participationId, step) dari sheet Evidence
  * dan memindahkan file-nya ke Trash Google Drive untuk menghemat storage.
  */
-function trashStepVideosForRevision_(ss, participationId, stepNumber, actorId, actorName) {
+function trashStepVideosForRevision_(ss, participationId, stepNumber, actorId, actorName, auditRole, auditAction, auditNote) {
   const sheet = ss.getSheetByName(CONFIG.SHEETS.EVIDENCE_FILES);
   if (!sheet || sheet.getLastRow() < 2) return [];
 
@@ -2815,11 +3157,11 @@ function trashStepVideosForRevision_(ss, participationId, stepNumber, actorId, a
         ss,
         participationId,
         'Step ' + stepNumber,
-        'STEP_VIDEO_AUTO_DELETED_ON_REVISION',
+        auditAction || 'STEP_VIDEO_AUTO_DELETED_ON_REVISION',
         actorId || 'FACILITATOR',
         actorName || 'Facilitator',
-        'FACILITATOR',
-        'Video "' + fname + '" dihapus otomatis dari Google Drive karena Step ' + stepNumber + ' berstatus Perlu Revisi.'
+        auditRole || 'FACILITATOR',
+        auditNote || ('Video "' + fname + '" dihapus otomatis dari Google Drive karena Step ' + stepNumber + ' berstatus Perlu Revisi.')
       );
     }
   }
@@ -2837,14 +3179,17 @@ function trashStepVideosForRevision_(ss, participationId, stepNumber, actorId, a
  * File otomatis disimpan ke Evidence/<participationId>/Video/.
  */
 function handleUploadStepVideo_(payload) {
-  const participationId = String(payload.participationId || 'GENERAL').trim();
+  const participationId = String(payload.participationId || '').trim();
   const step = Number(payload.step || 0);
   const fileName = String(payload.fileName || 'video.mp4').trim();
   const mimeType = String(payload.mimeType || 'video/mp4');
   const base64Data = String(payload.base64Data || '');
   const uploadedBy = String(payload.uploadedBy || 'circle');
 
-  if (step < 1 || step > 8) {
+  const denied = assertStepVideoActorAccess_(participationId, payload, 'WRITE');
+  if (denied) return denied;
+
+  if (!Number.isInteger(step) || step < 1 || step > 8) {
     return { ok: false, error: 'Nomor Step harus antara 1 sampai 8.' };
   }
   if (!base64Data) {
@@ -2853,7 +3198,16 @@ function handleUploadStepVideo_(payload) {
 
   const ss = getSpreadsheet_();
   // Ganti video lama pada Step yang sama agar tidak menumpuk di storage
-  trashStepVideosForRevision_(ss, participationId, step, uploadedBy, uploadedBy);
+  trashStepVideosForRevision_(
+    ss,
+    participationId,
+    step,
+    uploadedBy,
+    uploadedBy,
+    'CIRCLE',
+    'STEP_VIDEO_REPLACED',
+    'Video lama pada Step ' + step + ' diganti dengan unggahan video terbaru oleh Circle.'
+  );
 
   const videoFolder = getOrCreateCircleVideoFolder_(participationId);
   const bytes = Utilities.base64Decode(base64Data);
@@ -2889,14 +3243,17 @@ function handleUploadStepVideo_(payload) {
  * langsung streaming dari browser ke Google Drive 5 TB tanpa melewati batas payload GAS).
  */
 function handleInitResumableVideoUpload_(payload) {
-  const participationId = String(payload.participationId || 'GENERAL').trim();
+  const participationId = String(payload.participationId || '').trim();
   const step = Number(payload.step || 0);
   const fileName = String(payload.fileName || 'video.mp4').trim();
   const mimeType = String(payload.mimeType || 'video/mp4');
   const fileSize = Number(payload.fileSize || 0);
   const origin = String(payload.origin || '').trim();
 
-  if (step < 1 || step > 8) {
+  const denied = assertStepVideoActorAccess_(participationId, payload, 'WRITE');
+  if (denied) return denied;
+
+  if (!Number.isInteger(step) || step < 1 || step > 8) {
     return { ok: false, error: 'Nomor Step harus antara 1 sampai 8.' };
   }
 
@@ -2956,19 +3313,56 @@ function handleInitResumableVideoUpload_(payload) {
  * Menyimpan metadata video setelah browser selesai streaming langsung ke Google Drive.
  */
 function handleFinalizeResumableVideoUpload_(payload) {
-  const participationId = String(payload.participationId || 'GENERAL').trim();
+  const participationId = String(payload.participationId || '').trim();
   const step = Number(payload.step || 0);
   const fileId = String(payload.fileId || '').trim();
   const uploadedBy = String(payload.uploadedBy || 'circle');
 
+  const denied = assertStepVideoActorAccess_(participationId, payload, 'WRITE');
+  if (denied) return denied;
+
+  if (!Number.isInteger(step) || step < 1 || step > 8) {
+    return { ok: false, error: 'Nomor Step harus antara 1 sampai 8.' };
+  }
   if (!fileId) {
     return { ok: false, error: 'fileId tidak valid.' };
   }
 
-  const ss = getSpreadsheet_();
-  trashStepVideosForRevision_(ss, participationId, step, uploadedBy, uploadedBy);
-
+  const videoFolder = getOrCreateCircleVideoFolder_(participationId);
+  const expectedFolderId = videoFolder.getId();
   const file = DriveApp.getFileById(fileId);
+
+  // Verify the uploaded Drive file actually belongs inside this Circle's Video/ folder
+  var insideCircleFolder = false;
+  if (file && typeof file.getParents === 'function') {
+    const parents = file.getParents();
+    while (parents.hasNext()) {
+      if (String(parents.next().getId()) === String(expectedFolderId)) {
+        insideCircleFolder = true;
+        break;
+      }
+    }
+  }
+  if (!insideCircleFolder) {
+    return {
+      ok: false,
+      error: 'Akses ditolak: file video tidak berada di folder Google Drive milik Circle ini.',
+      data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+    };
+  }
+
+  const ss = getSpreadsheet_();
+  trashStepVideosForRevision_(
+    ss,
+    participationId,
+    step,
+    uploadedBy,
+    uploadedBy,
+    'CIRCLE',
+    'STEP_VIDEO_REPLACED',
+    'Video lama pada Step ' + step + ' diganti dengan unggahan video terbaru oleh Circle.'
+  );
+
   shareFileForViewing_(file);
 
   const evidenceId = 'VID-' + new Date().getTime();
@@ -2996,22 +3390,50 @@ function handleFinalizeResumableVideoUpload_(payload) {
 
 function handleListStepVideos_(payload) {
   const participationId = String(payload.participationId || '').trim();
-  const videos = readSheetObjects_(CONFIG.SHEETS.EVIDENCE_FILES).filter(function (f) {
+  if (!participationId) {
+    return { ok: false, error: 'participationId wajib disertakan.' };
+  }
+  const denied = assertStepVideoActorAccess_(participationId, payload, 'READ');
+  if (denied) return denied;
+
+  const rawVideos = readSheetObjects_(CONFIG.SHEETS.EVIDENCE_FILES).filter(function (f) {
     return (
-      String(f.label || '').trim().toUpperCase() === 'STEP_VIDEO' &&
-      (!participationId || String(f.participationId) === participationId)
+      isStepVideoEvidenceRow_(f) &&
+      String(f.participationId || '').trim() === participationId
     );
   });
+  const videos = deduplicateLatestStepVideos_(rawVideos, true);
   return { ok: true, data: { videos: videos } };
 }
 
 function handleDeleteStepVideo_(payload) {
   const participationId = String(payload.participationId || '').trim();
   const step = Number(payload.step || 0);
-  const actorId = String(payload.actorId || 'circle');
+  const actorId = String(payload.actorId || payload.actorEmployeeId || 'circle');
   const actorName = String(payload.actorName || 'circle');
+  const actorRole = String(payload.actorRole || 'CIRCLE').trim().toUpperCase();
+
+  const denied = assertStepVideoActorAccess_(participationId, payload, 'DELETE');
+  if (denied) return denied;
+
+  if (!Number.isInteger(step) || step < 1 || step > 8) {
+    return { ok: false, error: 'Nomor Step harus antara 1 sampai 8.' };
+  }
+
   const ss = getSpreadsheet_();
-  const deleted = trashStepVideosForRevision_(ss, participationId, step, actorId, actorName);
+  const isFac = actorRole === 'FACILITATOR';
+  const deleted = trashStepVideosForRevision_(
+    ss,
+    participationId,
+    step,
+    actorId,
+    actorName,
+    isFac ? 'FACILITATOR' : 'CIRCLE',
+    isFac ? 'STEP_VIDEO_AUTO_DELETED_ON_REVISION' : 'STEP_VIDEO_DELETED_BY_CIRCLE',
+    isFac
+      ? 'Video Step ' + step + ' dihapus otomatis karena status Perlu Revisi.'
+      : 'Video Step ' + step + ' dihapus oleh peserta melalui Circle Workspace.'
+  );
   return { ok: true, data: { deletedCount: deleted.length, deletedIds: deleted } };
 }
 
@@ -3094,6 +3516,29 @@ function assertFullVersionActorAccess_(participationId, payload, requireWrite) {
         error: 'Akses ditolak: Anda tidak memiliki kewenangan pendampingan pada Circle ini.',
         data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
       };
+    }
+  }
+
+  if (actorRole === 'COMMITTEE') {
+    const scope = resolveParticipationScope_(participationId);
+    if (scope) {
+      const committeeScope = resolveCommitteeActorUnitScope_(payload, scope.lookupEmp);
+      if (!committeeScope.ok) {
+        return {
+          ok: false,
+          error: committeeScope.error,
+          data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+        };
+      }
+      if (!committeeScope.isHc && committeeScope.picUnit) {
+        if (String(scope.circlePicUnit || '').trim().toUpperCase() !== committeeScope.picUnit.toUpperCase()) {
+          return {
+            ok: false,
+            error: 'Akses ditolak: Circle ini berada di luar cakupan Unit Usaha Anda.',
+            data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+          };
+        }
+      }
     }
   }
 
@@ -3390,20 +3835,32 @@ function handleGetEvidenceContent_(payload) {
   if (denied) return denied;
 
   // Strict ownership check against Evidence_Files (normalized IDs + URL extraction)
+  // Supporting videos (STEP_VIDEO) must NEVER be served via the PDF/document binary endpoint
   const evidenceRows = readSheetObjects_(CONFIG.SHEETS.EVIDENCE_FILES);
-  const owned = evidenceRows.some(function (f) {
-    if (String(f.participationId || '').trim() !== participationId) return false;
+  var matchedRow = null;
+  for (var er = 0; er < evidenceRows.length; er += 1) {
+    const f = evidenceRows[er];
+    if (String(f.participationId || '').trim() !== participationId) continue;
     const rowDriveId = extractDriveFileId_(f.driveFileId || f.fileId, f.driveViewUrl || f.viewUrl);
-    if (rowDriveId && rowDriveId === driveFileId) return true;
-    if (evidenceId && String(f.evidenceId || '').trim() === evidenceId) return true;
-    return false;
-  });
+    if ((rowDriveId && rowDriveId === driveFileId) || (evidenceId && String(f.evidenceId || '').trim() === evidenceId)) {
+      matchedRow = f;
+      break;
+    }
+  }
 
-  if (!owned) {
+  if (!matchedRow) {
     return {
       ok: false,
       error: 'Akses ditolak: dokumen bukan milik Circle ini.',
       data: { accessStatus: 'PERMISSION_DENIED', httpStatus: 403 }
+    };
+  }
+
+  if (isStepVideoEvidenceRow_(matchedRow)) {
+    return {
+      ok: false,
+      error: 'File video pendukung tidak diproses melalui endpoint dokumen PDF.',
+      data: { accessStatus: 'UNSUPPORTED_FORMAT', httpStatus: 415 }
     };
   }
 
@@ -3768,7 +4225,7 @@ function seedDummyCirclesAllUnits() {
   const master = readMasterEmployees_();
   const allEmployees = master.employees || [];
   if (allEmployees.length === 0) {
-    throw new Error('Sheet "Personal Profile" / "Employees" kosong. Pastikan data karyawan sudah tersedia.');
+    throw new Error('Sheet "Personal_Profile_2" kosong. Pastikan data karyawan sudah tersedia.');
   }
 
   // Kelompokkan karyawan asli per Unit PIC (SS-E/T, SS-P5, SS-TGR, dan Sub Divisi lainnya)
@@ -4900,6 +5357,7 @@ function sendWeeklyCommitteeWaDigest(options) {
 
   const filesByPid = {};
   files.forEach(function (f) {
+    if (isStepVideoEvidenceRow_(f)) return;
     const pid = String(f.participationId || '').trim();
     if (!pid) return;
     if (!filesByPid[pid]) filesByPid[pid] = [];
@@ -5077,11 +5535,11 @@ function installWeeklyCommitteeWaTrigger(hourOpt) {
   });
   ScriptApp.newTrigger(fnName)
     .timeBased()
-    .onWeekDay(ScriptApp.WeekDay.MONDAY)
+    .onMonthDay(1)
     .atHour(hourWib)
     .inTimezone('Asia/Jakarta')
     .create();
   const hourStr = (hourWib < 10 ? '0' + hourWib : String(hourWib)) + ':00 WIB';
-  Logger.log('Trigger mingguan aktif: ' + fnName + ' setiap hari Senin pukul ' + hourStr + '.');
-  return { ok: true, schedule: 'MONDAY ' + hourStr };
+  Logger.log('Trigger bulanan aktif: ' + fnName + ' setiap tanggal 1 pukul ' + hourStr + '.');
+  return { ok: true, schedule: 'MONTHLY DAY 1 ' + hourStr };
 }

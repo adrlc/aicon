@@ -35,8 +35,10 @@ interface ProgramScheduleTimelineProps {
   settings: HcQccSettings;
   /** Locks the timeline to a specific circle period (e.g. 'Periode 1' or 'Periode 2'). */
   lockedPeriode?: string;
-  /** Syncs with topbar periode filter when available (Committee HC / Unit). */
+  /** Syncs with topbar periode filter when available (Committee HC / Unit / Facilitator). */
   selectedPeriodeFilter?: 'ALL' | 'Periode 1' | 'Periode 2';
+  /** Optional callback so clicking Periode 1 / 2 on the timeline also updates the topbar filter. */
+  onChangePeriodeFilter?: (periode: 'Periode 1' | 'Periode 2') => void;
   programLabel?: 'QCC' | 'QCP';
   /** Provided ONLY for authorized roles (Committee HC) to open Atur Jadwal. */
   onManageSchedule?: (focusSection?: 'awarding') => void;
@@ -73,9 +75,11 @@ export const ProgramScheduleTimeline: React.FC<ProgramScheduleTimelineProps> = (
   settings,
   lockedPeriode,
   selectedPeriodeFilter,
+  onChangePeriodeFilter,
   programLabel = 'QCC',
   onManageSchedule
 }) => {
+  const isAllPeriodsNeutral = !lockedPeriode && selectedPeriodeFilter === 'ALL';
   const [viewPeriodKey, setViewPeriodKey] = useState<'periode1' | 'periode2'>(() => {
     if (lockedPeriode) return resolvePeriodKey(lockedPeriode);
     if (selectedPeriodeFilter && selectedPeriodeFilter !== 'ALL') {
@@ -413,7 +417,9 @@ export const ProgramScheduleTimeline: React.FC<ProgramScheduleTimelineProps> = (
   return (
     <section
       aria-label="Timeline Program AICON"
-      className="rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-2xs space-y-4"
+      className={`rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-2xs space-y-4 transition-all ${
+        isAllPeriodsNeutral ? 'grayscale opacity-75' : ''
+      }`}
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -422,34 +428,42 @@ export const ProgramScheduleTimeline: React.FC<ProgramScheduleTimelineProps> = (
           <h3 className="text-[15px] font-extrabold text-[#241B2B]">
             Timeline Program {programLabel} AICON {settings.conventionYear}
           </h3>
-          <span className="inline-flex items-center rounded-full bg-[#F1EAF8] px-2.5 py-0.5 text-[11px] font-bold text-[#4B1C75]">
-            {activeSchedule.periode}
-          </span>
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-              activeStageObj?.isLockStage
-                ? 'border-[#FECDD3] bg-[#FFF5F7] text-[#BE123C]'
-                : activeStageObj?.isAwardingStage
-                  ? 'border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]'
-                  : 'border-[#C5A4DD] bg-[#F3EAF9] text-[#4B1C75]'
-            }`}
-          >
-            <span
-              className={`h-2 w-2 rounded-full shrink-0 ${
-                activeStageObj?.isLockStage
-                  ? 'bg-[#BE123C]'
-                  : activeStageObj?.isAwardingStage
-                    ? 'bg-[#D97706]'
-                    : 'bg-[#8B3FC7]'
-              }`}
-            />
-            <span>Posisi Saat Ini: {activeStageObj?.title}</span>
-          </span>
-          {judgingLock.locked && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#FECDD3] bg-[#FFF5F7] px-2.5 py-0.5 text-[10.5px] font-bold text-[#BE123C]">
-              <Lock className="h-3 w-3 shrink-0" />
-              <span>Masa Penjurian · Submit &amp; Approve Dikunci</span>
+          {isAllPeriodsNeutral ? (
+            <span className="inline-flex items-center rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+              Semua Periode · Pilih Periode 1 / 2 untuk sorotan
             </span>
+          ) : (
+            <>
+              <span className="inline-flex items-center rounded-full bg-[#F1EAF8] px-2.5 py-0.5 text-[11px] font-bold text-[#4B1C75]">
+                {activeSchedule.periode}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                  activeStageObj?.isLockStage
+                    ? 'border-[#FECDD3] bg-[#FFF5F7] text-[#BE123C]'
+                    : activeStageObj?.isAwardingStage
+                      ? 'border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]'
+                      : 'border-[#C5A4DD] bg-[#F3EAF9] text-[#4B1C75]'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full shrink-0 ${
+                    activeStageObj?.isLockStage
+                      ? 'bg-[#BE123C]'
+                      : activeStageObj?.isAwardingStage
+                        ? 'bg-[#D97706]'
+                        : 'bg-[#8B3FC7]'
+                  }`}
+                />
+                <span>Posisi Saat Ini: {activeStageObj?.title}</span>
+              </span>
+              {judgingLock.locked && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#FECDD3] bg-[#FFF5F7] px-2.5 py-0.5 text-[10.5px] font-bold text-[#BE123C]">
+                  <Lock className="h-3 w-3 shrink-0" />
+                  <span>Masa Penjurian · Submit &amp; Approve Dikunci</span>
+                </span>
+              )}
+            </>
           )}
         </div>
 
@@ -458,9 +472,12 @@ export const ProgramScheduleTimeline: React.FC<ProgramScheduleTimelineProps> = (
             <div className="inline-flex items-center rounded-full bg-[#F8F5FC] border border-[#E8E1EF] p-0.5">
               <button
                 type="button"
-                onClick={() => setViewPeriodKey('periode1')}
+                onClick={() => {
+                  setViewPeriodKey('periode1');
+                  onChangePeriodeFilter?.('Periode 1');
+                }}
                 className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
-                  viewPeriodKey === 'periode1'
+                  !isAllPeriodsNeutral && viewPeriodKey === 'periode1'
                     ? 'bg-[#4B1C75] text-white'
                     : 'text-[#4B1C75] hover:bg-[#EFE7FA]'
                 }`}
@@ -469,9 +486,12 @@ export const ProgramScheduleTimeline: React.FC<ProgramScheduleTimelineProps> = (
               </button>
               <button
                 type="button"
-                onClick={() => setViewPeriodKey('periode2')}
+                onClick={() => {
+                  setViewPeriodKey('periode2');
+                  onChangePeriodeFilter?.('Periode 2');
+                }}
                 className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
-                  viewPeriodKey === 'periode2'
+                  !isAllPeriodsNeutral && viewPeriodKey === 'periode2'
                     ? 'bg-[#4B1C75] text-white'
                     : 'text-[#4B1C75] hover:bg-[#EFE7FA]'
                 }`}
