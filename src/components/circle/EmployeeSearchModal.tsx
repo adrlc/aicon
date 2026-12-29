@@ -6,12 +6,9 @@ import {
   Users,
   Check,
   Building2,
-  Briefcase,
   ArrowRight,
   ArrowRightLeft,
-  Loader2,
-  Database,
-  CheckSquare
+  Loader2
 } from 'lucide-react';
 import { Employee } from '../../types/circle';
 import {
@@ -106,8 +103,32 @@ export const EmployeeSearchModal: React.FC<EmployeeSearchModalProps> = ({
     if (excludeEmployeeIds && excludeEmployeeIds.length > 0) {
       list = list.filter(emp => !excludeEmployeeIds.includes(emp.employeeId));
     }
+    if (roleTarget === 'leader') {
+      list = list.filter(emp => {
+        const levelNorm = String(emp.levelJabatan || '').trim().toLowerCase();
+        const isOperatorLevel =
+          levelNorm.includes('operator') ||
+          levelNorm.includes('pelaksana') ||
+          levelNorm.includes('helper');
+        return !isOperatorLevel;
+      });
+    } else if (roleTarget === 'facilitator') {
+      list = list.filter(emp => {
+        const levelNorm = String(emp.levelJabatan || '').trim().toLowerCase();
+        if (!levelNorm) return false;
+        const isBelowSeksi =
+          levelNorm.includes('operator') ||
+          levelNorm.includes('pelaksana') ||
+          levelNorm.includes('helper') ||
+          levelNorm.includes('sub seksi') ||
+          levelNorm.includes('sub-seksi') ||
+          levelNorm.includes('subseksi') ||
+          levelNorm.includes('staff');
+        return !isBelowSeksi;
+      });
+    }
     return list;
-  }, [isCloudConnected, remoteEmployees, query, departmentFilter, excludeEmployeeIds]);
+  }, [isCloudConnected, remoteEmployees, query, departmentFilter, excludeEmployeeIds, roleTarget]);
 
   const handleClose = () => {
     setQuery('');
@@ -172,34 +193,6 @@ export const EmployeeSearchModal: React.FC<EmployeeSearchModalProps> = ({
           >
             <X className="h-5 w-5" />
           </button>
-        </div>
-
-        {/* Soft Lavender SDM Policy Banner */}
-        <div className="relative z-10 rounded-xl bg-[#F1EAF8] border border-[#E8E1EF] px-3.5 py-2.5 text-xs space-y-1">
-          <div className="flex items-center gap-2 font-bold text-[#241B2B]">
-            <CheckSquare className="h-4 w-4 text-[#4B1C75] shrink-0" />
-            <span>
-              Pastikan nama {roleFooterLabel} ditetapkan sesuai data SDM.
-            </span>
-          </div>
-          <p className="text-[11px] text-[#756B7D] leading-relaxed flex items-center gap-1.5 flex-wrap">
-            <Database className="h-3.5 w-3.5 text-[#4B1C75] shrink-0" />
-            {isCloudConnected ? (
-              <>
-                <span>
-                  Sumber data: Master Karyawan (<strong className="text-[#241B2B]">{remoteSource || 'Personal Profile'}</strong>) yang terhubung dengan sistem.
-                </span>
-                {remoteLoading && <Loader2 className="h-3 w-3 animate-spin text-[#4B1C75]" />}
-              </>
-            ) : (
-              <span>
-                Sumber data: Master Karyawan (<strong className="text-[#241B2B]">Personal Profile</strong>) lokal.
-              </span>
-            )}
-          </p>
-          {remoteError && (
-            <p className="text-[11px] text-[#DC4C5A] font-medium">{remoteError}</p>
-          )}
         </div>
 
         {/* Search Input & Department Info Row */}
@@ -327,24 +320,6 @@ export const EmployeeSearchModal: React.FC<EmployeeSearchModalProps> = ({
                           </span>
                         )}
                       </div>
-
-                      {/* Org & Position Details (Desktop) */}
-                      <div className="hidden sm:flex mt-1.5 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-[#756B7D]">
-                        <span className="inline-flex items-center gap-1 font-semibold text-[#241B2B]">
-                          <Building2 className="h-3 w-3 text-[#4B1C75]" />
-                          Dept: {emp.departemen}
-                        </span>
-                        <span>Div: {emp.divisi}</span>
-                        <span className="inline-flex items-center gap-1">
-                          <Briefcase className="h-3 w-3 text-[#756B7D]" />
-                          Sub Div: {emp.subDivisi}
-                        </span>
-                      </div>
-                      {emp.jabatan && (
-                        <div className="hidden sm:block mt-0.5 text-[10.5px] font-medium text-[#756B7D] uppercase truncate">
-                          {emp.jabatan}
-                        </div>
-                      )}
                     </div>
                   </div>
 

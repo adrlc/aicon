@@ -336,7 +336,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
                 Format Pengumpulan
               </h3>
               <p className="text-sm font-semibold text-[#241B2B]">
-                PDF/PPT per DMAIC
+                PDF per DMAIC
               </p>
             </div>
 
@@ -393,7 +393,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
                 Apa metode yang digunakan?
               </h3>
               <p className="text-sm text-slate-600">
-                DMAIC dengan format PDF/PPT per DMAIC.
+                DMAIC dengan format PDF per DMAIC.
               </p>
             </div>
 

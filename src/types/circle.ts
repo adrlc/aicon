@@ -48,6 +48,7 @@ export interface CircleParticipation {
   periode?: 'Periode 1' | 'Periode 2' | string;
   program?: 'QCC' | 'QCP' | string;
   contactPhone?: string;
+  facilitatorPhone?: string;
   divisi: string;
   subDivisi: string;
   departemen: string;

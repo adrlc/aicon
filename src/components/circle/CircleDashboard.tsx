@@ -294,14 +294,14 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
               activeCycle: 'AICON 2027 · QCC Release 1',
               nextAction: {
                 title: 'Lanjutkan Upload Risalah 8-Step',
-                description: 'Unggah file PDF / PPT Risalah 8-Step Anda ke Google Drive.',
+                description: 'Unggah file PDF Risalah 8-Step Anda ke Google Drive.',
                 actionLabel: 'Buka Risalah 8-Step',
                 targetTab: 'risalah',
                 isImplemented: true
               },
               timelines: [
                 { id: 'tl-1', title: 'Registrasi Circle', date: '2027', status: 'COMPLETED' },
-                { id: 'tl-2', title: 'Upload Risalah 8-Step (PDF / PPT)', date: '2027', status: 'UPCOMING' }
+                { id: 'tl-2', title: 'Upload Risalah 8-Step (PDF)', date: '2027', status: 'UPCOMING' }
               ]
             }),
             state: 'PREPARING_RISALAH',
@@ -891,7 +891,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
             />
           )}
 
-          {/* TAB 4: UPLOAD RISALAH (PDF / PPT) */}
+          {/* TAB 4: UPLOAD RISALAH (PDF) */}
           {currentTab === 'risalah' && (
             <RisalahUploadTab
               participation={participation}

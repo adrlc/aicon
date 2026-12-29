@@ -81,6 +81,7 @@ import {
 } from '../../services/risalahFullVersionStore';
 import { saveEvidenceBlob } from '../../services/risalahBlobStore';
 import { RisalahFullVersionPanel } from './RisalahFullVersionPanel';
+import { StepVideoAttachmentSection } from './StepVideoAttachmentSection';
 import {
   ABSTRAK_TEMPLATE_CONFIG,
   ABSTRAK_TEMPLATE_ERROR_MESSAGES
@@ -133,60 +134,60 @@ const EIGHT_STEPS: StepDefinition[] = [
     phase: 'PLAN',
     title: 'Menentukan Tema',
     description:
-      'Unggah dokumen Risalah Step 1 (penentuan tema, KPI, pernyataan masalah, dan latar belakang) dalam format PDF atau PPT.'
+      'Unggah dokumen Risalah Step 1 (penentuan tema, KPI, pernyataan masalah, dan latar belakang) dalam format PDF.'
   },
   {
     step: 2,
     phase: 'PLAN',
     title: 'Analisis Kondisi yang Ada',
     description:
-      'Unggah dokumen Risalah Step 2 (alur proses, observasi lapangan 4M+1E, dan data kondisi aktual) dalam format PDF atau PPT.'
+      'Unggah dokumen Risalah Step 2 (alur proses, observasi lapangan 4M+1E, dan data kondisi aktual) dalam format PDF.'
   },
   {
     step: 3,
     phase: 'PLAN',
     title: 'Menetapkan Target',
     description:
-      'Unggah dokumen Risalah Step 3 (penetapan target utama, baseline, dan indikator pendukung) dalam format PDF atau PPT.'
+      'Unggah dokumen Risalah Step 3 (penetapan target utama, baseline, dan indikator pendukung) dalam format PDF.'
   },
   {
     step: 4,
     phase: 'PLAN',
     title: 'Analisis Sebab Akibat',
     description:
-      'Unggah dokumen Risalah Step 4 (fishbone / Why-Why analysis dan verifikasi akar penyebab) dalam format PDF atau PPT.'
+      'Unggah dokumen Risalah Step 4 (fishbone / Why-Why analysis dan verifikasi akar penyebab) dalam format PDF.'
   },
   {
     step: 5,
     phase: 'PLAN',
     title: 'Rencana Penanggulangan',
     description:
-      'Unggah dokumen Risalah Step 5 (alternatif solusi dan rencana penanggulangan 5W2H) dalam format PDF atau PPT.'
+      'Unggah dokumen Risalah Step 5 (alternatif solusi dan rencana penanggulangan 5W2H) dalam format PDF.'
   },
   {
     step: 6,
     phase: 'DO',
     title: 'Penerapan Program',
     description:
-      'Unggah dokumen Risalah Step 6 (pelaksanaan perbaikan, uji coba, dan perbandingan before-after) dalam format PDF atau PPT.'
+      'Unggah dokumen Risalah Step 6 (pelaksanaan perbaikan, uji coba, dan perbandingan before-after) dalam format PDF.'
   },
   {
     step: 7,
     phase: 'CHECK',
     title: 'Evaluasi Hasil',
     description:
-      'Unggah dokumen Risalah Step 7 (pencapaian target, dampak langsung, dan manfaat QCDSMPE) dalam format PDF atau PPT.'
+      'Unggah dokumen Risalah Step 7 (pencapaian target, dampak langsung, dan manfaat QCDSMPE) dalam format PDF.'
   },
   {
     step: 8,
     phase: 'ACTION',
     title: 'Standarisasi dan Rencana ke Depan',
     description:
-      'Unggah dokumen Risalah Step 8 (standarisasi SOP/WI, sosialisasi, monitoring, dan rencana berikutnya) dalam format PDF atau PPT.'
+      'Unggah dokumen Risalah Step 8 (standarisasi SOP/WI, sosialisasi, monitoring, dan rencana berikutnya) dalam format PDF.'
   }
 ];
 
-const ALLOWED_EXTENSIONS = ['.pdf', '.ppt', '.pptx'];
+const ALLOWED_EXTENSIONS = ['.pdf'];
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB (Google Apps Script Web App limit)
 
 function getLocalStorageKey(participationId: string): string {
@@ -613,7 +614,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
     const lower = file.name.toLowerCase();
     const validExt = ALLOWED_EXTENSIONS.some((ext) => lower.endsWith(ext));
     if (!validExt) {
-      return 'Hanya file PDF (.pdf) atau PowerPoint (.ppt / .pptx) yang diperbolehkan.';
+      return 'Hanya file PDF (.pdf) yang diperbolehkan.';
     }
     if (file.size > MAX_FILE_SIZE_BYTES) {
       return 'Ukuran file melebihi batas maksimal 10 MB.';
@@ -1205,11 +1206,11 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                 </div>
                 <div className="text-sm font-bold text-[#241B2B]">
                   {isViewingAbstrak
-                    ? 'Unggah dokumen PDF / PPT Abstrak QCC'
-                    : `Unggah dokumen PDF / PPT untuk Step ${currentStepDef.step}`}
+                    ? 'Unggah dokumen PDF Abstrak QCC'
+                    : `Unggah dokumen PDF untuk Step ${currentStepDef.step}`}
                 </div>
                 <div className="text-xs text-[#756B7D]">
-                  Format <strong>PDF atau PPT/PPTX</strong>, maksimal <strong>10 MB</strong>.
+                  Format <strong>PDF</strong>, maksimal <strong>10 MB</strong>.
                 </div>
                 <span className="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-[#4B1C75] bg-white px-4 py-2 text-xs font-semibold text-[#4B1C75] hover:bg-[#F8F5FC] transition-colors">
                   <Upload className="h-3.5 w-3.5" />
@@ -1237,7 +1238,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
               ) : (
                 <>
                   <CloudUpload className="h-3.5 w-3.5" />
-                  <span>{isViewingAbstrak ? 'Upload Abstrak' : 'Upload PDF / PPT'}</span>
+                  <span>{isViewingAbstrak ? 'Upload Abstrak' : 'Upload PDF'}</span>
                 </>
               )}
             </button>
@@ -1284,14 +1285,14 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
       <input
         ref={initialFileInputRef}
         type="file"
-        accept=".pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        accept=".pdf,application/pdf"
         onChange={(e) => handleInitialFilePick(e.target.files?.[0])}
         className="hidden"
       />
       <input
         ref={replaceFileInputRef}
         type="file"
-        accept=".pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        accept=".pdf,application/pdf"
         onChange={(e) => handleReplaceFileSelected(e.target.files?.[0])}
         className="hidden"
       />
@@ -1481,7 +1482,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                     Abstrak
                   </h2>
                   <p className="mt-1 text-xs text-[#756B7D] leading-[1.45]">
-                    Dokumen wajib untuk finalisasi QCC dalam format PDF atau PPT/PPTX, dan otomatis
+                    Dokumen wajib untuk finalisasi QCC dalam format PDF, dan otomatis
                     ditempatkan sebagai Halaman 1 pada Risalah Full Version.
                   </p>
                   <button
@@ -1575,6 +1576,15 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
           )}
 
           {renderStepDocumentBody()}
+
+          {!isViewingAbstrak && (
+            <StepVideoAttachmentSection
+              participationId={participation.participationId}
+              stepNumber={activeStep}
+              locked={judgingLock.locked}
+              onShowNotice={onShowNotice}
+            />
+          )}
 
           {/* Bottom Prev / Save & Continue Navigation */}
           <div className="pt-4 border-t border-[#E8E1EF] flex items-center justify-between gap-3">
@@ -1690,6 +1700,12 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                   <div className="px-4 pb-4 pt-2 border-t border-[#E8E1EF] space-y-4">
                     <p className="text-xs text-[#756B7D] leading-[1.45]">{s.description}</p>
                     {renderStepDocumentBody()}
+                    <StepVideoAttachmentSection
+                      participationId={participation.participationId}
+                      stepNumber={s.step}
+                      locked={judgingLock.locked}
+                      onShowNotice={onShowNotice}
+                    />
                     <button
                       type="button"
                       disabled={uploading}
@@ -1772,7 +1788,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                 <div className="px-4 pb-4 pt-2 border-t border-[#E8E1EF] space-y-4">
                   <div className="pb-3.5 border-b border-[#E8E1EF] space-y-3">
                     <p className="text-xs text-[#756B7D] leading-[1.45]">
-                      Dokumen wajib untuk finalisasi QCC dalam format PDF atau PPT/PPTX, dan otomatis
+                      Dokumen wajib untuk finalisasi QCC dalam format PDF, dan otomatis
                       ditempatkan sebagai Halaman 1 pada Risalah Full Version.
                     </p>
                     <button
@@ -1990,7 +2006,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                 <Presentation className="h-10 w-10 text-[#4B1C75]" />
                 <p className="text-sm font-bold text-[#241B2B]">{previewItem.fileName}</p>
                 <p className="text-xs text-[#756B7D] max-w-md">
-                  Pratinjau langsung file PowerPoint lokal tidak tersedia di browser. Klik{' '}
+                  Pratinjau langsung dokumen tidak tersedia di browser. Klik{' '}
                   <strong>Tab Baru</strong> untuk membuka atau mengunduh file.
                 </p>
               </div>

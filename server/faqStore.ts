@@ -34,6 +34,29 @@ const __dirname = path.dirname(__filename);
 const MIGRATION_002_PATH = path.resolve(__dirname, 'migrations/002_role_based_faq.sql');
 const MIGRATION_003_PATH = path.resolve(__dirname, 'migrations/003_faq_developer_governance.sql');
 const CONTENT_SYNC_V2_KEY = 'v2-verified-clean-bank-2027';
+const CONTENT_SYNC_V3_KEY = 'v3-role-accuracy-sync-2027';
+const CONTENT_SYNC_V4_KEY = 'v4-pdf-only-sync-2027';
+const CONTENT_SYNC_V5_KEY = 'v5-video-and-register-sync-2027';
+const CONTENT_SYNC_V5_FAQ_IDS = new Set([
+  'faq-circle-upload-step',
+  'faq-circle-login-access',
+  'faq-fac-revision-cascade'
+]);
+const CONTENT_SYNC_V4_FAQ_IDS = new Set([
+  'faq-shared-preview-history',
+  'faq-circle-upload-step',
+  'faq-circle-replace-document',
+  'faq-circle-abstrak-template',
+  'faq-circle-follow-up-revision',
+  'faq-circle-upload-troubleshoot'
+]);
+const CONTENT_SYNC_V3_FAQ_IDS = new Set([
+  'faq-circle-review-status',
+  'faq-fac-sequential-approval',
+  'faq-bu-dashboard-followup',
+  'faq-hc-schedule-wa',
+  'faq-hc-program-governance'
+]);
 
 export interface FaqMappingInput {
   workspace_id: FaqWorkspaceId;
@@ -280,6 +303,9 @@ export class FaqStore {
     if (!options?.skipInitialSeed) {
       this.ensureInitialSeed();
       this.ensureV2VerifiedContentSync();
+      this.ensureV3RoleAccuracySync();
+      this.ensureV4PdfOnlySync();
+      this.ensureV5VideoAndRegisterSync();
     }
   }
 
@@ -428,6 +454,24 @@ export class FaqStore {
           'INSERT OR IGNORE INTO faq_content_migrations (migration_key, applied_at, notes) VALUES (?, ?, ?)'
         )
         .run(CONTENT_SYNC_V2_KEY, now, 'Initial v2 verified FAQ bank seeded.');
+
+      this.db
+        .prepare(
+          'INSERT OR IGNORE INTO faq_content_migrations (migration_key, applied_at, notes) VALUES (?, ?, ?)'
+        )
+        .run(CONTENT_SYNC_V3_KEY, now, 'Initial v3 role-accuracy FAQ records seeded.');
+
+      this.db
+        .prepare(
+          'INSERT OR IGNORE INTO faq_content_migrations (migration_key, applied_at, notes) VALUES (?, ?, ?)'
+        )
+        .run(CONTENT_SYNC_V4_KEY, now, 'Initial v4 PDF-only FAQ records seeded.');
+
+      this.db
+        .prepare(
+          'INSERT OR IGNORE INTO faq_content_migrations (migration_key, applied_at, notes) VALUES (?, ?, ?)'
+        )
+        .run(CONTENT_SYNC_V5_KEY, now, 'Initial v5 video and registration FAQ records seeded.');
 
       this.db.exec('COMMIT');
     } catch (err) {
@@ -636,6 +680,157 @@ export class FaqStore {
           CONTENT_SYNC_V2_KEY,
           now,
           'Upgraded v1 seeded records and added expanded verified FAQ bank.'
+        );
+
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  /**
+   * Idempotent targeted sync for the 5 role-accuracy FAQ refinements (v2.1).
+   * Updates only those 5 specific FAQ records on existing SQLite databases.
+   */
+  private ensureV3RoleAccuracySync(): void {
+    const alreadyApplied = this.db
+      .prepare('SELECT migration_key FROM faq_content_migrations WHERE migration_key = ? LIMIT 1')
+      .get(CONTENT_SYNC_V3_KEY) as { migration_key: string } | undefined;
+    if (alreadyApplied) {
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const updateFaq = this.db.prepare(
+      `UPDATE faqs
+       SET question = ?,
+           answer = ?,
+           search_keywords_json = ?,
+           synonyms_json = ?,
+           tags_json = ?,
+           source_reference = ?,
+           content_version = ?,
+           review_notes = ?,
+           updated_at = ?
+       WHERE id = ? AND content_version = '2.0'`
+    );
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const faq of INITIAL_FAQ_RECORDS) {
+        if (!CONTENT_SYNC_V3_FAQ_IDS.has(faq.id)) continue;
+        updateFaq.run(
+          faq.question,
+          faq.answer,
+          JSON.stringify(faq.search_keywords),
+          JSON.stringify(faq.synonyms),
+          JSON.stringify(faq.tags),
+          faq.source_reference,
+          faq.content_version,
+          faq.review_notes,
+          now,
+          faq.id
+        );
+      }
+
+      this.db
+        .prepare(
+          'INSERT OR IGNORE INTO faq_content_migrations (migration_key, applied_at, notes) VALUES (?, ?, ?)'
+        )
+        .run(
+          CONTENT_SYNC_V3_KEY,
+          now,
+          'Updated 5 role-accuracy FAQ records (v2.1).'
+        );
+
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  /**
+   * Idempotent targeted sync updating FAQ answers/synonyms to PDF-only (no PPT/PPTX).
+   */
+  private ensureV4PdfOnlySync(): void {
+    const alreadyApplied = this.db
+      .prepare('SELECT migration_key FROM faq_content_migrations WHERE migration_key = ? LIMIT 1')
+      .get(CONTENT_SYNC_V4_KEY) as { migration_key: string } | undefined;
+    if (alreadyApplied) {
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const updateFaq = this.db.prepare(
+      `UPDATE faqs
+       SET answer = ?,
+           synonyms_json = ?,
+           updated_at = ?
+       WHERE id = ?`
+    );
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const faq of INITIAL_FAQ_RECORDS) {
+        if (!CONTENT_SYNC_V4_FAQ_IDS.has(faq.id)) continue;
+        updateFaq.run(
+          faq.answer,
+          JSON.stringify(faq.synonyms),
+          now,
+          faq.id
+        );
+      }
+
+      this.db
+        .prepare(
+          'INSERT OR IGNORE INTO faq_content_migrations (migration_key, applied_at, notes) VALUES (?, ?, ?)'
+        )
+        .run(CONTENT_SYNC_V4_KEY, now, 'Updated FAQ text to strictly PDF-only (removed PPT/PPTX).');
+
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  /**
+   * Idempotent targeted sync for optional Step video (no size limit + auto-trash on revisi)
+   * and updated registration flow (confirm password, Staff+ leader, Facilitator phone).
+   */
+  private ensureV5VideoAndRegisterSync(): void {
+    const alreadyApplied = this.db
+      .prepare('SELECT migration_key FROM faq_content_migrations WHERE migration_key = ? LIMIT 1')
+      .get(CONTENT_SYNC_V5_KEY) as { migration_key: string } | undefined;
+    if (alreadyApplied) {
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const updateFaq = this.db.prepare(
+      `UPDATE faqs
+       SET answer = ?,
+           updated_at = ?
+       WHERE id = ?`
+    );
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const faq of INITIAL_FAQ_RECORDS) {
+        if (!CONTENT_SYNC_V5_FAQ_IDS.has(faq.id)) continue;
+        updateFaq.run(faq.answer, now, faq.id);
+      }
+
+      this.db
+        .prepare(
+          'INSERT OR IGNORE INTO faq_content_migrations (migration_key, applied_at, notes) VALUES (?, ?, ?)'
+        )
+        .run(
+          CONTENT_SYNC_V5_KEY,
+          now,
+          'Updated FAQ text for optional Step video (no size limit + auto-delete on revisi) and registration changes.'
         );
 
       this.db.exec('COMMIT');

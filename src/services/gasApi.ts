@@ -336,6 +336,7 @@ export function gasRegisterCircle(params: {
   facilitatorEmployeeId: string;
   email?: string;
   contactPhone?: string;
+  facilitatorPhone?: string;
   classification?: string;
   memberEmployeeIds: string[];
 }): Promise<GasResponse<{
@@ -344,6 +345,7 @@ export function gasRegisterCircle(params: {
   projectId: string;
   userId: string;
   username: string;
+  facilitatorUsername?: string;
 }>> {
   return callGasAction('circle.register', params);
 }
@@ -471,6 +473,137 @@ export function gasListEvidence(
   participationId: string
 ): Promise<GasResponse<{ files: GasEvidenceFile[] }>> {
   return callGasAction('drive.listEvidence', { participationId });
+}
+
+export interface GasStepVideoFile extends GasEvidenceFile {
+  step: number;
+}
+
+const DIRECT_VIDEO_UPLOAD_THRESHOLD = 20 * 1024 * 1024; // 20 MB
+
+/**
+ * Mengunggah video pendukung Step ke Google Drive (Evidence/<participationId>/Video/).
+ * - <= 20 MB: upload langsung melalui Apps Script (base64).
+ * - > 20 MB: membuat Resumable Upload Session Google Drive v3 lewat Apps Script,
+ *   lalu streaming binary langsung dari browser ke Google Drive 5 TB tanpa batas payload GAS.
+ */
+export async function gasUploadStepVideo(params: {
+  participationId: string;
+  step: number;
+  file: File;
+  uploadedBy?: string;
+  onProgress?: (pct: number) => void;
+}): Promise<GasResponse<GasStepVideoFile>> {
+  const mimeType = params.file.type || 'video/mp4';
+
+  if (params.file.size <= DIRECT_VIDEO_UPLOAD_THRESHOLD) {
+    params.onProgress?.(25);
+    const base64Data = await fileToBase64(params.file);
+    params.onProgress?.(60);
+    const res = await callGasAction<GasStepVideoFile>('drive.uploadVideo', {
+      participationId: params.participationId,
+      step: params.step,
+      fileName: params.file.name,
+      mimeType,
+      base64Data,
+      uploadedBy: params.uploadedBy || 'circle'
+    });
+    params.onProgress?.(100);
+    return res;
+  }
+
+  // Video besar (> 20 MB): gunakan Resumable Upload langsung ke Google Drive 5 TB
+  const initRes = await callGasAction<{
+    uploadUrl: string;
+    safeName: string;
+    folderId: string;
+  }>('drive.initResumableVideoUpload', {
+    participationId: params.participationId,
+    step: params.step,
+    fileName: params.file.name,
+    mimeType,
+    fileSize: params.file.size,
+    origin: typeof window !== 'undefined' ? window.location.origin : ''
+  });
+
+  if (!initRes.ok || !initRes.data?.uploadUrl) {
+    return {
+      ok: false,
+      error: initRes.error || 'Gagal memulai sesi unggah video besar ke Google Drive.'
+    };
+  }
+
+  const uploadedDriveFile = await new Promise<{ ok: boolean; fileId?: string; error?: string }>(
+    resolve => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', initRes.data!.uploadUrl, true);
+      xhr.setRequestHeader('Content-Type', mimeType);
+
+      xhr.upload.onprogress = evt => {
+        if (evt.lengthComputable && evt.total > 0) {
+          params.onProgress?.(Math.min(95, Math.round((evt.loaded / evt.total) * 100)));
+        }
+      };
+
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            const json = JSON.parse(xhr.responseText || '{}') as { id?: string };
+            if (json.id) {
+              resolve({ ok: true, fileId: json.id });
+              return;
+            }
+          } catch {
+            // Fall through
+          }
+          resolve({ ok: false, error: 'Respons Google Drive tidak memuat File ID.' });
+          return;
+        }
+        resolve({
+          ok: false,
+          error: `Unggah langsung ke Google Drive gagal (HTTP ${xhr.status}).`
+        });
+      };
+
+      xhr.onerror = () => {
+        resolve({
+          ok: false,
+          error: 'Koneksi terputus saat mengunggah video besar ke Google Drive.'
+        });
+      };
+
+      xhr.send(params.file);
+    }
+  );
+
+  if (!uploadedDriveFile.ok || !uploadedDriveFile.fileId) {
+    return { ok: false, error: uploadedDriveFile.error || 'Unggah video gagal.' };
+  }
+
+  const finRes = await callGasAction<GasStepVideoFile>('drive.finalizeResumableVideoUpload', {
+    participationId: params.participationId,
+    step: params.step,
+    fileId: uploadedDriveFile.fileId,
+    mimeType,
+    uploadedBy: params.uploadedBy || 'circle'
+  });
+  params.onProgress?.(100);
+  return finRes;
+}
+
+export function gasListStepVideos(
+  participationId: string
+): Promise<GasResponse<{ videos: GasStepVideoFile[] }>> {
+  return callGasAction('drive.listStepVideos', { participationId });
+}
+
+export function gasDeleteStepVideo(params: {
+  participationId: string;
+  step: number;
+  actorId?: string;
+  actorName?: string;
+}): Promise<GasResponse<{ deletedCount: number; deletedIds: string[] }>> {
+  return callGasAction('drive.deleteStepVideo', params);
 }
 
 /**

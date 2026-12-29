@@ -1,7 +1,7 @@
 // src/components/reviewer/ReviewerDashboard.tsx
 // Facilitator QCC Workspace Dashboard (AICON 2027 Ube Purple Enterprise).
 // Features Overview (KPIs, Circle table, Progress Donut, Menunggu Review) and
-// Data Circle (Risalah Step 1-8 PDF/PPT preview from Google Drive & Review/Feedback submission).
+// Data Circle (Risalah Step 1-8 PDF preview from Google Drive & Review/Feedback submission).
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -52,6 +52,7 @@ import { SidebarToggleButton } from '../common/SidebarToggleButton';
 import { WorkspaceGuidedTour } from '../common/WorkspaceGuidedTour';
 import { WorkspaceFaqPage } from '../common/WorkspaceFaqPage';
 import { useIsDesktopViewport } from '../../hooks/useIsDesktopViewport';
+import { removeCachedStepVideo } from '../circle/StepVideoAttachmentSection';
 import {
   RisalahStepProgress,
   computeStepProgressMetrics,
@@ -136,42 +137,42 @@ const FACILITATOR_STEP_META: Record<number, { title: string; description: string
   1: {
     title: 'Menentukan Tema',
     description:
-      'Tinjau dokumen Risalah Step 1 (penentuan tema, KPI, pernyataan masalah, dan latar belakang) dalam format PDF atau PPT.'
+      'Tinjau dokumen Risalah Step 1 (penentuan tema, KPI, pernyataan masalah, dan latar belakang) dalam format PDF.'
   },
   2: {
     title: 'Analisis Kondisi yang Ada',
     description:
-      'Tinjau dokumen Risalah Step 2 (alur proses, observasi lapangan 4M+1E, dan data kondisi aktual) dalam format PDF atau PPT.'
+      'Tinjau dokumen Risalah Step 2 (alur proses, observasi lapangan 4M+1E, dan data kondisi aktual) dalam format PDF.'
   },
   3: {
     title: 'Menetapkan Target',
     description:
-      'Tinjau dokumen Risalah Step 3 (penetapan target utama, baseline, dan indikator pendukung) dalam format PDF atau PPT.'
+      'Tinjau dokumen Risalah Step 3 (penetapan target utama, baseline, dan indikator pendukung) dalam format PDF.'
   },
   4: {
     title: 'Analisis Sebab Akibat',
     description:
-      'Tinjau dokumen Risalah Step 4 (fishbone / Why-Why analysis dan verifikasi akar penyebab) dalam format PDF atau PPT.'
+      'Tinjau dokumen Risalah Step 4 (fishbone / Why-Why analysis dan verifikasi akar penyebab) dalam format PDF.'
   },
   5: {
     title: 'Rencana Penanggulangan',
     description:
-      'Tinjau dokumen Risalah Step 5 (alternatif solusi dan rencana penanggulangan 5W2H) dalam format PDF atau PPT.'
+      'Tinjau dokumen Risalah Step 5 (alternatif solusi dan rencana penanggulangan 5W2H) dalam format PDF.'
   },
   6: {
     title: 'Penerapan Program',
     description:
-      'Tinjau dokumen Risalah Step 6 (pelaksanaan perbaikan, uji coba, dan perbandingan before-after) dalam format PDF atau PPT.'
+      'Tinjau dokumen Risalah Step 6 (pelaksanaan perbaikan, uji coba, dan perbandingan before-after) dalam format PDF.'
   },
   7: {
     title: 'Evaluasi Hasil',
     description:
-      'Tinjau dokumen Risalah Step 7 (pencapaian target, dampak langsung, dan manfaat QCDSMPE) dalam format PDF atau PPT.'
+      'Tinjau dokumen Risalah Step 7 (pencapaian target, dampak langsung, dan manfaat QCDSMPE) dalam format PDF.'
   },
   8: {
     title: 'Standardisasi dan Rencana Selanjutnya',
     description:
-      'Tinjau dokumen Risalah Step 8 (standarisasi SOP/WI, sosialisasi, monitoring, dan rencana selanjutnya) dalam format PDF atau PPT.'
+      'Tinjau dokumen Risalah Step 8 (standarisasi SOP/WI, sosialisasi, monitoring, dan rencana selanjutnya) dalam format PDF.'
   }
 };
 
@@ -1401,6 +1402,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         `Step ${stepNum}${activeVersionTag ? ` (${activeVersionTag})` : ''} untuk ${selectedCircle.participation.circleNameSnapshot} telah berstatus Approved.`
       );
     } else {
+      removeCachedStepVideo(selectedCircle.participation.participationId, stepNum);
       setNotice(
         cascadedStepNumbers.length > 0
           ? `Step ${stepNum}${activeVersionTag ? ` (${activeVersionTag})` : ''} untuk ${selectedCircle.participation.circleNameSnapshot} diubah menjadi Belum Approve • Revisi. Status Step ${cascadedStepNumbers.join(', ')} otomatis dikembalikan menjadi Belum Approve • Belum Direview.`
@@ -3960,7 +3962,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                             </>
                                           ) : (
                                             <>
-                                              Circle belum mensubmit dokumen Risalah (PDF / PPT) untuk{' '}
+                                              Circle belum mensubmit dokumen Risalah (PDF) untuk{' '}
                                               <strong className="font-semibold text-[#241B2B]">
                                                 Step {currentStepNum} — {activeStepMeta.title}
                                               </strong>

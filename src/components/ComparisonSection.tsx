@@ -73,7 +73,7 @@ export const ComparisonSection: React.FC = () => {
       type: 'text',
       dimension: 'Submission',
       qcc: 'Digital Form',
-      qcp: 'PDF/PPT per DMAIC',
+      qcp: 'PDF per DMAIC',
     },
   ];
 

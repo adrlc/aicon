@@ -66,7 +66,7 @@ export const DriveEvidenceUploader: React.FC<DriveEvidenceUploaderProps> = ({
           ref={inputRef}
           type="file"
           className="hidden"
-          accept="image/*,.pdf,.xlsx,.xls,.csv,.doc,.docx,.ppt,.pptx"
+          accept="image/*,.pdf,.xlsx,.xls,.csv,.doc,.docx"
           onChange={handleFileChange}
           disabled={!isConnected || uploading}
         />

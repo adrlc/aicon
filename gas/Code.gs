@@ -58,7 +58,7 @@ const SHEET_HEADERS = {
     'divisi', 'subDivisi', 'departemen', 'leaderEmployeeId',
     'facilitatorEmployeeId', 'deptHeadEmployeeId', 'projectId',
     'classification', 'status', 'registrationSequence',
-    'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'periode', 'contactPhone'
+    'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'periode', 'contactPhone', 'facilitatorPhone'
   ],
   Members: ['participationId', 'employeeId', 'memberRole', 'addedAt', 'addedBy'],
   Projects: [
@@ -339,6 +339,16 @@ function doPost(e) {
         return jsonResponse_(handleSyncRisalahWorkflow_(payload));
       case 'drive.uploadEvidence':
         return jsonResponse_(handleUploadEvidence_(payload));
+      case 'drive.uploadVideo':
+        return jsonResponse_(handleUploadStepVideo_(payload));
+      case 'drive.initResumableVideoUpload':
+        return jsonResponse_(handleInitResumableVideoUpload_(payload));
+      case 'drive.finalizeResumableVideoUpload':
+        return jsonResponse_(handleFinalizeResumableVideoUpload_(payload));
+      case 'drive.listStepVideos':
+        return jsonResponse_(handleListStepVideos_(payload));
+      case 'drive.deleteStepVideo':
+        return jsonResponse_(handleDeleteStepVideo_(payload));
       case 'drive.listEvidence':
         return jsonResponse_(handleListEvidence_(payload));
       case 'drive.getEvidenceContent':
@@ -846,7 +856,8 @@ function handleRegisterCircle_(payload) {
   const facilitatorEmployeeId = String(payload.facilitatorEmployeeId || '').trim();
   const deptHeadEmployeeId = String(payload.deptHeadEmployeeId || '').trim();
   const email = String(payload.email || '').trim();
-  const contactPhone = String(payload.contactPhone || '').trim();
+  const facilitatorPhone = String(payload.facilitatorPhone || payload.contactPhone || '').trim();
+  const contactPhone = facilitatorPhone;
   const memberIds = Array.isArray(payload.memberEmployeeIds) ? payload.memberEmployeeIds : [];
 
   if (!circleName || !username || !password || !leaderEmployeeId) {
@@ -888,6 +899,10 @@ function handleRegisterCircle_(payload) {
       const nextCol = partSheet.getLastColumn() + 1;
       partSheet.getRange(1, nextCol).setValue('contactPhone').setFontWeight('bold').setBackground('#0A192F').setFontColor('#FFFFFF');
     }
+    if (pHeaders.indexOf('facilitatorPhone') < 0) {
+      const nextCol = partSheet.getLastColumn() + 1;
+      partSheet.getRange(1, nextCol).setValue('facilitatorPhone').setFontWeight('bold').setBackground('#0A192F').setFontColor('#FFFFFF');
+    }
   }
 
   // Prefiks tanda petik tunggal agar angka 0 di depan nomor WA/Telepon tidak hilang di Google Sheets
@@ -898,7 +913,7 @@ function handleRegisterCircle_(payload) {
     divisi, subDivisi, departemen,
     leaderEmployeeId, facilitatorEmployeeId, '',
     projectId, payload.classification || '', 'ACTIVE', nextSeq,
-    now, userId, now, userId, periode, safePhone
+    now, userId, now, userId, periode, safePhone, safePhone
   ]);
 
   const memSheet = ss.getSheetByName(CONFIG.SHEETS.MEMBERS);
@@ -1717,9 +1732,26 @@ function handleReviewerSubmitDecision_(payload) {
     });
   }
 
+  // Otomatis hapus video pendukung Step di Google Drive (Trash) jika Fasilitator memberi PERLU_REVISI
+  var trashedVideos = [];
+  if (role === 'FACILITATOR' && decision === 'PERLU_REVISI') {
+    const revStepKey = extractStepVersionKey_(stepLabel);
+    if (revStepKey.step >= 1 && revStepKey.step <= 8) {
+      trashedVideos = trashStepVideosForRevision_(
+        ss,
+        participationId,
+        revStepKey.step,
+        actorId,
+        actorName
+      );
+    }
+  }
+
   return {
     ok: true,
     data: {
+      deletedVideoCount: trashedVideos.length,
+      deletedVideoIds: trashedVideos,
       record: {
         recordId: recordId,
         recordType: recordType,
@@ -2707,9 +2739,280 @@ function handleUploadEvidence_(payload) {
 function handleListEvidence_(payload) {
   const participationId = String(payload.participationId || '').trim();
   const files = readSheetObjects_(CONFIG.SHEETS.EVIDENCE_FILES).filter(function (f) {
+    if (String(f.label || '').trim().toUpperCase() === 'STEP_VIDEO') return false;
     return !participationId || String(f.participationId) === participationId;
   });
   return { ok: true, data: { files: files } };
+}
+
+// ============================================================================
+// 6b. STEP VIDEO SUPPORT HANDLERS (5 TB Drive Resumable + Auto-Trash on Revisi)
+// ============================================================================
+
+function getOrCreateCircleVideoFolder_(participationId) {
+  const folders = ensureStorageFolders_();
+  const circleFolder = getOrCreateSubFolder_(folders.evidence, String(participationId || 'GENERAL').trim());
+  return getOrCreateSubFolder_(circleFolder, 'Video');
+}
+
+function shareFileForViewing_(file) {
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (shareErr) {
+    try {
+      file.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (e2) {
+      // Tetap lanjut dengan akses default folder
+    }
+  }
+}
+
+/**
+ * Menghapus semua baris STEP_VIDEO milik (participationId, step) dari sheet Evidence
+ * dan memindahkan file-nya ke Trash Google Drive untuk menghemat storage.
+ */
+function trashStepVideosForRevision_(ss, participationId, stepNumber, actorId, actorName) {
+  const sheet = ss.getSheetByName(CONFIG.SHEETS.EVIDENCE_FILES);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0].map(function (h) { return String(h || '').trim(); });
+  const idxPid = headers.indexOf('participationId');
+  const idxStep = headers.indexOf('step');
+  const idxLabel = headers.indexOf('label');
+  const idxFileId = headers.indexOf('fileId');
+  const idxFileName = headers.indexOf('fileName');
+  const idxEvId = headers.indexOf('evidenceId');
+
+  const rowsToDelete = [];
+  const deletedFileIds = [];
+
+  for (var r = 1; r < values.length; r += 1) {
+    const row = values[r];
+    const rowPid = String(row[idxPid] || '').trim();
+    const rowStep = Number(row[idxStep] || 0);
+    const rowLabel = String(row[idxLabel] || '').trim().toUpperCase();
+    if (
+      rowPid === String(participationId).trim() &&
+      rowStep === Number(stepNumber) &&
+      rowLabel === 'STEP_VIDEO'
+    ) {
+      const fid = String(row[idxFileId] || '').trim();
+      const fname = String(row[idxFileName] || '').trim();
+      const evId = String(row[idxEvId] || '').trim();
+      if (fid) {
+        try {
+          DriveApp.getFileById(fid).setTrashed(true);
+        } catch (trashErr) {
+          // File mungkin sudah dihapus manual di Drive
+        }
+        deletedFileIds.push(fid);
+      } else if (evId) {
+        deletedFileIds.push(evId);
+      }
+      rowsToDelete.push(r + 1); // 1-indexed sheet row
+      appendAudit_(
+        ss,
+        participationId,
+        'Step ' + stepNumber,
+        'STEP_VIDEO_AUTO_DELETED_ON_REVISION',
+        actorId || 'FACILITATOR',
+        actorName || 'Facilitator',
+        'FACILITATOR',
+        'Video "' + fname + '" dihapus otomatis dari Google Drive karena Step ' + stepNumber + ' berstatus Perlu Revisi.'
+      );
+    }
+  }
+
+  // Hapus baris dari bawah ke atas agar index tidak bergeser
+  for (var i = rowsToDelete.length - 1; i >= 0; i -= 1) {
+    sheet.deleteRow(rowsToDelete[i]);
+  }
+
+  return deletedFileIds;
+}
+
+/**
+ * Direct base64 upload untuk video ukuran kecil-menengah (<= ~25 MB).
+ * File otomatis disimpan ke Evidence/<participationId>/Video/.
+ */
+function handleUploadStepVideo_(payload) {
+  const participationId = String(payload.participationId || 'GENERAL').trim();
+  const step = Number(payload.step || 0);
+  const fileName = String(payload.fileName || 'video.mp4').trim();
+  const mimeType = String(payload.mimeType || 'video/mp4');
+  const base64Data = String(payload.base64Data || '');
+  const uploadedBy = String(payload.uploadedBy || 'circle');
+
+  if (step < 1 || step > 8) {
+    return { ok: false, error: 'Nomor Step harus antara 1 sampai 8.' };
+  }
+  if (!base64Data) {
+    return { ok: false, error: 'Data video (base64Data) kosong.' };
+  }
+
+  const ss = getSpreadsheet_();
+  // Ganti video lama pada Step yang sama agar tidak menumpuk di storage
+  trashStepVideosForRevision_(ss, participationId, step, uploadedBy, uploadedBy);
+
+  const videoFolder = getOrCreateCircleVideoFolder_(participationId);
+  const bytes = Utilities.base64Decode(base64Data);
+  const safeName = 'Step' + step + '_Video_' + new Date().getTime() + '_' + fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const blob = Utilities.newBlob(bytes, mimeType, safeName);
+  const file = videoFolder.createFile(blob);
+  shareFileForViewing_(file);
+
+  const evidenceId = 'VID-' + new Date().getTime();
+  const now = new Date().toISOString();
+  ss.getSheetByName(CONFIG.SHEETS.EVIDENCE_FILES).appendRow([
+    evidenceId, participationId, step, 'STEP_VIDEO', file.getName(),
+    mimeType, file.getSize(), file.getId(), file.getUrl(), uploadedBy, now
+  ]);
+
+  return {
+    ok: true,
+    data: {
+      evidenceId: evidenceId,
+      step: step,
+      fileId: file.getId(),
+      fileName: file.getName(),
+      mimeType: mimeType,
+      sizeBytes: file.getSize(),
+      viewUrl: file.getUrl(),
+      uploadedAt: now
+    }
+  };
+}
+
+/**
+ * Memulai Google Drive Resumable Upload Session untuk video ukuran BESAR (tanpa batas 15 MB,
+ * langsung streaming dari browser ke Google Drive 5 TB tanpa melewati batas payload GAS).
+ */
+function handleInitResumableVideoUpload_(payload) {
+  const participationId = String(payload.participationId || 'GENERAL').trim();
+  const step = Number(payload.step || 0);
+  const fileName = String(payload.fileName || 'video.mp4').trim();
+  const mimeType = String(payload.mimeType || 'video/mp4');
+  const fileSize = Number(payload.fileSize || 0);
+  const origin = String(payload.origin || '').trim();
+
+  if (step < 1 || step > 8) {
+    return { ok: false, error: 'Nomor Step harus antara 1 sampai 8.' };
+  }
+
+  const videoFolder = getOrCreateCircleVideoFolder_(participationId);
+  const safeName = 'Step' + step + '_Video_' + new Date().getTime() + '_' + fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+
+  const metadata = {
+    name: safeName,
+    parents: [videoFolder.getId()],
+    mimeType: mimeType
+  };
+
+  const headers = {
+    Authorization: 'Bearer ' + ScriptApp.getOAuthToken(),
+    'Content-Type': 'application/json; charset=UTF-8',
+    'X-Upload-Content-Type': mimeType
+  };
+  if (fileSize > 0) {
+    headers['X-Upload-Content-Length'] = String(fileSize);
+  }
+  if (origin) {
+    headers['Origin'] = origin;
+  }
+
+  const response = UrlFetchApp.fetch(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink',
+    {
+      method: 'post',
+      headers: headers,
+      payload: JSON.stringify(metadata),
+      muteHttpExceptions: true
+    }
+  );
+
+  const code = response.getResponseCode();
+  const resHeaders = response.getAllHeaders();
+  const uploadUrl = resHeaders['Location'] || resHeaders['location'] || '';
+
+  if (code < 200 || code >= 300 || !uploadUrl) {
+    return {
+      ok: false,
+      error: 'Gagal membuat sesi unggah Google Drive (HTTP ' + code + '): ' + response.getContentText()
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      uploadUrl: uploadUrl,
+      safeName: safeName,
+      folderId: videoFolder.getId()
+    }
+  };
+}
+
+/**
+ * Menyimpan metadata video setelah browser selesai streaming langsung ke Google Drive.
+ */
+function handleFinalizeResumableVideoUpload_(payload) {
+  const participationId = String(payload.participationId || 'GENERAL').trim();
+  const step = Number(payload.step || 0);
+  const fileId = String(payload.fileId || '').trim();
+  const uploadedBy = String(payload.uploadedBy || 'circle');
+
+  if (!fileId) {
+    return { ok: false, error: 'fileId tidak valid.' };
+  }
+
+  const ss = getSpreadsheet_();
+  trashStepVideosForRevision_(ss, participationId, step, uploadedBy, uploadedBy);
+
+  const file = DriveApp.getFileById(fileId);
+  shareFileForViewing_(file);
+
+  const evidenceId = 'VID-' + new Date().getTime();
+  const now = new Date().toISOString();
+  const mimeType = file.getMimeType() || String(payload.mimeType || 'video/mp4');
+  ss.getSheetByName(CONFIG.SHEETS.EVIDENCE_FILES).appendRow([
+    evidenceId, participationId, step, 'STEP_VIDEO', file.getName(),
+    mimeType, file.getSize(), file.getId(), file.getUrl(), uploadedBy, now
+  ]);
+
+  return {
+    ok: true,
+    data: {
+      evidenceId: evidenceId,
+      step: step,
+      fileId: file.getId(),
+      fileName: file.getName(),
+      mimeType: mimeType,
+      sizeBytes: file.getSize(),
+      viewUrl: file.getUrl(),
+      uploadedAt: now
+    }
+  };
+}
+
+function handleListStepVideos_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  const videos = readSheetObjects_(CONFIG.SHEETS.EVIDENCE_FILES).filter(function (f) {
+    return (
+      String(f.label || '').trim().toUpperCase() === 'STEP_VIDEO' &&
+      (!participationId || String(f.participationId) === participationId)
+    );
+  });
+  return { ok: true, data: { videos: videos } };
+}
+
+function handleDeleteStepVideo_(payload) {
+  const participationId = String(payload.participationId || '').trim();
+  const step = Number(payload.step || 0);
+  const actorId = String(payload.actorId || 'circle');
+  const actorName = String(payload.actorName || 'circle');
+  const ss = getSpreadsheet_();
+  const deleted = trashStepVideosForRevision_(ss, participationId, step, actorId, actorName);
+  return { ok: true, data: { deletedCount: deleted.length, deletedIds: deleted } };
 }
 
 /**

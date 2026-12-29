@@ -28,7 +28,8 @@ import {
   ArrowRightLeft,
   FileCheck2,
   Eye,
-  EyeOff
+  EyeOff,
+  Copy
 } from 'lucide-react';
 import { AiconLogo } from '../components/AiconLogo';
 import { Employee, OrganizationStructure, QccPeriodConfig } from '../types/circle';
@@ -107,6 +108,8 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
   const [circleName, setCircleName] = useState('');
   const [circlePassword, setCirclePassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [circlePasswordConfirm, setCirclePasswordConfirm] = useState('');
+  const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
   const [selectedPeriode, setSelectedPeriode] = useState<'Periode 1' | 'Periode 2'>('Periode 1');
   const [selectedDivisi, setSelectedDivisi] = useState('');
   const [selectedSubDivisi, setSelectedSubDivisi] = useState('');
@@ -142,8 +145,31 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
     circleId: string;
     participationId: string;
     circleName: string;
+    circleUsername: string;
+    circlePassword: string;
+    facilitatorName: string;
+    facilitatorUsername: string;
+    facilitatorPassword: string;
+    facilitatorDept?: string;
+    facilitatorPosition?: string;
     timestamp: string;
   } | null>(null);
+  const [showRegisteredCirclePassword, setShowRegisteredCirclePassword] = useState(false);
+  const [showRegisteredFacPassword, setShowRegisteredFacPassword] = useState(false);
+  const [copiedRegField, setCopiedRegField] = useState<string | null>(null);
+
+  const handleCopyRegText = async (key: string, text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedRegField(key);
+      showToast(`${label} berhasil disalin.`, 'success');
+      window.setTimeout(() => {
+        setCopiedRegField(prev => (prev === key ? null : prev));
+      }, 2000);
+    } catch {
+      showToast(`Gagal menyalin ${label}.`, 'error');
+    }
+  };
 
   // Warning Confirmation for Cascading Org Reset
   const [pendingOrgChange, setPendingOrgChange] = useState<{
@@ -154,13 +180,16 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
   // Role Assignment Conflict Confirmation Modal
   const [pendingRoleConflict, setPendingRoleConflict] = useState<PendingRoleConflict | null>(null);
 
-  // Effective period considers the prototype simulation
+  // Effective period follows the selected Periode QCC and prototype simulation
   const effectivePeriod = useMemo<QccPeriodConfig>(() => {
+    const periodNum = selectedPeriode === 'Periode 2' ? '2' : '1';
     return {
       ...activePeriod,
+      periodId: `QCC-${activePeriod.seasonYear}-P${periodNum}`,
+      periodName: `QCC ${activePeriod.seasonYear} · ${selectedPeriode}`,
       status: simulateClosedPeriod ? 'CLOSED' : activePeriod.status
     };
-  }, [activePeriod, simulateClosedPeriod]);
+  }, [activePeriod, selectedPeriode, simulateClosedPeriod]);
 
   // Load real Divisi -> Sub Divisi -> Departemen hierarchy from Personal Profile when Google Sheets is connected
   const [organizationList, setOrganizationList] = useState<OrganizationStructure[]>(MASTER_ORGANIZATION);
@@ -414,6 +443,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
 
     if (!circlePassword.trim()) {
       errors.push('Password Akun Circle wajib diisi.');
+    } else if (!circlePasswordConfirm.trim()) {
+      errors.push('Konfirmasi Password wajib diisi.');
+    } else if (circlePassword !== circlePasswordConfirm) {
+      errors.push('Konfirmasi Password tidak cocok dengan Password Akun Circle.');
     }
 
     if (!selectedDivisi) {
@@ -480,15 +513,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       errors.push(`Total anggota Circle harus berada dalam rentang 3 s/d 12 orang (Saat ini: ${totalCircleHeadcount} orang).`);
     }
 
-    // Contact info format validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!contactEmail.trim() || !emailRegex.test(contactEmail.trim())) {
-      errors.push('Email resmi Circle wajib diisi dengan alamat email yang valid.');
-    }
-
+    // Contact info validation (Facilitator WhatsApp / Phone only; Email removed)
     const phoneRegex = /^[0-9+\-\s()]{8,20}$/;
     if (!contactPhone.trim() || !phoneRegex.test(contactPhone.trim())) {
-      errors.push('Nomor kontak/WhatsApp Circle wajib diisi minimal 8 digit angka.');
+      errors.push('Nomor WhatsApp/Telepon Facilitator wajib diisi minimal 8 digit angka.');
     }
 
     if (errors.length > 0) {
@@ -569,8 +597,9 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
         departemen: selectedDepartemen,
         leaderEmployeeId: leader.employeeId,
         facilitatorEmployeeId: facilitator.employeeId,
-        email: contactEmail.trim(),
+        email: '',
         contactPhone: contactPhone.trim(),
+        facilitatorPhone: contactPhone.trim(),
         memberEmployeeIds: members.map(m => m.employeeId)
       });
 
@@ -581,10 +610,23 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
         return;
       }
 
+      const facFallbackNip = String(facilitator.nip || facilitator.employeeId || '')
+        .replace(/^EMP-/i, '')
+        .trim();
+
+      setShowRegisteredCirclePassword(false);
+      setShowRegisteredFacPassword(false);
       setRegisteredSummary({
         circleId: res.data.circleId,
         participationId: res.data.participationId,
         circleName: circleName.trim(),
+        circleUsername: res.data.username || autoUsername,
+        circlePassword: regPassword,
+        facilitatorName: facilitator.namaLengkap || '-',
+        facilitatorUsername: res.data.facilitatorUsername || facFallbackNip || '-',
+        facilitatorPassword: 'aicon2026',
+        facilitatorDept: facilitator.departemen || '',
+        facilitatorPosition: facilitator.jabatan || '',
         timestamp: new Date().toLocaleTimeString('id-ID', {
           hour: '2-digit',
           minute: '2-digit',
@@ -593,7 +635,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       });
       setIsRegisteredSuccess(true);
       showToast(
-        `Pendaftaran berhasil disimpan ke Google Sheets! Akun login: ${res.data.username} / ${regPassword}`,
+        `Pendaftaran berhasil disimpan ke Google Sheets! Circle ID: ${res.data.circleId}`,
         'success'
       );
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -612,11 +654,30 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
     setTimeout(() => {
       const generatedCircleId = `C${Math.floor(100 + Math.random() * 900)}`;
       const generatedParticipationId = `CP${Math.floor(10000 + Math.random() * 90000)}`;
+      const simSlug = circleName
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_|_$/g, '');
+      const simUsername = simSlug || `qcc_${Date.now().toString().slice(-4)}`;
+      const simPassword = circlePassword.trim() || 'aicon2027';
+      const simFacNip = String(facilitator?.nip || facilitator?.employeeId || '')
+        .replace(/^EMP-/i, '')
+        .trim();
 
+      setShowRegisteredCirclePassword(false);
+      setShowRegisteredFacPassword(false);
       setRegisteredSummary({
         circleId: generatedCircleId,
         participationId: generatedParticipationId,
         circleName: circleName.trim(),
+        circleUsername: simUsername,
+        circlePassword: simPassword,
+        facilitatorName: facilitator?.namaLengkap || '-',
+        facilitatorUsername: simFacNip || '-',
+        facilitatorPassword: 'aicon2026',
+        facilitatorDept: facilitator?.departemen || '',
+        facilitatorPosition: facilitator?.jabatan || '',
         timestamp: new Date().toLocaleTimeString('id-ID', {
           hour: '2-digit',
           minute: '2-digit',
@@ -760,13 +821,268 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       </div>
                     </div>
 
+                    {/* Akun Login Circle & Informasi Facilitator */}
+                    <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-3.5 text-left">
+                      {/* Card Akun Login Circle */}
+                      <div className="rounded-xl border border-[#E8E1EF] bg-white p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#F1EAF8] text-[#4B1C75]">
+                              <User className="h-4 w-4" />
+                            </span>
+                            <div>
+                              <h3 className="text-xs font-bold text-[#241B2B]">
+                                Akun Login Circle
+                              </h3>
+                              <p className="text-[11px] text-[#756B7D]">
+                                Login di menu Role: <strong>Circle</strong>
+                              </p>
+                            </div>
+                          </div>
+                          <span className="rounded-full bg-[#F1EAF8] px-2.5 py-0.5 text-[10.5px] font-bold text-[#4B1C75]">
+                            Circle
+                          </span>
+                        </div>
+
+                        <div className="space-y-2.5">
+                          <div className="rounded-lg bg-[#F8F5FD] border border-[#E8E1EF] px-3 py-2 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-[10.5px] font-medium text-[#756B7D]">Username</div>
+                              <div className="font-mono text-xs sm:text-[13px] font-bold text-[#241B2B] truncate">
+                                {registeredSummary.circleUsername}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleCopyRegText(
+                                  'circle-user',
+                                  registeredSummary.circleUsername,
+                                  'Username Circle'
+                                )
+                              }
+                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#DDC9EB] bg-white text-[#4B1C75] hover:bg-[#F1EAF8] transition-colors cursor-pointer"
+                              title="Salin Username Circle"
+                              aria-label="Salin Username Circle"
+                            >
+                              {copiedRegField === 'circle-user' ? (
+                                <Check className="h-3.5 w-3.5 text-[#16A36A]" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </div>
+
+                          <div className="rounded-lg bg-[#F8F5FD] border border-[#E8E1EF] px-3 py-2 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-[10.5px] font-medium text-[#756B7D]">Password</div>
+                              <div className="font-mono text-xs sm:text-[13px] font-bold text-[#241B2B] truncate">
+                                {showRegisteredCirclePassword
+                                  ? registeredSummary.circlePassword
+                                  : '••••••••'}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setShowRegisteredCirclePassword(prev => !prev)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DDC9EB] bg-white text-[#4B1C75] hover:bg-[#F1EAF8] transition-colors cursor-pointer"
+                                title={
+                                  showRegisteredCirclePassword
+                                    ? 'Sembunyikan Password Circle'
+                                    : 'Tampilkan Password Circle'
+                                }
+                                aria-label={
+                                  showRegisteredCirclePassword
+                                    ? 'Sembunyikan Password Circle'
+                                    : 'Tampilkan Password Circle'
+                                }
+                              >
+                                {showRegisteredCirclePassword ? (
+                                  <EyeOff className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Eye className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleCopyRegText(
+                                    'circle-pass',
+                                    registeredSummary.circlePassword,
+                                    'Password Circle'
+                                  )
+                                }
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DDC9EB] bg-white text-[#4B1C75] hover:bg-[#F1EAF8] transition-colors cursor-pointer"
+                                title="Salin Password Circle"
+                                aria-label="Salin Password Circle"
+                              >
+                                {copiedRegField === 'circle-pass' ? (
+                                  <Check className="h-3.5 w-3.5 text-[#16A36A]" />
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Card Informasi & Akun Facilitator */}
+                      <div className="rounded-xl border border-[#DDC9EB] bg-[#FAF6FE] p-4 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#4B1C75] text-white shrink-0">
+                              <Compass className="h-4 w-4" />
+                            </span>
+                            <div className="min-w-0">
+                              <h3 className="text-xs font-bold text-[#241B2B] truncate">
+                                Akun Facilitator Terdaftar
+                              </h3>
+                              <p className="text-[11px] text-[#4B1C75] font-semibold truncate">
+                                {registeredSummary.facilitatorName}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="rounded-full bg-[#4B1C75] px-2.5 py-0.5 text-[10.5px] font-bold text-white shrink-0">
+                            Facilitator
+                          </span>
+                        </div>
+
+                        <p className="text-[11.5px] text-[#4B1C75] leading-relaxed">
+                          Karyawan ini telah didaftarkan sebagai <strong>Facilitator</strong> Circle Anda. Mohon informasikan akses berikut agar Facilitator mengetahui dan dapat memantau Risalah Circle.
+                        </p>
+
+                        <div className="space-y-2.5">
+                          <div className="rounded-lg bg-white border border-[#E8E1EF] px-3 py-2 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-[10.5px] font-medium text-[#756B7D]">
+                                Username / NIP Facilitator
+                              </div>
+                              <div className="font-mono text-xs sm:text-[13px] font-bold text-[#241B2B] truncate">
+                                {registeredSummary.facilitatorUsername}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleCopyRegText(
+                                  'fac-user',
+                                  registeredSummary.facilitatorUsername,
+                                  'Username Facilitator'
+                                )
+                              }
+                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#DDC9EB] bg-white text-[#4B1C75] hover:bg-[#F1EAF8] transition-colors cursor-pointer"
+                              title="Salin Username Facilitator"
+                              aria-label="Salin Username Facilitator"
+                            >
+                              {copiedRegField === 'fac-user' ? (
+                                <Check className="h-3.5 w-3.5 text-[#16A36A]" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </div>
+
+                          <div className="rounded-lg bg-white border border-[#E8E1EF] px-3 py-2 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-[10.5px] font-medium text-[#756B7D]">
+                                Password Default
+                              </div>
+                              <div className="font-mono text-xs sm:text-[13px] font-bold text-[#241B2B] truncate">
+                                {showRegisteredFacPassword
+                                  ? registeredSummary.facilitatorPassword
+                                  : '••••••••'}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setShowRegisteredFacPassword(prev => !prev)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DDC9EB] bg-white text-[#4B1C75] hover:bg-[#F1EAF8] transition-colors cursor-pointer"
+                                title={
+                                  showRegisteredFacPassword
+                                    ? 'Sembunyikan Password Facilitator'
+                                    : 'Tampilkan Password Facilitator'
+                                }
+                                aria-label={
+                                  showRegisteredFacPassword
+                                    ? 'Sembunyikan Password Facilitator'
+                                    : 'Tampilkan Password Facilitator'
+                                }
+                              >
+                                {showRegisteredFacPassword ? (
+                                  <EyeOff className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Eye className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleCopyRegText(
+                                    'fac-pass',
+                                    registeredSummary.facilitatorPassword,
+                                    'Password Default Facilitator'
+                                  )
+                                }
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DDC9EB] bg-white text-[#4B1C75] hover:bg-[#F1EAF8] transition-colors cursor-pointer"
+                                title="Salin Password Default Facilitator"
+                                aria-label="Salin Password Default Facilitator"
+                              >
+                                {copiedRegField === 'fac-pass' ? (
+                                  <Check className="h-3.5 w-3.5 text-[#16A36A]" />
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                          <span className="text-[10.5px] text-[#756B7D]">
+                            *Jika sudah pernah ganti password, gunakan password terbaru.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const msg = [
+                                `*[Info Pendaftaran QCC – AICON 2027]*`,
+                                ``,
+                                `Yth. Bapak/Ibu *${registeredSummary.facilitatorName}*,`,
+                                `Anda telah didaftarkan sebagai *Facilitator* untuk Circle:`,
+                                `• Nama Circle: *${registeredSummary.circleName}* (${registeredSummary.circleId})`,
+                                `• Departemen: ${selectedDepartemen}`,
+                                ``,
+                                `Silakan masuk melalui menu *Login → Role: Facilitator* menggunakan akun:`,
+                                `• Username / NIP: \`${registeredSummary.facilitatorUsername}\``,
+                                `• Password Default: \`${registeredSummary.facilitatorPassword}\` _(gunakan password terbaru jika sudah pernah diubah)_`,
+                                ``,
+                                `Terima kasih atas bimbingannya.`
+                              ].join('\n');
+                              void handleCopyRegText('fac-wa', msg, 'Pesan info Facilitator');
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#4B1C75] hover:bg-[#3A145D] text-white px-3 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer"
+                          >
+                            {copiedRegField === 'fac-wa' ? (
+                              <Check className="h-3.5 w-3.5" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                            <span>Salin Info ke Facilitator</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
                     {/* Info Callout (Ube Purple) */}
                     <div className="mt-4 rounded-xl bg-[#F1EAF8] border border-[#E8E1EF] p-3 text-xs text-[#4B1C75] flex items-start gap-2 text-left">
                       <Info className="h-4 w-4 text-[#4B1C75] shrink-0 mt-0.5" />
                       <span className="leading-relaxed">
                         <strong>{isGasBackendConfigured() ? 'Catatan:' : 'Catatan Prototipe:'}</strong>{' '}
                         {isGasBackendConfigured()
-                          ? 'Simpan Circle ID dan Participation ID di atas sebagai referensi administrasi konvensi AICON 2027.'
+                          ? 'Simpan Circle ID, Participation ID, serta informasi akun di atas sebagai referensi administrasi konvensi AICON 2027.'
                           : 'Tidak ada klaim koneksi database permanen atau persetujuan komite. Pendaftaran bersifat sementara untuk demonstrasi alur workflow prototipe.'}
                       </span>
                     </div>
@@ -785,8 +1101,14 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                         type="button"
                         onClick={() => {
                           setIsRegisteredSuccess(false);
+                          setShowRegisteredCirclePassword(false);
+                          setShowRegisteredFacPassword(false);
                           setCurrentStage(1);
                           setCircleName('');
+                          setCirclePassword('');
+                          setCirclePasswordConfirm('');
+                          setShowPassword(false);
+                          setShowPasswordConfirm(false);
                           resetAllSelectedEmployees();
                         }}
                         className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#DDC9EB] bg-white hover:bg-[#F8F5FC] text-[#4B1C75] px-5 py-3 text-sm font-semibold transition-colors min-h-[44px]"
@@ -1106,7 +1428,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           <span className="text-[11px] font-medium text-[#756B7D]">Terkonfigurasi Sistem</span>
                         </div>
                         <p className="mt-1.5 text-[11.5px] text-[#756B7D]">
-                          Periode dan kode akan terisi otomatis sesuai periode yang sedang aktif.
+                          Periode dan kode otomatis menyesuaikan pilihan <strong>Periode QCC</strong> di bawah.
                         </p>
                       </div>
 
@@ -1161,40 +1483,92 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                         </p>
                       </div>
 
-                      {/* 2b. Password Akun Circle */}
+                      {/* 2b. Password Akun Circle + Konfirmasi Password */}
                       <div>
-                        <label htmlFor="circle-password-input" className="block text-xs sm:text-[13px] font-bold text-[#241B2B] mb-1.5">
-                          Password Akun Circle <span className="text-[#DC4C5A]">*</span>
-                        </label>
-                        <div className="relative">
-                          <input
-                            id="circle-password-input"
-                            type={showPassword ? 'text' : 'password'}
-                            required
-                            value={circlePassword}
-                            onChange={(e) => setCirclePassword(e.target.value)}
-                            placeholder="Masukkan password untuk login workspace circle"
-                            className={`w-full rounded-xl border py-2.5 sm:py-3 pl-4 pr-11 text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 ${
-                              attemptedStage1Submit && !circlePassword.trim()
-                                ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
-                                : 'border-[#E8E1EF] bg-white focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
-                            }`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword(prev => !prev)}
-                            className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#756B7D] hover:text-[#4B1C75] focus:outline-none"
-                            title={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                          >
-                            {showPassword ? <EyeOff className="h-4.5 w-4.5" /> : <Eye className="h-4.5 w-4.5" />}
-                          </button>
-                        </div>
-                        {attemptedStage1Submit && !circlePassword.trim() && (
-                          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#DC4C5A] font-medium">
-                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                            <span>Password Circle wajib diisi.</span>
+                        <div className="space-y-4">
+                          <div>
+                            <label htmlFor="circle-password-input" className="block text-xs sm:text-[13px] font-bold text-[#241B2B] mb-1.5">
+                              Password Akun Circle <span className="text-[#DC4C5A]">*</span>
+                            </label>
+                            <div className="relative">
+                              <input
+                                id="circle-password-input"
+                                type={showPassword ? 'text' : 'password'}
+                                required
+                                value={circlePassword}
+                                onChange={(e) => setCirclePassword(e.target.value)}
+                                placeholder="Masukkan password login circle"
+                                className={`w-full rounded-xl border py-2.5 sm:py-3 pl-4 pr-11 text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 ${
+                                  attemptedStage1Submit && !circlePassword.trim()
+                                    ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
+                                    : 'border-[#E8E1EF] bg-white focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
+                                }`}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowPassword(prev => !prev)}
+                                className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#756B7D] hover:text-[#4B1C75] focus:outline-none cursor-pointer"
+                                title={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                              >
+                                {showPassword ? <EyeOff className="h-4.5 w-4.5" /> : <Eye className="h-4.5 w-4.5" />}
+                              </button>
+                            </div>
+                            {attemptedStage1Submit && !circlePassword.trim() && (
+                              <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#DC4C5A] font-medium">
+                                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                <span>Password Circle wajib diisi.</span>
+                              </div>
+                            )}
                           </div>
-                        )}
+
+                          <div>
+                            <label htmlFor="circle-password-confirm-input" className="block text-xs sm:text-[13px] font-bold text-[#241B2B] mb-1.5">
+                              Konfirmasi Password <span className="text-[#DC4C5A]">*</span>
+                            </label>
+                            <div className="relative">
+                              <input
+                                id="circle-password-confirm-input"
+                                type={showPasswordConfirm ? 'text' : 'password'}
+                                required
+                                value={circlePasswordConfirm}
+                                onChange={(e) => setCirclePasswordConfirm(e.target.value)}
+                                placeholder="Ulangi password login circle"
+                                className={`w-full rounded-xl border py-2.5 sm:py-3 pl-4 pr-11 text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 ${
+                                  (circlePasswordConfirm && circlePassword !== circlePasswordConfirm) ||
+                                  (attemptedStage1Submit && (!circlePasswordConfirm.trim() || circlePassword !== circlePasswordConfirm))
+                                    ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
+                                    : circlePasswordConfirm && circlePassword === circlePasswordConfirm
+                                    ? 'border-[#16A36A] bg-[#E6F8EE]/30 focus:border-[#16A36A] focus:ring-[#16A36A]/20'
+                                    : 'border-[#E8E1EF] bg-white focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
+                                }`}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowPasswordConfirm(prev => !prev)}
+                                className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#756B7D] hover:text-[#4B1C75] focus:outline-none cursor-pointer"
+                                title={showPasswordConfirm ? 'Sembunyikan konfirmasi password' : 'Tampilkan konfirmasi password'}
+                              >
+                                {showPasswordConfirm ? <EyeOff className="h-4.5 w-4.5" /> : <Eye className="h-4.5 w-4.5" />}
+                              </button>
+                            </div>
+                            {circlePasswordConfirm && circlePassword === circlePasswordConfirm ? (
+                              <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#16A36A] font-medium">
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                <span>Password cocok.</span>
+                              </div>
+                            ) : circlePasswordConfirm && circlePassword !== circlePasswordConfirm ? (
+                              <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#DC4C5A] font-medium">
+                                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                <span>Konfirmasi password tidak sama.</span>
+                              </div>
+                            ) : attemptedStage1Submit && !circlePasswordConfirm.trim() ? (
+                              <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#DC4C5A] font-medium">
+                                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                <span>Konfirmasi password wajib diisi.</span>
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
                         <p className="mt-1.5 text-[11.5px] text-[#756B7D]">
                           Password ini akan digunakan oleh anggota circle untuk masuk ke Dashboard Circle Workspace.
                         </p>
@@ -1659,75 +2033,45 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                       )}
                     </div>
 
-                    {/* 5. Kontak Resmi Circle */}
+                    {/* 5. Kontak Facilitator (Email dihapus, diganti Nomor WhatsApp/Telepon Facilitator) */}
                     <div className="rounded-2xl border border-[#E8E1EF] bg-white p-5 sm:p-6">
                       <div className="flex items-center gap-2 mb-4 pb-3 border-b border-[#E8E1EF]">
-                        <Mail className="h-4 w-4 text-[#4B1C75]" />
+                        <Phone className="h-4 w-4 text-[#4B1C75]" />
                         <h2 className="text-sm sm:text-base font-bold text-[#241B2B] font-heading">
-                          Informasi Kontak Circle
+                          Informasi Kontak Facilitator
                         </h2>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label htmlFor="reg-contact-email" className="block text-xs font-bold text-[#241B2B] mb-1.5">
-                            Email Resmi Circle <span className="text-[#DC4C5A]">*</span>
-                          </label>
-                          <div className="relative">
-                            <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#756B7D]" />
-                            <input
-                              id="reg-contact-email"
-                              type="email"
-                              required
-                              value={contactEmail}
-                              onChange={(e) => setContactEmail(e.target.value)}
-                              placeholder="contoh: qcc@company.com"
-                              className={`w-full rounded-xl border bg-white py-2.5 pl-10 pr-3.5 text-xs sm:text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 ${
-                                attemptedStage2Submit && (!contactEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim()))
-                                  ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
-                                  : 'border-[#E8E1EF] focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
-                              }`}
-                            />
-                          </div>
-                          {attemptedStage2Submit && (!contactEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) ? (
-                            <p className="mt-1 text-xs text-[#DC4C5A] font-medium flex items-center gap-1">
-                              <AlertCircle className="h-3 w-3 shrink-0" />
-                              <span>Email resmi Circle wajib diisi dengan alamat email yang valid.</span>
-                            </p>
-                          ) : (
-                            <p className="mt-1 text-[11px] text-[#756B7D]">Untuk notifikasi jadwal konvensi & evaluasi.</p>
-                          )}
+                      <div>
+                        <label htmlFor="reg-contact-phone" className="block text-xs font-bold text-[#241B2B] mb-1.5">
+                          Nomor WhatsApp / Telepon Facilitator <span className="text-[#DC4C5A]">*</span>
+                        </label>
+                        <div className="relative">
+                          <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#756B7D]" />
+                          <input
+                            id="reg-contact-phone"
+                            type="tel"
+                            required
+                            value={contactPhone}
+                            onChange={(e) => setContactPhone(e.target.value)}
+                            placeholder="contoh: 0812-3456-7890"
+                            className={`w-full rounded-xl border bg-white py-2.5 pl-10 pr-3.5 text-xs sm:text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 ${
+                              attemptedStage2Submit && (!contactPhone.trim() || !/^[0-9+\-\s()]{8,20}$/.test(contactPhone.trim()))
+                                ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
+                                : 'border-[#E8E1EF] focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
+                            }`}
+                          />
                         </div>
-
-                        <div>
-                          <label htmlFor="reg-contact-phone" className="block text-xs font-bold text-[#241B2B] mb-1.5">
-                            Nomor WhatsApp / Telepon <span className="text-[#DC4C5A]">*</span>
-                          </label>
-                          <div className="relative">
-                            <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#756B7D]" />
-                            <input
-                              id="reg-contact-phone"
-                              type="tel"
-                              required
-                              value={contactPhone}
-                              onChange={(e) => setContactPhone(e.target.value)}
-                              placeholder="contoh: 0812-3456-7890"
-                              className={`w-full rounded-xl border bg-white py-2.5 pl-10 pr-3.5 text-xs sm:text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 ${
-                                attemptedStage2Submit && (!contactPhone.trim() || !/^[0-9+\-\s()]{8,20}$/.test(contactPhone.trim()))
-                                  ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
-                                  : 'border-[#E8E1EF] focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
-                              }`}
-                            />
-                          </div>
-                          {attemptedStage2Submit && (!contactPhone.trim() || !/^[0-9+\-\s()]{8,20}$/.test(contactPhone.trim())) ? (
-                            <p className="mt-1 text-xs text-[#DC4C5A] font-medium flex items-center gap-1">
-                              <AlertCircle className="h-3 w-3 shrink-0" />
-                              <span>Nomor WhatsApp/Telepon Circle wajib diisi minimal 8 digit angka.</span>
-                            </p>
-                          ) : (
-                            <p className="mt-1 text-[11px] text-[#756B7D]">Nomor kontak PIC Circle (minimal 8 digit).</p>
-                          )}
-                        </div>
+                        {attemptedStage2Submit && (!contactPhone.trim() || !/^[0-9+\-\s()]{8,20}$/.test(contactPhone.trim())) ? (
+                          <p className="mt-1 text-xs text-[#DC4C5A] font-medium flex items-center gap-1">
+                            <AlertCircle className="h-3 w-3 shrink-0" />
+                            <span>Nomor WhatsApp/Telepon Facilitator wajib diisi minimal 8 digit angka.</span>
+                          </p>
+                        ) : (
+                          <p className="mt-1 text-[11px] text-[#756B7D]">
+                            Nomor WhatsApp aktif Facilitator untuk notifikasi &amp; pengingat koordinasi (minimal 8 digit).
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -1961,9 +2305,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                             <span>Kontak Circle</span>
                           </div>
                           <p className="text-[#756B7D] break-all sm:break-normal">
-                            Email: <strong className="text-[#241B2B]">{contactEmail || '-'}</strong>
-                            <span className="mx-2 text-[#DDC9EB]">|</span>
-                            Telp/WA: <strong className="text-[#241B2B]">{contactPhone || '-'}</strong>
+                            WhatsApp / Telp Facilitator: <strong className="text-[#241B2B]">{contactPhone || '-'}</strong>
                           </p>
                         </div>
                         <button

@@ -93,7 +93,7 @@ const PROGRAM_TIMELINE_STAGES: ProgramTimelineStage[] = [
     num: '2',
     title: 'Risalah 8-Step',
     subtitle: 'Penyusunan Risalah',
-    description: 'Susun dan unggah dokumen Risalah 8-Step PDCA (format PDF atau PPT) secara bertahap.',
+    description: 'Susun dan unggah dokumen Risalah 8-Step PDCA (format PDF) secara bertahap.',
     targetTab: 'risalah'
   },
   {
