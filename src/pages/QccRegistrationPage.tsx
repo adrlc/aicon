@@ -65,14 +65,19 @@ interface QccRegistrationPageProps {
   }) => void;
 }
 
+const REGISTRATION_DRAFT_STORAGE_KEY = 'aicon_qcc_registration_draft_v1';
+
 interface SavedDraft {
   id: string;
   savedAt: string;
   circleName: string;
   circlePassword: string;
+  circlePasswordConfirm?: string;
+  selectedPeriode?: 'Periode 1' | 'Periode 2';
   selectedDivisi: string;
   selectedSubDivisi: string;
   selectedDepartemen: string;
+  currentStage?: RegistrationStage;
   periodConfig: QccPeriodConfig;
   leader: Employee | null;
   facilitator: Employee | null;
@@ -475,16 +480,59 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
     }
   };
 
-  // Draft Preservation & Saving Handler
+  // Restore saved draft from localStorage on mount so refreshing the page never loses draft data
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(REGISTRATION_DRAFT_STORAGE_KEY);
+      if (!raw) return;
+      const draft = JSON.parse(raw) as Partial<SavedDraft>;
+      if (!draft || typeof draft !== 'object') return;
+      if (typeof draft.circleName === 'string') setCircleName(draft.circleName);
+      if (typeof draft.circlePassword === 'string') {
+        setCirclePassword(draft.circlePassword);
+        setCirclePasswordConfirm(
+          typeof draft.circlePasswordConfirm === 'string'
+            ? draft.circlePasswordConfirm
+            : draft.circlePassword
+        );
+      }
+      if (draft.selectedPeriode === 'Periode 1' || draft.selectedPeriode === 'Periode 2') {
+        setSelectedPeriode(draft.selectedPeriode);
+      }
+      if (typeof draft.selectedDivisi === 'string') setSelectedDivisi(draft.selectedDivisi);
+      if (typeof draft.selectedSubDivisi === 'string') setSelectedSubDivisi(draft.selectedSubDivisi);
+      if (typeof draft.selectedDepartemen === 'string') setSelectedDepartemen(draft.selectedDepartemen);
+      if (draft.leader) setLeader(draft.leader);
+      if (draft.facilitator) setFacilitator(draft.facilitator);
+      if (Array.isArray(draft.members)) setMembers(draft.members);
+      if (typeof draft.contactPhone === 'string') setContactPhone(draft.contactPhone);
+      if (draft.currentStage === 1 || draft.currentStage === 2 || draft.currentStage === 3) {
+        setCurrentStage(draft.currentStage);
+      }
+      setSavedDraft(draft as SavedDraft);
+      showToast(
+        `Draft pendaftaran tersimpan${draft.savedAt ? ` (${draft.savedAt})` : ''} berhasil dipulihkan.`,
+        'info'
+      );
+    } catch {
+      // Ignore malformed draft
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Draft Preservation & Saving Handler (persisted in localStorage)
   const handleSaveDraft = () => {
     const draftData: SavedDraft = {
       id: `DRAFT-${Date.now()}`,
       savedAt: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
       circleName,
       circlePassword,
+      circlePasswordConfirm,
+      selectedPeriode,
       selectedDivisi,
       selectedSubDivisi,
       selectedDepartemen,
+      currentStage,
       periodConfig: effectivePeriod,
       leader,
       facilitator,
@@ -493,8 +541,16 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       contactPhone
     };
 
+    try {
+      localStorage.setItem(REGISTRATION_DRAFT_STORAGE_KEY, JSON.stringify(draftData));
+    } catch {
+      // Ignore storage quota errors
+    }
     setSavedDraft(draftData);
-    showToast(`Draft tersimpan sementara pukul ${draftData.savedAt}. Data belum tersimpan permanen.`, 'info');
+    showToast(
+      `Draft tersimpan di browser pukul ${draftData.savedAt}. Data tetap aman meski halaman di-refresh.`,
+      'success'
+    );
   };
 
   // --- Stage 1 Validation ---
@@ -710,6 +766,12 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       setShowRegisteredFacPassword(false);
       setRegisteredSummary(summaryPayload);
       setRegisteredCircleNames(prev => [...prev, circleName.trim()]);
+      try {
+        localStorage.removeItem(REGISTRATION_DRAFT_STORAGE_KEY);
+      } catch {
+        // Ignore
+      }
+      setSavedDraft(null);
       setIsRegisteredSuccess(true);
 
       showToast(
