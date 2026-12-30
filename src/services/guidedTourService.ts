@@ -22,6 +22,78 @@ interface MemorySessionState {
 
 let memorySession: MemorySessionState | null = null;
 let inflightSessionPromise: Promise<MemorySessionState | null> | null = null;
+let localWorkspaceApiUnavailable = false;
+
+export function isLocalWorkspaceApiUnavailable(): boolean {
+  return localWorkspaceApiUnavailable;
+}
+
+const LOCAL_TOUR_STORAGE_PREFIX = 'aicon_guided_tour_v1:';
+
+function getLocalTourStorageKey(
+  user: CircleUser,
+  workspaceId: GuidedTourWorkspaceId,
+  tourVersion: string
+): string {
+  const uid = String(user.userId || user.username || 'guest').trim();
+  return `${LOCAL_TOUR_STORAGE_PREFIX}${uid}:${workspaceId}:${tourVersion}`;
+}
+
+function readLocalGuidedTourRecord(
+  user: CircleUser,
+  workspaceId: GuidedTourWorkspaceId,
+  tourVersion: string
+): GuidedTourOnboardingRecord {
+  const uid = String(user.userId || user.username || 'guest').trim();
+  const now = new Date().toISOString();
+  const fallback: GuidedTourOnboardingRecord = {
+    id: `local-${uid}-${workspaceId}-${tourVersion}`,
+    user_id: uid,
+    workspace_id: workspaceId,
+    tour_version: tourVersion,
+    status: 'Not Started',
+    started_at: null,
+    completed_at: null,
+    skipped_at: null,
+    updated_at: now
+  };
+  try {
+    const raw = localStorage.getItem(getLocalTourStorageKey(user, workspaceId, tourVersion));
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<GuidedTourOnboardingRecord>;
+    if (parsed && parsed.status) {
+      return { ...fallback, ...parsed };
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return fallback;
+}
+
+function writeLocalGuidedTourRecord(
+  user: CircleUser,
+  workspaceId: GuidedTourWorkspaceId,
+  tourVersion: string,
+  status: GuidedTourPersistableStatus
+): { record: GuidedTourOnboardingRecord; idempotent: boolean } {
+  const existing = readLocalGuidedTourRecord(user, workspaceId, tourVersion);
+  const idempotent = existing.status === status;
+  const now = new Date().toISOString();
+  const next: GuidedTourOnboardingRecord = {
+    ...existing,
+    status,
+    started_at: existing.started_at || now,
+    completed_at: status === 'Completed' ? existing.completed_at || now : existing.completed_at,
+    skipped_at: status === 'Skipped' ? existing.skipped_at || now : existing.skipped_at,
+    updated_at: now
+  };
+  try {
+    localStorage.setItem(getLocalTourStorageKey(user, workspaceId, tourVersion), JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return { record: next, idempotent };
+}
 
 function buildUserSessionCacheKey(user: CircleUser): string {
   return [
@@ -52,6 +124,10 @@ function buildGuidedTourAuthHeaders(workspaceToken: string): Record<string, stri
 export async function ensureWorkspaceSessionToken(
   user: CircleUser
 ): Promise<MemorySessionState | null> {
+  if (localWorkspaceApiUnavailable) {
+    return null;
+  }
+
   const key = buildUserSessionCacheKey(user);
   if (memorySession && memorySession.cacheKey === key) {
     return memorySession;
@@ -81,12 +157,18 @@ export async function ensureWorkspaceSessionToken(
         })
       });
 
+      if (res.status === 404 || res.status === 405) {
+        localWorkspaceApiUnavailable = true;
+        return null;
+      }
+
       if (!res.ok) {
         return null;
       }
 
       const ct = (res.headers.get('content-type') || '').toLowerCase();
       if (!ct.includes('application/json')) {
+        localWorkspaceApiUnavailable = true;
         return null;
       }
 
@@ -137,7 +219,18 @@ export async function fetchGuidedTourStatus(params: {
 > {
   const session = await ensureWorkspaceSessionToken(params.user);
   if (!session) {
-    return { ok: false, error: 'Gagal memverifikasi sesi onboarding dari server.' };
+    // Graceful Static-SPA fallback (e.g. Vercel deployment without Express server.ts)
+    const record = readLocalGuidedTourRecord(
+      params.user,
+      params.workspaceId,
+      params.tourVersion
+    );
+    return {
+      ok: true,
+      record,
+      replayMode: false,
+      replayCycleId: null
+    };
   }
 
   if (!session.authorizedWorkspaces.includes(params.workspaceId)) {
@@ -223,9 +316,19 @@ export async function saveGuidedTourStatus(params: {
 
   const session = await ensureWorkspaceSessionToken(params.user);
   if (!session) {
+    // Graceful Static-SPA fallback (e.g. Vercel deployment without Express server.ts)
+    const { record, idempotent } = writeLocalGuidedTourRecord(
+      params.user,
+      params.workspaceId,
+      params.tourVersion,
+      params.status
+    );
     return {
-      ok: false,
-      error: 'Gagal memverifikasi sesi ke server. Silakan coba lagi.'
+      ok: true,
+      record,
+      idempotent,
+      replayMode: false,
+      replayCycleId: null
     };
   }
 

@@ -22,6 +22,10 @@ import {
   clearWorkspaceSessionToken,
   ensureWorkspaceSessionToken
 } from './guidedTourService';
+import {
+  INITIAL_FAQ_CATEGORIES,
+  INITIAL_FAQ_RECORDS
+} from '../../server/faqSeedData';
 
 export interface FaqServiceResult<T> {
   ok: boolean;
@@ -92,6 +96,91 @@ async function parseJsonSafe<T>(res: Response): Promise<T | null> {
   }
 }
 
+function queryStaticFallbackFaqs(params: {
+  workspaceId: FaqWorkspaceId;
+  query?: string;
+  categoryId?: string | null;
+}): WorkspaceFaqQueryResponse {
+  const now = new Date().toISOString();
+  const categories: FaqCategory[] = INITIAL_FAQ_CATEGORIES.filter(
+    c => c.workspace_id === params.workspaceId
+  )
+    .sort((a, b) => a.display_order - b.display_order)
+    .map(c => ({
+      ...c,
+      status: 'active',
+      created_at: now,
+      updated_at: now
+    }));
+
+  const categoryMap = new Map(categories.map(c => [c.id, c.name]));
+  const trimmedQ = String(params.query || '').trim();
+  const qLower = trimmedQ.toLowerCase();
+  const tokens = qLower.split(/\s+/).filter(Boolean);
+  const selectedCategoryId = params.categoryId || null;
+
+  const items = INITIAL_FAQ_RECORDS.filter(rec => rec.status === 'Published')
+    .map(rec => {
+      const mapping = rec.mappings.find(m => m.workspace_id === params.workspaceId);
+      if (!mapping) return null;
+      if (selectedCategoryId && mapping.category_id !== selectedCategoryId) return null;
+
+      const catName = categoryMap.get(mapping.category_id) || 'Panduan Umum';
+      let score = 0;
+      if (tokens.length > 0) {
+        const qText = rec.question.toLowerCase();
+        const aText = rec.answer.toLowerCase();
+        const kwText = [...rec.search_keywords, ...rec.synonyms, ...rec.tags, catName]
+          .join(' ')
+          .toLowerCase();
+
+        const allMatched = tokens.every(
+          tok => qText.includes(tok) || aText.includes(tok) || kwText.includes(tok)
+        );
+        if (!allMatched) return null;
+        if (qText.includes(qLower)) score += 10;
+        if (kwText.includes(qLower)) score += 5;
+        if (aText.includes(qLower)) score += 2;
+      }
+
+      return {
+        id: rec.id,
+        question: rec.question,
+        answer: rec.answer,
+        question_type: rec.question_type,
+        tags: rec.tags,
+        media: rec.media,
+        workspace_id: params.workspaceId,
+        category_id: mapping.category_id,
+        category_name: catName,
+        display_order: mapping.display_order,
+        content_version: rec.content_version,
+        last_reviewed_at: rec.last_reviewed_at,
+        source_reference: rec.source_reference,
+        relevance_score: score
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+    .sort((a, b) => {
+      if (tokens.length > 0 && (b.relevance_score || 0) !== (a.relevance_score || 0)) {
+        return (b.relevance_score || 0) - (a.relevance_score || 0);
+      }
+      return a.display_order - b.display_order;
+    });
+
+  return {
+    workspace_id: params.workspaceId,
+    query: trimmedQ,
+    selected_category_id: selectedCategoryId,
+    is_search_mode: Boolean(trimmedQ),
+    total_results: items.length,
+    categories,
+    items,
+    can_manage_faq: false,
+    governance_roles: []
+  };
+}
+
 // =============================================================================
 // WORKSPACE USER FAQ READER API (Read-Only, Workspace-Scoped)
 // =============================================================================
@@ -105,9 +194,14 @@ export async function fetchWorkspaceFaqs(params: {
 }): Promise<FaqServiceResult<WorkspaceFaqQueryResponse>> {
   const session = await ensureWorkspaceSessionToken(params.user);
   if (!session) {
+    // Graceful Static-SPA fallback (e.g. Vercel deployment without Express server.ts)
     return {
-      ok: false,
-      error: 'Gagal memverifikasi sesi akun Anda. Silakan muat ulang atau coba lagi.'
+      ok: true,
+      data: queryStaticFallbackFaqs({
+        workspaceId: params.workspaceId,
+        query: params.query,
+        categoryId: params.categoryId
+      })
     };
   }
 
@@ -149,7 +243,18 @@ export async function fetchWorkspaceFaqs(params: {
       };
     }
 
-    if (!res.ok || !payload?.ok || !payload.data) {
+    if (res.status === 404 || res.status === 405 || !payload) {
+      return {
+        ok: true,
+        data: queryStaticFallbackFaqs({
+          workspaceId: params.workspaceId,
+          query: params.query,
+          categoryId: params.categoryId
+        })
+      };
+    }
+
+    if (!res.ok || !payload.ok || !payload.data) {
       return {
         ok: false,
         error: payload?.error || 'Gagal memuat daftar Panduan Pengguna dari server.'
@@ -162,8 +267,12 @@ export async function fetchWorkspaceFaqs(params: {
       return { ok: false, error: 'ABORTED' };
     }
     return {
-      ok: false,
-      error: 'Koneksi ke server terputus saat memuat Panduan Pengguna. Silakan coba lagi.'
+      ok: true,
+      data: queryStaticFallbackFaqs({
+        workspaceId: params.workspaceId,
+        query: params.query,
+        categoryId: params.categoryId
+      })
     };
   }
 }
