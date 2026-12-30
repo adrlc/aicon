@@ -2528,24 +2528,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
             </>
           )}
 
-          {/* Prototype Simulator Footnote (Unobtrusive) */}
+          {/* Clean Production Footnote */}
           <div className="mt-12 pt-4 border-t border-[#E8E1EF] flex items-center justify-between text-[11px] text-[#756B7D] flex-wrap gap-2">
-            <span>AICON Quality Management System · Prototipe Frontend</span>
-            <div className="flex items-center gap-2">
-              <span>Simulasi Periode Ditutup:</span>
-              <button
-                type="button"
-                onClick={() => setSimulateClosedPeriod(prev => !prev)}
-                className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
-                  simulateClosedPeriod
-                    ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-                title="Beralih ke status periode ditutup untuk memverifikasi penolakan kirim dan penyimpanan draft"
-              >
-                {simulateClosedPeriod ? 'Aktif (CLOSED)' : 'Nonaktif (OPEN)'}
-              </button>
-            </div>
+            <span>AICON 2027 · ADR Innovation Convention</span>
+            <span>Sistem Pendaftaran QCC</span>
           </div>
         </div>
       </main>
