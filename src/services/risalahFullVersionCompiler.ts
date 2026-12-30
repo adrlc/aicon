@@ -531,11 +531,18 @@ async function tryFetchViaGasBackend(
   const explicitStatus = normalizeStatusFromBackend(res.data?.accessStatus);
 
   // If the deployed GAS script has not yet been redeployed with drive.getEvidenceContent,
-  // or returned a non-JSON HTML/network error, fallback seamlessly to our server-side Drive proxy!
-  const isUndeployedGasAction =
-    lowerErr.includes('unknown action') ||
-    lowerErr.includes('respon tidak valid') ||
-    lowerErr.includes('gagal terhubung');
+  // timed out, or returned a non-JSON HTML/network error, fallback seamlessly to our server-side Drive proxy!
+  const isUndeployedOrTransientGas =
+    !explicitStatus &&
+    (lowerErr.includes('unknown action') ||
+      lowerErr.includes('respon tidak valid') ||
+      lowerErr.includes('gagal terhubung') ||
+      lowerErr.includes('melebihi batas waktu') ||
+      lowerErr.includes('timeout') ||
+      lowerErr.includes('timed out') ||
+      lowerErr.includes('abort') ||
+      lowerErr.includes('sedang sibuk') ||
+      lowerErr.includes('failed to fetch'));
 
   const status = explicitStatus || classifyErrorMessage(errText);
   return {
@@ -550,7 +557,7 @@ async function tryFetchViaGasBackend(
         sourceChannel: 'GAS_DRIVE_API'
       })
     },
-    shouldFallbackToServerProxy: isUndeployedGasAction
+    shouldFallbackToServerProxy: isUndeployedOrTransientGas
   };
 }
 

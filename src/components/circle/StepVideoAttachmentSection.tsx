@@ -6,12 +6,10 @@ import {
   ExternalLink,
   Info,
   Loader2,
-  Play,
   RefreshCw,
   Trash2,
   Upload,
-  Video,
-  X
+  Video
 } from 'lucide-react';
 import {
   gasDeleteStepVideo,
@@ -261,157 +259,6 @@ export function syncStepVideoCacheFromCloud(
   return cloudMap;
 }
 
-export interface StepVideoPlayerModalProps {
-  isOpen: boolean;
-  stepNumber: number;
-  fileName: string;
-  description?: string;
-  watchUrl?: string;
-  embedUrl?: string;
-  fileId?: string;
-  localBlobUrl?: string;
-  onClose: () => void;
-}
-
-/**
- * Shared Circle-compatible in-app video player modal used across all 4 workspaces
- * (Circle, Facilitator, Business Unit Committee, Central Committee HC) for both
- * Individual Step Preview and Risalah Full Version Preview.
- * - Uses native <video controls> for local blob: URLs and Google Drive /preview iframe for Drive files.
- * - Never forces browser file download (never uses export=download).
- */
-export const StepVideoPlayerModal: React.FC<StepVideoPlayerModalProps> = ({
-  isOpen,
-  stepNumber,
-  fileName,
-  description,
-  watchUrl,
-  embedUrl,
-  fileId,
-  localBlobUrl,
-  onClose
-}) => {
-  useEffect(() => {
-    if (!isOpen || typeof window === 'undefined') return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKey, true);
-    return () => window.removeEventListener('keydown', handleKey, true);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
-
-  const safeLocalBlob = sanitizeSafePlayerUrl(localBlobUrl);
-  const safeWatchUrl = buildDriveWatchUrl(fileId, watchUrl);
-  const isBlobWatch = Boolean(safeWatchUrl && safeWatchUrl.startsWith('blob:'));
-  const videoTagSrc = safeLocalBlob || (isBlobWatch ? safeWatchUrl : undefined);
-  const iframeEmbedSrc = !videoTagSrc
-    ? sanitizeSafePlayerUrl(embedUrl) || buildDrivePreviewUrl(fileId, safeWatchUrl)
-    : undefined;
-  const externalDriveHref =
-    safeWatchUrl && !safeWatchUrl.startsWith('blob:') ? safeWatchUrl : undefined;
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Pemutar Video Pendukung Step ${stepNumber}`}
-      data-testid="step-video-player-modal"
-      className="fixed inset-0 z-[75] flex items-center justify-center bg-[#241B2B]/70 backdrop-blur-[1px] p-3 sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-3xl overflow-hidden rounded-2xl border border-[#E8E1EF] bg-white shadow-2xl"
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-3 border-b border-[#E8E1EF] bg-[#F8F5FD] px-4 sm:px-5 py-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Video className="h-4 w-4 text-[#4B1C75] shrink-0" aria-hidden="true" />
-            <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-bold text-[#241B2B] truncate">
-                Video Pendukung — Step {stepNumber}
-              </div>
-              <div className="text-[11px] text-[#756B7D] truncate" title={fileName}>
-                {fileName}
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {externalDriveHref && (
-              <a
-                href={externalDriveHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-video-external-link={`STEP_${stepNumber}`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#DDC9EB] bg-white hover:bg-[#F1EAF8] px-2.5 py-1.5 text-[11px] font-semibold text-[#4B1C75] transition-colors"
-              >
-                <span>Buka di Google Drive</span>
-                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg p-1.5 text-[#756B7D] hover:bg-[#EFE7F7] hover:text-[#241B2B] cursor-pointer"
-              aria-label="Tutup Pemutar Video"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-        </div>
-
-        <div className="bg-[#1A1025] aspect-video w-full flex items-center justify-center">
-          {videoTagSrc ? (
-            <video
-              src={videoTagSrc}
-              controls
-              autoPlay
-              data-testid="step-video-html5-player"
-              className="h-full w-full object-contain"
-            />
-          ) : iframeEmbedSrc ? (
-            <iframe
-              title={`Video Pendukung Step ${stepNumber}`}
-              src={iframeEmbedSrc}
-              data-testid="step-video-drive-iframe"
-              allow="autoplay; encrypted-media; fullscreen"
-              allowFullScreen
-              className="h-full w-full border-0"
-            />
-          ) : (
-            <div className="text-center text-white/85 px-6 space-y-3">
-              <p className="text-sm font-semibold">
-                Pratinjau video langsung tidak tersedia di browser.
-              </p>
-              {externalDriveHref && (
-                <a
-                  href={externalDriveHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] px-4 py-2 text-xs font-bold text-white"
-                >
-                  <span>Tonton Video di Google Drive</span>
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                </a>
-              )}
-            </div>
-          )}
-        </div>
-
-        {description && (
-          <div className="border-t border-[#E8E1EF] bg-white px-4 sm:px-5 py-2.5 text-xs text-[#5E4B73]">
-            {description}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
 export interface StepSupportingVideoReadOnlyCardProps {
   stepNumber: number;
   video?: ReadOnlyStepVideoItem | null;
@@ -426,8 +273,9 @@ export interface StepSupportingVideoReadOnlyCardProps {
 /**
  * Pure Read-Only Supporting Video Card for non-Circle workspaces
  * (Facilitator Workspace, Business Unit Committee Dev Preview, Central Committee HC Dev Preview).
- * - Renders ONLY preview/playback controls (ZERO file inputs, upload, replace, or delete controls).
- * - Isolated error handling so failed video metadata/playback never disrupts Step PDF or other Steps.
+ * - Renders metadata and external Google Drive watch link only (ZERO in-app video playback,
+ *   file inputs, upload, replace, or delete controls).
+ * - Isolated error handling so failed video metadata never disrupts Step PDF or other Steps.
  */
 export const StepSupportingVideoReadOnlyCard: React.FC<StepSupportingVideoReadOnlyCardProps> = ({
   stepNumber,
@@ -439,8 +287,6 @@ export const StepSupportingVideoReadOnlyCard: React.FC<StepSupportingVideoReadOn
   onRetry,
   compact = false
 }) => {
-  const [playerOpen, setPlayerOpen] = useState(false);
-
   if (accessDenied || video?.accessDenied) {
     return (
       <div
@@ -502,9 +348,8 @@ export const StepSupportingVideoReadOnlyCard: React.FC<StepSupportingVideoReadOn
   if (!video) return null;
 
   const safeWatchUrl = buildDriveWatchUrl(video.fileId, video.watchUrl);
-  const safeEmbedUrl =
-    sanitizeSafePlayerUrl(video.embedUrl) || buildDrivePreviewUrl(video.fileId, safeWatchUrl);
-  const hasPlayableSource = Boolean(safeWatchUrl || safeEmbedUrl);
+  const externalDriveHref =
+    safeWatchUrl && !safeWatchUrl.startsWith('blob:') ? safeWatchUrl : undefined;
 
   return (
     <div
@@ -529,19 +374,14 @@ export const StepSupportingVideoReadOnlyCard: React.FC<StepSupportingVideoReadOn
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-[#E8E1EF] bg-white p-2.5 sm:p-3">
         <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            disabled={!hasPlayableSource}
-            onClick={() => setPlayerOpen(true)}
-            aria-label={`Tonton Video Pendukung Step ${stepNumber}`}
+          <div
+            aria-hidden="true"
             className={`${
-              compact ? 'h-11 w-16' : 'h-12 w-20'
-            } rounded-lg bg-gradient-to-br from-[#32114E] to-[#6B2BA6] flex items-center justify-center shrink-0 hover:opacity-95 disabled:opacity-50 transition-opacity cursor-pointer`}
+              compact ? 'h-10 w-10' : 'h-11 w-11'
+            } rounded-lg bg-[#EFE5FA] text-[#4B1C75] flex items-center justify-center shrink-0`}
           >
-            <span className="h-7 w-7 rounded-full bg-white/95 text-[#4B1C75] flex items-center justify-center">
-              <Play className="h-3.5 w-3.5 fill-current ml-0.5" aria-hidden="true" />
-            </span>
-          </button>
+            <Video className="h-5 w-5" aria-hidden="true" />
+          </div>
 
           <div className="min-w-0 flex-1">
             <div
@@ -573,42 +413,20 @@ export const StepSupportingVideoReadOnlyCard: React.FC<StepSupportingVideoReadOn
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {hasPlayableSource && (
-            <button
-              type="button"
-              data-step-video-play-btn={stepNumber}
-              onClick={() => setPlayerOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#4B1C75] hover:bg-[#3A145D] text-white px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
-            >
-              <Play className="h-3 w-3 fill-current" aria-hidden="true" />
-              <span>Tonton Video</span>
-            </button>
-          )}
-          {safeWatchUrl && !safeWatchUrl.startsWith('blob:') && (
+          {externalDriveHref && (
             <a
-              href={safeWatchUrl}
+              href={externalDriveHref}
               target="_blank"
               rel="noopener noreferrer"
               data-step-video-drive-link={stepNumber}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] px-2.5 py-1.5 text-xs font-semibold text-[#4B1C75] transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#4B1C75] hover:bg-[#3A145D] text-white px-3 py-1.5 text-xs font-semibold transition-colors"
             >
-              <span>Google Drive</span>
+              <span>Buka di Google Drive</span>
               <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
             </a>
           )}
         </div>
       </div>
-
-      <StepVideoPlayerModal
-        isOpen={playerOpen}
-        stepNumber={stepNumber}
-        fileName={video.fileName}
-        description={video.description}
-        watchUrl={safeWatchUrl}
-        embedUrl={safeEmbedUrl}
-        fileId={video.fileId}
-        onClose={() => setPlayerOpen(false)}
-      />
     </div>
   );
 };
@@ -632,8 +450,7 @@ export const StepVideoAttachmentSection: React.FC<StepVideoAttachmentSectionProp
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [deleting, setDeleting] = useState(false);
-  const [playerOpen, setPlayerOpen] = useState(false);
-  const [localBlobUrls, setLocalBlobUrls] = useState<Record<number, string>>({});
+  const localBlobUrlsRef = useRef<Record<number, string>>({});
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
@@ -751,7 +568,7 @@ export const StepVideoAttachmentSection: React.FC<StepVideoAttachmentSectionProp
         });
 
         if (res.ok && res.data) {
-          setLocalBlobUrls(prev => ({ ...prev, [stepNumber]: localPreviewUrl }));
+          URL.revokeObjectURL(localPreviewUrl);
           persistAttachment({
             step: stepNumber,
             sourceType: 'UPLOAD',
@@ -776,7 +593,7 @@ export const StepVideoAttachmentSection: React.FC<StepVideoAttachmentSectionProp
 
         // Jika Apps Script belum di-redeploy (Unknown action), beri tahu dengan jelas & simpan pratinjau lokal
         if (String(res.error || '').toLowerCase().includes('unknown action')) {
-          setLocalBlobUrls(prev => ({ ...prev, [stepNumber]: localPreviewUrl }));
+          localBlobUrlsRef.current[stepNumber] = localPreviewUrl;
           persistAttachment({
             step: stepNumber,
             sourceType: 'UPLOAD',
@@ -803,7 +620,7 @@ export const StepVideoAttachmentSection: React.FC<StepVideoAttachmentSectionProp
       }
 
       // Mode lokal tanpa backend
-      setLocalBlobUrls(prev => ({ ...prev, [stepNumber]: localPreviewUrl }));
+      localBlobUrlsRef.current[stepNumber] = localPreviewUrl;
       persistAttachment({
         step: stepNumber,
         sourceType: 'UPLOAD',
@@ -851,14 +668,10 @@ export const StepVideoAttachmentSection: React.FC<StepVideoAttachmentSectionProp
           return;
         }
       }
-      setLocalBlobUrls(prev => {
-        const next = { ...prev };
-        if (next[stepNumber]) {
-          URL.revokeObjectURL(next[stepNumber]);
-          delete next[stepNumber];
-        }
-        return next;
-      });
+      if (localBlobUrlsRef.current[stepNumber]) {
+        URL.revokeObjectURL(localBlobUrlsRef.current[stepNumber]);
+        delete localBlobUrlsRef.current[stepNumber];
+      }
       persistAttachment(null);
       onShowNotice?.(
         currentVideo?.fileId
@@ -870,7 +683,11 @@ export const StepVideoAttachmentSection: React.FC<StepVideoAttachmentSectionProp
     }
   };
 
-  const playableLocalUrl = localBlobUrls[stepNumber] || '';
+  const safeDriveWatchUrl = currentVideo
+    ? buildDriveWatchUrl(currentVideo.fileId, currentVideo.url)
+    : undefined;
+  const externalDriveHref =
+    safeDriveWatchUrl && !safeDriveWatchUrl.startsWith('blob:') ? safeDriveWatchUrl : undefined;
 
   return (
     <div className="pt-2">
@@ -983,18 +800,17 @@ export const StepVideoAttachmentSection: React.FC<StepVideoAttachmentSectionProp
 
           {/* Attached Video Card */}
           {currentVideo && (
-            <div className="rounded-xl border border-[#E8E1EF] bg-white p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div
+              data-circle-step-video-card={stepNumber}
+              className="rounded-xl border border-[#E8E1EF] bg-white p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
               <div className="flex items-center gap-3 min-w-0">
-                <button
-                  type="button"
-                  onClick={() => setPlayerOpen(true)}
-                  className="h-14 w-24 rounded-lg bg-gradient-to-br from-[#32114E] to-[#6B2BA6] flex items-center justify-center shrink-0 hover:opacity-95 transition-opacity cursor-pointer"
-                  aria-label="Putar Video"
+                <div
+                  aria-hidden="true"
+                  className="h-11 w-11 rounded-lg bg-[#EFE5FA] text-[#4B1C75] flex items-center justify-center shrink-0"
                 >
-                  <span className="h-7 w-7 rounded-full bg-white/95 text-[#4B1C75] flex items-center justify-center">
-                    <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
-                  </span>
-                </button>
+                  <Video className="h-5 w-5" aria-hidden="true" />
+                </div>
                 <div className="min-w-0">
                   <div className="text-xs sm:text-[13px] font-bold text-[#241B2B] truncate">
                     {currentVideo.fileName}
@@ -1012,15 +828,19 @@ export const StepVideoAttachmentSection: React.FC<StepVideoAttachmentSectionProp
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setPlayerOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#4B1C75] hover:bg-[#3A145D] text-white px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  <Play className="h-3 w-3 fill-current" />
-                  <span>Putar Video</span>
-                </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {externalDriveHref && (
+                  <a
+                    href={externalDriveHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-step-video-drive-link={stepNumber}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#4B1C75] hover:bg-[#3A145D] text-white px-3 py-1.5 text-xs font-semibold transition-colors"
+                  >
+                    <span>Buka di Google Drive</span>
+                    <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  </a>
+                )}
                 {!readOnly && !locked && (
                   <button
                     type="button"
@@ -1049,21 +869,6 @@ export const StepVideoAttachmentSection: React.FC<StepVideoAttachmentSectionProp
             </span>
           </div>
         </div>
-      )}
-
-      {/* Shared Circle-Compatible In-App Video Player Modal */}
-      {currentVideo && (
-        <StepVideoPlayerModal
-          isOpen={playerOpen}
-          stepNumber={stepNumber}
-          fileName={currentVideo.fileName}
-          description={currentVideo.description}
-          watchUrl={currentVideo.url}
-          embedUrl={currentVideo.embedUrl}
-          fileId={currentVideo.fileId}
-          localBlobUrl={playableLocalUrl}
-          onClose={() => setPlayerOpen(false)}
-        />
       )}
     </div>
   );

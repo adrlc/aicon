@@ -123,7 +123,11 @@ function getGasApiKey(): string {
   return (envKey || '').trim();
 }
 
-async function callGasAction<T>(action: string, payload: Record<string, unknown> = {}): Promise<GasResponse<T>> {
+async function callGasAction<T>(
+  action: string,
+  payload: Record<string, unknown> = {},
+  options?: { timeoutMs?: number }
+): Promise<GasResponse<T>> {
   const url = getGasApiUrl();
   if (!url) {
     return {
@@ -132,8 +136,13 @@ async function callGasAction<T>(action: string, payload: Record<string, unknown>
     };
   }
 
+  const timeoutMs =
+    options?.timeoutMs && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+      ? Math.round(options.timeoutMs)
+      : 35000;
+  const timeoutSec = Math.max(1, Math.round(timeoutMs / 1000));
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 35000);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const apiKey = getGasApiKey();
@@ -164,10 +173,12 @@ async function callGasAction<T>(action: string, payload: Record<string, unknown>
     }
     return parsed;
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
+    const isAbortError =
+      (err instanceof DOMException || err instanceof Error) && err.name === 'AbortError';
+    if (isAbortError) {
       return {
         ok: false,
-        error: 'Koneksi ke Google Sheets/Drive melebihi batas waktu (35 detik). Silakan coba lagi.'
+        error: `Koneksi ke Google Sheets/Drive melebihi batas waktu (${timeoutSec} detik). Silakan coba lagi.`
       };
     }
     return {
@@ -325,6 +336,10 @@ export async function gasGetOrganization(): Promise<
   return res;
 }
 
+export function gasListRegisteredCircleNames(): Promise<GasResponse<{ names: string[] }>> {
+  return callGasAction('circle.listNames', {});
+}
+
 export function gasRegisterCircle(params: {
   circleName: string;
   periode?: 'Periode 1' | 'Periode 2' | string;
@@ -335,6 +350,7 @@ export function gasRegisterCircle(params: {
   departemen: string;
   leaderEmployeeId: string;
   facilitatorEmployeeId: string;
+  facilitatorName?: string;
   email?: string;
   contactPhone?: string;
   facilitatorPhone?: string;
@@ -347,6 +363,9 @@ export function gasRegisterCircle(params: {
   userId: string;
   username: string;
   facilitatorUsername?: string;
+  facilitatorWaSent?: boolean;
+  facilitatorWaProvider?: string;
+  facilitatorWaError?: string;
 }>> {
   return callGasAction('circle.register', params);
 }
@@ -459,15 +478,19 @@ export async function gasUploadEvidence(params: {
     };
   }
   const base64Data = await fileToBase64(params.file);
-  return callGasAction<GasEvidenceFile>('drive.uploadEvidence', {
-    participationId: params.participationId,
-    step: params.step,
-    label: params.label || `Step ${params.step} Evidence`,
-    fileName: params.file.name,
-    mimeType: params.file.type || 'application/octet-stream',
-    base64Data,
-    uploadedBy: params.uploadedBy || 'circle'
-  });
+  return callGasAction<GasEvidenceFile>(
+    'drive.uploadEvidence',
+    {
+      participationId: params.participationId,
+      step: params.step,
+      label: params.label || `Step ${params.step} Evidence`,
+      fileName: params.file.name,
+      mimeType: params.file.type || 'application/octet-stream',
+      base64Data,
+      uploadedBy: params.uploadedBy || 'circle'
+    },
+    { timeoutMs: 60000 }
+  );
 }
 
 export function gasListEvidence(
@@ -521,15 +544,19 @@ export async function gasUploadStepVideo(params: {
     params.onProgress?.(25);
     const base64Data = await fileToBase64(params.file);
     params.onProgress?.(60);
-    const res = await callGasAction<GasStepVideoFile>('drive.uploadVideo', {
-      participationId: params.participationId,
-      step: params.step,
-      fileName: params.file.name,
-      mimeType,
-      base64Data,
-      uploadedBy: params.uploadedBy || 'circle',
-      ...actorPayload
-    });
+    const res = await callGasAction<GasStepVideoFile>(
+      'drive.uploadVideo',
+      {
+        participationId: params.participationId,
+        step: params.step,
+        fileName: params.file.name,
+        mimeType,
+        base64Data,
+        uploadedBy: params.uploadedBy || 'circle',
+        ...actorPayload
+      },
+      { timeoutMs: 60000 }
+    );
     params.onProgress?.(100);
     return res;
   }
@@ -716,12 +743,14 @@ export async function gasGetReviewerCircles(params: {
     circles: GasReviewerCircleItem[];
   }>('reviewer.getCircles', params);
 
-  if (res.ok && res.data && Array.isArray(res.data.circles)) {
+  if (res.ok && res.data) {
     return {
       ...res,
       data: {
         ...res.data,
-        circles: deduplicateReviewerCircles(res.data.circles)
+        circles: Array.isArray(res.data.circles)
+          ? deduplicateReviewerCircles(res.data.circles)
+          : []
       }
     };
   }
@@ -971,6 +1000,7 @@ export function gasGetEvidenceContent(params: {
   exportPdf?: boolean;
   actorRole?: 'CIRCLE' | 'FACILITATOR' | 'DEPT_HEAD' | 'COMMITTEE';
   actorEmployeeId?: string;
+  timeoutMs?: number;
 }): Promise<
   GasResponse<{
     accessStatus?: string;
@@ -983,7 +1013,10 @@ export function gasGetEvidenceContent(params: {
     convertedToPdf?: boolean;
   }>
 > {
-  return callGasAction('drive.getEvidenceContent', params);
+  const { timeoutMs, ...requestPayload } = params;
+  return callGasAction('drive.getEvidenceContent', requestPayload, {
+    timeoutMs: timeoutMs ?? 45000
+  });
 }
 
 export function gasValidateEvidenceAccess(params: {

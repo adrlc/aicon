@@ -5,7 +5,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   ArrowUpRight,
   Check,
   CheckCircle2,
@@ -26,6 +28,26 @@ import {
 
 const DASHBOARD_FACILITATOR_LIMIT = 10;
 
+// Explicit category ranking for Monitoring Facilitator Status sorting
+// Ascending (default attention priority): TERLAMBAT -> ON_TRACK -> SELESAI
+// Descending (reversed): SELESAI -> ON_TRACK -> TERLAMBAT
+// Unknown/unmapped statuses are never dropped and are placed consistently last (rank 99).
+const FACILITATOR_STATUS_ORDER_ASC: Record<string, number> = {
+  TERLAMBAT: 0,
+  ON_TRACK: 1,
+  SELESAI: 2
+};
+const FACILITATOR_STATUS_ORDER_DESC: Record<string, number> = {
+  SELESAI: 0,
+  ON_TRACK: 1,
+  TERLAMBAT: 2
+};
+
+function getFacilitatorStatusSortRank(status: string, dir: 'asc' | 'desc'): number {
+  const rankMap = dir === 'asc' ? FACILITATOR_STATUS_ORDER_ASC : FACILITATOR_STATUS_ORDER_DESC;
+  return Object.prototype.hasOwnProperty.call(rankMap, status) ? rankMap[status] : 99;
+}
+
 interface MonitoringFacilitatorSectionProps {
   scopedCircles: GasReviewerCircleItem[];
   hcSettings: HcQccSettings;
@@ -33,6 +55,8 @@ interface MonitoringFacilitatorSectionProps {
   copiedPid: string | null;
   onCopyWaReminder: (circle: GasReviewerCircleItem, e?: React.MouseEvent) => void;
   onOpenCircleDetail: (participationId: string) => void;
+  /** Scoped flag strictly for Business Unit Committee Dev Preview Workspace */
+  isBuDevPreview?: boolean;
 }
 
 export const MonitoringFacilitatorSection: React.FC<MonitoringFacilitatorSectionProps> = ({
@@ -41,10 +65,12 @@ export const MonitoringFacilitatorSection: React.FC<MonitoringFacilitatorSection
   unitLabel,
   copiedPid,
   onCopyWaReminder,
-  onOpenCircleDetail
+  onOpenCircleDetail,
+  isBuDevPreview = false
 }) => {
   const [selectedFacilitatorKey, setSelectedFacilitatorKey] = useState<string | null>(null);
   const [showAllModal, setShowAllModal] = useState(false);
+  const [statusSortDir, setStatusSortDir] = useState<'asc' | 'desc'>('asc');
 
   // Pure read-only aggregation sorted strictly Terlambat -> On Track -> Selesai
   // preserving relative order from existing data for equal statuses.
@@ -53,10 +79,25 @@ export const MonitoringFacilitatorSection: React.FC<MonitoringFacilitatorSection
     [scopedCircles, hcSettings]
   );
 
-  // Dashboard shows max 10 Facilitators based on status priority
+  // Apply independent Status sorting across the ENTIRE Facilitator dataset before slicing top 10
+  const sortedAllSummaries = useMemo(() => {
+    if (!isBuDevPreview) return allSummaries;
+    return allSummaries
+      .map((item, originalIndex) => ({ item, originalIndex }))
+      .sort((a, b) => {
+        const diff =
+          getFacilitatorStatusSortRank(a.item.status, statusSortDir) -
+          getFacilitatorStatusSortRank(b.item.status, statusSortDir);
+        if (diff !== 0) return diff;
+        return a.originalIndex - b.originalIndex;
+      })
+      .map(entry => entry.item);
+  }, [allSummaries, isBuDevPreview, statusSortDir]);
+
+  // Dashboard shows max 10 Facilitators from the fully sorted dataset
   const dashboardSummaries = useMemo(
-    () => allSummaries.slice(0, DASHBOARD_FACILITATOR_LIMIT),
-    [allSummaries]
+    () => sortedAllSummaries.slice(0, DASHBOARD_FACILITATOR_LIMIT),
+    [sortedAllSummaries]
   );
 
   // Resolve live selected Facilitator so period/data updates stay in sync
@@ -93,9 +134,47 @@ export const MonitoringFacilitatorSection: React.FC<MonitoringFacilitatorSection
             <th className="py-3 px-3 min-w-[128px]">Departemen</th>
             <th className="py-3 px-3 text-center whitespace-nowrap">Total Circle</th>
             <th className="py-3 px-3 min-w-[184px]">Progres Circle</th>
-            <th className="py-3 px-3 whitespace-nowrap">Status Pendampingan</th>
-            <th className="py-3 px-3 text-right whitespace-nowrap">Tindak Lanjut</th>
-            <th className="py-3 pl-2 pr-6 text-right whitespace-nowrap" aria-label="Lihat Detail" />
+            {isBuDevPreview ? (
+              <th
+                className="py-3 px-3 whitespace-nowrap"
+                aria-sort={statusSortDir === 'asc' ? 'ascending' : 'descending'}
+              >
+                <button
+                  type="button"
+                  onClick={() => setStatusSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'))}
+                  aria-label={`Urutkan kolom Status Monitoring Facilitator (${
+                    statusSortDir === 'asc'
+                      ? 'Ascending: Terlambat ke Selesai'
+                      : 'Descending: Selesai ke Terlambat'
+                  })`}
+                  title={
+                    statusSortDir === 'asc'
+                      ? 'Urutan Status: Ascending (Terlambat → On Track → Selesai). Klik untuk Descending.'
+                      : 'Urutan Status: Descending (Selesai → On Track → Terlambat). Klik untuk Ascending.'
+                  }
+                  className="inline-flex items-center gap-1 font-bold text-[#4B1C75] hover:text-[#32114E] transition-colors cursor-pointer select-none"
+                >
+                  <span>Status</span>
+                  {statusSortDir === 'asc' ? (
+                    <ArrowUp className="h-3.5 w-3.5 text-[#4B1C75]" aria-hidden="true" />
+                  ) : (
+                    <ArrowDown className="h-3.5 w-3.5 text-[#4B1C75]" aria-hidden="true" />
+                  )}
+                </button>
+              </th>
+            ) : (
+              <th className="py-3 px-3 whitespace-nowrap">Status Pendampingan</th>
+            )}
+            <th
+              className={`py-3 text-right whitespace-nowrap ${
+                isBuDevPreview ? 'pl-3 pr-6' : 'px-3'
+              }`}
+            >
+              Tindak Lanjut
+            </th>
+            {!isBuDevPreview && (
+              <th className="py-3 pl-2 pr-6 text-right whitespace-nowrap" aria-label="Lihat Detail" />
+            )}
           </tr>
         </thead>
         <tbody className="divide-y divide-[#E8E1EF] text-xs">
@@ -109,7 +188,24 @@ export const MonitoringFacilitatorSection: React.FC<MonitoringFacilitatorSection
               <tr
                 key={item.facilitatorKey}
                 onClick={() => setSelectedFacilitatorKey(item.facilitatorKey)}
-                className="hover:bg-[#F8F5FC] cursor-pointer transition-colors group"
+                tabIndex={isBuDevPreview ? 0 : undefined}
+                title={
+                  isBuDevPreview
+                    ? `Klik baris untuk melihat detail ${item.facilitatorName}`
+                    : undefined
+                }
+                onKeyDown={
+                  isBuDevPreview
+                    ? e => {
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedFacilitatorKey(item.facilitatorKey);
+                        }
+                      }
+                    : undefined
+                }
+                className="hover:bg-[#F8F5FC] cursor-pointer transition-colors group focus:outline-none focus-visible:bg-[#F8F5FC]"
               >
                 <td className="py-4 pl-6 pr-2 font-semibold text-[#756B7D] tabular-nums">
                   {idx + 1}
@@ -170,11 +266,14 @@ export const MonitoringFacilitatorSection: React.FC<MonitoringFacilitatorSection
                   </span>
                 </td>
 
-                <td className="py-4 px-3 text-right">
+                <td className={`py-4 text-right ${isBuDevPreview ? 'pl-3 pr-6' : 'px-3'}`}>
                   {primaryCircle ? (
                     <button
                       type="button"
-                      onClick={e => onCopyWaReminder(primaryCircle, e)}
+                      onClick={e => {
+                        e.stopPropagation();
+                        onCopyWaReminder(primaryCircle, e);
+                      }}
                       title={`Salin pesan pengingat WhatsApp untuk Fasilitator ${item.facilitatorName}`}
                       className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
                         isCopied
@@ -199,20 +298,22 @@ export const MonitoringFacilitatorSection: React.FC<MonitoringFacilitatorSection
                   )}
                 </td>
 
-                <td className="py-4 pl-2 pr-6 text-right">
-                  <button
-                    type="button"
-                    onClick={e => {
-                      e.stopPropagation();
-                      setSelectedFacilitatorKey(item.facilitatorKey);
-                    }}
-                    title={`Lihat daftar seluruh Circle binaan ${item.facilitatorName}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white hover:bg-[#F1EAF8] hover:border-[#DDC9EB] px-2.5 py-1 text-[11px] font-bold text-[#4B1C75] transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    <span>Lihat Detail</span>
-                  </button>
-                </td>
+                {!isBuDevPreview && (
+                  <td className="py-4 pl-2 pr-6 text-right">
+                    <button
+                      type="button"
+                      onClick={e => {
+                        e.stopPropagation();
+                        setSelectedFacilitatorKey(item.facilitatorKey);
+                      }}
+                      title={`Lihat daftar seluruh Circle binaan ${item.facilitatorName}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#E8E1EF] bg-white hover:bg-[#F1EAF8] hover:border-[#DDC9EB] px-2.5 py-1 text-[11px] font-bold text-[#4B1C75] transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>Lihat Detail</span>
+                    </button>
+                  </td>
+                )}
               </tr>
             );
           })}
@@ -287,7 +388,9 @@ export const MonitoringFacilitatorSection: React.FC<MonitoringFacilitatorSection
                     Daftar Lengkap Monitoring Facilitator – {unitLabel}
                   </h4>
                   <p className="text-xs text-[#756B7D]">
-                    Menampilkan seluruh Facilitator unit berdasarkan prioritas status: Terlambat → On Track → Selesai
+                    {isBuDevPreview && statusSortDir === 'desc'
+                      ? 'Menampilkan seluruh Facilitator unit berdasarkan urutan status: Selesai → On Track → Terlambat'
+                      : 'Menampilkan seluruh Facilitator unit berdasarkan prioritas status: Terlambat → On Track → Selesai'}
                   </p>
                 </div>
               </div>
@@ -302,7 +405,7 @@ export const MonitoringFacilitatorSection: React.FC<MonitoringFacilitatorSection
             </div>
 
             <div className="flex-1 overflow-y-auto">
-              {allSummaries.length === 0 ? (
+              {sortedAllSummaries.length === 0 ? (
                 <div className="p-8 text-center space-y-2">
                   <UserCheck className="h-8 w-8 text-[#4B1C75] mx-auto" />
                   <div className="text-sm font-bold text-[#241B2B]">
@@ -310,7 +413,7 @@ export const MonitoringFacilitatorSection: React.FC<MonitoringFacilitatorSection
                   </div>
                 </div>
               ) : (
-                renderFacilitatorTable(allSummaries)
+                renderFacilitatorTable(sortedAllSummaries)
               )}
             </div>
 

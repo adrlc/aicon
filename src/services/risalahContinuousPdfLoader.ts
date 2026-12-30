@@ -17,7 +17,7 @@ import {
   isStepVideoFile
 } from '../utils/risalahDocumentVersioning';
 import { extractGoogleDriveFileId } from '../utils/risalahFullVersionEngine';
-import { getEvidenceBlob } from './risalahBlobStore';
+import { getEvidenceBlob, saveEvidenceBlob } from './risalahBlobStore';
 import {
   gasGetEvidenceContent,
   gasListStepVideos,
@@ -367,6 +367,57 @@ function classifyBackendFailure(
   };
 }
 
+function isGasTimeoutMessage(rawReason?: string): boolean {
+  const lower = String(rawReason || '').toLowerCase();
+  return (
+    lower.includes('melebihi batas waktu') ||
+    lower.includes('timeout') ||
+    lower.includes('timed out') ||
+    lower.includes('abort')
+  );
+}
+
+function isTransientGasFailure(rawReason?: string, rawAccessStatus?: string): boolean {
+  const upperStatus = String(rawAccessStatus || '').trim().toUpperCase();
+  if (
+    upperStatus === 'PERMISSION_DENIED' ||
+    upperStatus === 'AUTHENTICATION_FAILED' ||
+    upperStatus === 'NOT_FOUND' ||
+    upperStatus === 'UNSUPPORTED_FORMAT'
+  ) {
+    return false;
+  }
+  const lower = String(rawReason || '').toLowerCase();
+  return (
+    lower.includes('unknown action') ||
+    lower.includes('respon tidak valid') ||
+    lower.includes('gagal terhubung') ||
+    lower.includes('sedang sibuk') ||
+    lower.includes('failed to fetch') ||
+    lower.includes('networkerror') ||
+    lower.includes('load failed') ||
+    isGasTimeoutMessage(lower)
+  );
+}
+
+async function fetchJsonWithTimeout(
+  fetchFn: typeof fetch,
+  input: string,
+  init: RequestInit,
+  timeoutMs = 30000
+): Promise<Response> {
+  if (typeof AbortController === 'undefined') {
+    return fetchFn(input, init);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchFn(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Loads original PDF bytes for a single Step independently without compiling or modifying any file.
  * Always returns a fresh copy of bytes (safe to transfer to PDF.js worker).
@@ -475,28 +526,49 @@ export async function loadStepPdfBytes(
     }
   }
 
+  const persistToLocalCacheBestEffort = async (bytes: Uint8Array) => {
+    if (isReadOnlyExternal || !stepSnap.evidenceId || deps?.getEvidenceBlobImpl) return;
+    try {
+      await saveEvidenceBlob({
+        participationId,
+        evidenceId: stepSnap.evidenceId,
+        file: new Blob([bytes.slice().buffer], { type: 'application/pdf' }),
+        fileName: stepSnap.fileName || `Step_${stepSnap.step}.pdf`,
+        mimeType: 'application/pdf'
+      });
+    } catch {
+      // Best-effort local persistence
+    }
+  };
+
   // 3. Google Drive retrieval via existing GAS backend -> fallback to existing /api/drive/content proxy
   if (driveFileId) {
     let shouldTryServerProxy = !gasConfigured;
+    let gasTimedOut = false;
     let authoritativeGasFailure: { code: StepPdfErrorCode; userMessage: string } | null = null;
+
+    const requestGasContent = (timeoutMs?: number) =>
+      gasFetchFn({
+        participationId,
+        driveFileId,
+        evidenceId: stepSnap.evidenceId || undefined,
+        viewUrl: stepSnap.viewUrl || undefined,
+        exportPdf: isPpt,
+        ...(actorRole ? { actorRole } : {}),
+        ...(actorEmployeeId ? { actorEmployeeId } : {}),
+        ...(timeoutMs ? { timeoutMs } : {})
+      });
 
     if (gasConfigured) {
       try {
-        const gasRes = await gasFetchFn({
-          participationId,
-          driveFileId,
-          evidenceId: stepSnap.evidenceId || undefined,
-          viewUrl: stepSnap.viewUrl || undefined,
-          exportPdf: isPpt,
-          ...(actorRole ? { actorRole } : {}),
-          ...(actorEmployeeId ? { actorEmployeeId } : {})
-        });
+        const gasRes = await requestGasContent();
 
         if (gasRes.ok && gasRes.data?.base64Data) {
           const bytes = base64ToUint8Array(gasRes.data.base64Data);
           if (isPdfMagicHeader(bytes)) {
             if (!isReadOnlyExternal) {
               putMemoryCache(cacheKey, bytes);
+              void persistToLocalCacheBestEffort(bytes);
             }
             return {
               ok: true,
@@ -518,14 +590,15 @@ export async function loadStepPdfBytes(
         }
 
         const errText = String(gasRes.error || '');
-        const lowerErr = errText.toLowerCase();
-        const isUndeployedOrTransientGas =
-          lowerErr.includes('unknown action') ||
-          lowerErr.includes('respon tidak valid') ||
-          lowerErr.includes('gagal terhubung');
-
-        if (isUndeployedOrTransientGas) {
+        const isTimeout = isGasTimeoutMessage(errText);
+        if (isTransientGasFailure(errText, gasRes.data?.accessStatus)) {
           shouldTryServerProxy = true;
+          gasTimedOut = isTimeout;
+          if (isTimeout) {
+            console.warn(
+              `[ContinuousPreview] GAS timeout memuat Step ${stepSnap.step} (${stepSnap.stepVersionTag}), beralih ke proxy Drive.`
+            );
+          }
         } else {
           authoritativeGasFailure = classifyBackendFailure(gasRes.data?.accessStatus, errText);
           console.error(
@@ -534,25 +607,32 @@ export async function loadStepPdfBytes(
           );
         }
       } catch (err) {
-        console.error(`[ContinuousPreview] Error jaringan GAS Step ${stepSnap.step}:`, err);
+        console.warn(`[ContinuousPreview] Error jaringan GAS Step ${stepSnap.step}, beralih ke proxy Drive:`, err);
         shouldTryServerProxy = true;
       }
     }
 
+    let proxyFailure: { code: StepPdfErrorCode; userMessage: string } | null = null;
+
     if (shouldTryServerProxy) {
       try {
-        const res = await fetchFn('/api/drive/content', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            participationId,
-            driveFileId,
-            viewUrl: stepSnap.viewUrl,
-            fileName: stepSnap.fileName,
-            mimeType: stepSnap.mimeType,
-            exportPdf: isPpt
-          })
-        });
+        const res = await fetchJsonWithTimeout(
+          fetchFn,
+          '/api/drive/content',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              participationId,
+              driveFileId,
+              viewUrl: stepSnap.viewUrl,
+              fileName: stepSnap.fileName,
+              mimeType: stepSnap.mimeType,
+              exportPdf: isPpt
+            })
+          },
+          30000
+        );
 
         const ct = res.headers.get('content-type') || '';
         if (ct.includes('application/json')) {
@@ -571,6 +651,7 @@ export async function loadStepPdfBytes(
             if (isPdfMagicHeader(bytes)) {
               if (!isReadOnlyExternal) {
                 putMemoryCache(cacheKey, bytes);
+                void persistToLocalCacheBestEffort(bytes);
               }
               return {
                 ok: true,
@@ -591,11 +672,52 @@ export async function loadStepPdfBytes(
             }
           }
 
-          const classified = classifyBackendFailure(payload.status, payload.reason);
-          console.error(
-            `[ContinuousPreview] Drive proxy gagal memuat Step ${stepSnap.step} (${stepSnap.stepVersionTag}):`,
-            payload.status || payload.reason
-          );
+          proxyFailure = classifyBackendFailure(payload.status, payload.reason);
+          if (!gasTimedOut) {
+            console.error(
+              `[ContinuousPreview] Drive proxy gagal memuat Step ${stepSnap.step} (${stepSnap.stepVersionTag}):`,
+              payload.status || payload.reason
+            );
+            return {
+              ok: false,
+              code: proxyFailure.code,
+              userMessage: proxyFailure.userMessage,
+              canOpenInNewTab: proxyFailure.code !== 'ACCESS_DENIED' && Boolean(openUrl),
+              openUrl: proxyFailure.code !== 'ACCESS_DENIED' ? openUrl : undefined
+            };
+          }
+        }
+      } catch (err) {
+        if (!gasTimedOut) {
+          console.error(`[ContinuousPreview] Gagal mengakses /api/drive/content Step ${stepSnap.step}:`, err);
+        }
+      }
+    }
+
+    // If GAS timed out (e.g. cold start / heavy PDF) and unauthenticated Drive proxy couldn't read a domain-restricted file,
+    // retry GAS once with an extended 60s timeout before reporting a recoverable timeout error.
+    if (gasConfigured && gasTimedOut) {
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        const retryRes = await requestGasContent(60000);
+        if (retryRes.ok && retryRes.data?.base64Data) {
+          const bytes = base64ToUint8Array(retryRes.data.base64Data);
+          if (isPdfMagicHeader(bytes)) {
+            if (!isReadOnlyExternal) {
+              putMemoryCache(cacheKey, bytes);
+              void persistToLocalCacheBestEffort(bytes);
+            }
+            return {
+              ok: true,
+              bytes: bytes.slice(),
+              cacheKey,
+              sourceChannel: 'GAS_DRIVE_API'
+            };
+          }
+        }
+        const retryErrText = String(retryRes.error || '');
+        if (!isTransientGasFailure(retryErrText, retryRes.data?.accessStatus)) {
+          const classified = classifyBackendFailure(retryRes.data?.accessStatus, retryErrText);
           return {
             ok: false,
             code: classified.code,
@@ -604,9 +726,18 @@ export async function loadStepPdfBytes(
             openUrl: classified.code !== 'ACCESS_DENIED' ? openUrl : undefined
           };
         }
-      } catch (err) {
-        console.error(`[ContinuousPreview] Gagal mengakses /api/drive/content Step ${stepSnap.step}:`, err);
+      } catch {
+        // Fall through to clean retryable LOAD_FAILED response
       }
+
+      return {
+        ok: false,
+        code: 'LOAD_FAILED',
+        userMessage:
+          'Waktu muat dokumen dari Google Drive habis karena koneksi sibuk. Klik "Coba Lagi" atau buka di tab baru.',
+        canOpenInNewTab: Boolean(openUrl),
+        openUrl
+      };
     }
 
     if (authoritativeGasFailure) {
@@ -616,6 +747,16 @@ export async function loadStepPdfBytes(
         userMessage: authoritativeGasFailure.userMessage,
         canOpenInNewTab: authoritativeGasFailure.code !== 'ACCESS_DENIED' && Boolean(openUrl),
         openUrl: authoritativeGasFailure.code !== 'ACCESS_DENIED' ? openUrl : undefined
+      };
+    }
+
+    if (proxyFailure) {
+      return {
+        ok: false,
+        code: proxyFailure.code,
+        userMessage: proxyFailure.userMessage,
+        canOpenInNewTab: proxyFailure.code !== 'ACCESS_DENIED' && Boolean(openUrl),
+        openUrl: proxyFailure.code !== 'ACCESS_DENIED' ? openUrl : undefined
       };
     }
 

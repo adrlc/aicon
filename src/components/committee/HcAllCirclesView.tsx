@@ -5,13 +5,15 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Check,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Download,
-  Eye,
   FilterX,
+  MessageSquare,
   Search
 } from 'lucide-react';
 import type { GasReviewerCircleItem } from '../../services/gasApi';
@@ -20,7 +22,6 @@ import { UbeSelect } from '../common/UbeSelect';
 import {
   type CircleHealthStatus,
   MONTH_OPTIONS_ID,
-  STEP_TITLES,
   type StepBucketKey,
   evaluateCircleBottleneck,
   evaluateCircleHealth,
@@ -44,9 +45,32 @@ interface HcAllCirclesViewProps {
   onOpenCircleDetail: (pid: string) => void;
   onCopyWaReminder: (circle: GasReviewerCircleItem, e?: React.MouseEvent) => void;
   onNotice?: (message: string) => void;
+  /** Scoped flag strictly for Central Committee – Human Capital Dev Preview Workspace */
+  isHcDevPreview?: boolean;
 }
 
 const PAGE_SIZE = 10;
+
+// Explicit categorical ranking for Status Kesehatan (Status kedua)
+// Ascending: TERLAMBAT (0) -> ON_TRACK (1) -> SELESAI (2)
+// Descending: SELESAI (0) -> ON_TRACK (1) -> TERLAMBAT (2)
+// Unknown/empty fallback: 99 (never drops row; consistently placed last)
+const HC_HEALTH_STATUS_ORDER_ASC: Record<string, number> = {
+  TERLAMBAT: 0,
+  ON_TRACK: 1,
+  SELESAI: 2
+};
+const HC_HEALTH_STATUS_ORDER_DESC: Record<string, number> = {
+  SELESAI: 0,
+  ON_TRACK: 1,
+  TERLAMBAT: 2
+};
+
+function getHcHealthStatusSortRank(status: string | undefined | null, dir: 'asc' | 'desc'): number {
+  const key = String(status || '').trim();
+  const map = dir === 'asc' ? HC_HEALTH_STATUS_ORDER_ASC : HC_HEALTH_STATUS_ORDER_DESC;
+  return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : 99;
+}
 
 export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
   circles,
@@ -59,7 +83,8 @@ export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
   onClearInitialStepFilter,
   onOpenCircleDetail,
   onCopyWaReminder,
-  onNotice
+  onNotice,
+  isHcDevPreview = false
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [localUnitFilter, setLocalUnitFilter] = useState<string>(selectedUnitFilter ?? 'ALL');
@@ -72,6 +97,9 @@ export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
   const [stepFilter, setStepFilter] = useState<'ALL' | StepBucketKey>(initialStepFilter);
   const [monthFilter, setMonthFilter] = useState<string>('ALL');
   const [currentPage, setCurrentPage] = useState(1);
+
+  // Sorting state for Status Kesehatan column in HC Monitoring Circle table
+  const [healthSortDir, setHealthSortDir] = useState<'asc' | 'desc' | null>(null);
 
   useEffect(() => {
     setStepFilter(initialStepFilter);
@@ -129,16 +157,44 @@ export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
     });
   }, [circles, searchQuery, unitFilter, statusFilter, stepFilter, monthFilter, settings]);
 
+  const sortedCircles = useMemo(() => {
+    if (!healthSortDir) {
+      return filteredCircles;
+    }
+
+    return filteredCircles
+      .map((item, originalIndex) => ({
+        item,
+        originalIndex,
+        health: evaluateCircleHealth(item, settings)
+      }))
+      .sort((a, b) => {
+        const diff =
+          getHcHealthStatusSortRank(a.health.status, healthSortDir) -
+          getHcHealthStatusSortRank(b.health.status, healthSortDir);
+        if (diff !== 0) return diff;
+        return a.originalIndex - b.originalIndex;
+      })
+      .map(entry => entry.item);
+  }, [filteredCircles, healthSortDir, settings]);
+
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, unitFilter, statusFilter, stepFilter, monthFilter]);
+  }, [
+    searchQuery,
+    unitFilter,
+    statusFilter,
+    stepFilter,
+    monthFilter,
+    healthSortDir
+  ]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredCircles.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(sortedCircles.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
   const paginatedCircles = useMemo(() => {
     const start = (safePage - 1) * PAGE_SIZE;
-    return filteredCircles.slice(start, start + PAGE_SIZE);
-  }, [filteredCircles, safePage]);
+    return sortedCircles.slice(start, start + PAGE_SIZE);
+  }, [sortedCircles, safePage]);
 
   const filteredStats = useMemo(() => {
     let selesai = 0;
@@ -313,35 +369,79 @@ export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#F8F5FC] text-[11px] font-bold text-[#4B1C75] border-b border-[#E8E1EF]">
-                    <th className="py-3 pl-5 pr-2 w-10">No.</th>
-                    <th className="py-3 px-3 min-w-[200px]">Circle &amp; Tema</th>
-                    <th className="py-3 px-3 min-w-[140px]">Unit Usaha (PIC)</th>
-                    <th className="py-3 px-3 min-w-[140px]">Ketua / Fasilitator</th>
-                    <th className="py-3 px-3 min-w-[120px]">Tgl Daftar</th>
-                    <th className="py-3 px-3 min-w-[140px]">Step &amp; Progres</th>
-                    <th className="py-3 px-3 min-w-[130px]">Status Kesehatan</th>
-                    <th className="py-3 pl-3 pr-5 text-right">Aksi</th>
+                    <th className="py-3 pl-5 pr-2 w-12">No.</th>
+                    <th className="py-3 px-3 min-w-[240px]">Circle &amp; Tema</th>
+                    <th className="py-3 px-3 min-w-[180px]">Unit Usaha (PIC)</th>
+                    <th className="py-3 px-3 min-w-[175px]">Ketua / Fasilitator</th>
+                    {!isHcDevPreview && (
+                      <th className="py-3 px-3 min-w-[120px]">Tgl Daftar</th>
+                    )}
+                    <th
+                      className="py-3 px-3 min-w-[130px] whitespace-nowrap"
+                      aria-sort={
+                        healthSortDir === 'asc'
+                          ? 'ascending'
+                          : healthSortDir === 'desc'
+                          ? 'descending'
+                          : 'none'
+                      }
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHealthSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'));
+                        }}
+                        aria-label={`Urutkan kolom Status Kesehatan (${
+                          healthSortDir === 'asc'
+                            ? 'Ascending: Terlambat ke Selesai'
+                            : healthSortDir === 'desc'
+                            ? 'Descending: Selesai ke Terlambat'
+                            : 'Belum diurutkan'
+                        })`}
+                        title={
+                          healthSortDir === 'asc'
+                            ? 'Urutan Status: Ascending (Terlambat → On Track → Selesai). Klik untuk Descending.'
+                            : healthSortDir === 'desc'
+                            ? 'Urutan Status: Descending (Selesai → On Track → Terlambat). Klik untuk Ascending.'
+                            : 'Klik untuk mengurutkan berdasarkan Status Kesehatan (Ascending / Descending)'
+                        }
+                        className="inline-flex items-center gap-1 font-bold text-[#4B1C75] hover:text-[#32114E] transition-colors cursor-pointer select-none"
+                      >
+                        <span>{isHcDevPreview ? 'Status' : 'Status Kesehatan'}</span>
+                        {healthSortDir === 'asc' ? (
+                          <ArrowUp className="h-3.5 w-3.5 text-[#4B1C75]" aria-hidden="true" />
+                        ) : healthSortDir === 'desc' ? (
+                          <ArrowDown className="h-3.5 w-3.5 text-[#4B1C75]" aria-hidden="true" />
+                        ) : (
+                          <ArrowUpDown
+                            className="h-3.5 w-3.5 text-[#4B1C75]/55"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    </th>
+                    <th className="py-3 pl-3 pr-5 text-right whitespace-nowrap w-[124px]">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E8E1EF] text-xs">
                   {paginatedCircles.map((item, idx) => {
                     const rowNo = (safePage - 1) * PAGE_SIZE + idx + 1;
                     const h = evaluateCircleHealth(item, settings);
-                    const bn = evaluateCircleBottleneck(item, settings);
+                    const bn = isHcDevPreview ? null : evaluateCircleBottleneck(item, settings);
                     const theme = getCircleSearchTheme(item);
                     const unit = getCirclePicUnit(item);
+                    const deptLabel = String(item.participation.departemen || '').trim();
+                    const secondaryUnitInfo =
+                      deptLabel && deptLabel.toUpperCase() !== String(unit || '').trim().toUpperCase()
+                        ? deptLabel
+                        : '-';
                     const isCopied = copiedPid === item.participation.participationId;
-                    const stepText =
-                      h.status === 'SELESAI'
-                        ? 'Selesai (8/8)'
-                        : h.stepsDone === 0
-                        ? 'Belum Mulai (0/8)'
-                        : `Step ${h.highestStep} · ${STEP_TITLES[h.highestStep] || ''}`;
 
                     return (
                       <tr
                         key={item.participation.participationId}
                         onClick={() => onOpenCircleDetail(item.participation.participationId)}
+                        title={`Klik baris untuk melihat detail ${item.participation.circleNameSnapshot}`}
                         className="hover:bg-[#F8F5FC] cursor-pointer transition-colors group"
                       >
                         <td className="py-3 pl-5 pr-2 font-semibold text-[#756B7D] tabular-nums">
@@ -355,15 +455,20 @@ export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
                             {item.participation.circleId} · {item.participation.classification || 'QCC'}
                           </div>
                           {theme && (
-                            <div className="text-[11px] text-[#756B7D] mt-0.5 line-clamp-1 max-w-[260px]">
+                            <div className="text-[11px] text-[#756B7D] mt-0.5 line-clamp-1 max-w-[320px]">
                               {theme}
                             </div>
                           )}
                         </td>
                         <td className="py-3 px-3">
-                          <div className="font-bold text-[#241B2B]">{unit || '-'}</div>
-                          <div className="text-[11px] text-[#756B7D]">
-                            {item.participation.departemen || '-'}
+                          <div className="font-bold text-[#241B2B] truncate max-w-[210px]" title={unit || '-'}>
+                            {unit || '-'}
+                          </div>
+                          <div
+                            className="text-[11px] text-[#756B7D] truncate max-w-[210px]"
+                            title={secondaryUnitInfo}
+                          >
+                            {secondaryUnitInfo}
                           </div>
                         </td>
                         <td className="py-3 px-3">
@@ -379,83 +484,53 @@ export const HcAllCirclesView: React.FC<HcAllCirclesViewProps> = ({
                               '-'}
                           </div>
                         </td>
-                        <td className="py-3 px-3 tabular-nums">
-                          <div className="font-semibold text-[#241B2B]">
-                            {formatIsoDateId(item.participation.createdAt)}
-                          </div>
-                          <div className="text-[11px] text-[#756B7D]">
-                            {h.daysSinceRegister} hari lalu
-                          </div>
-                        </td>
-                        <td className="py-3 px-3">
-                          <div className="font-semibold text-[#241B2B] truncate max-w-[170px]">
-                            {stepText}
-                          </div>
-                          <div className="flex items-center gap-2 mt-1">
-                            <div className="flex-1 h-2 rounded-full bg-[#E8E1EF] overflow-hidden max-w-[96px]">
-                              <div
-                                className="h-full rounded-full"
-                                style={{
-                                  width: `${h.progressPct > 0 ? Math.max(8, h.progressPct) : 0}%`,
-                                  backgroundColor:
-                                    h.status === 'SELESAI'
-                                      ? '#16A36A'
-                                      : h.status === 'ON_TRACK'
-                                      ? '#8B3FC7'
-                                      : '#DC4C5A'
-                                }}
-                              />
+                        {!isHcDevPreview && (
+                          <td className="py-3 px-3 tabular-nums">
+                            <div className="font-semibold text-[#241B2B]">
+                              {formatIsoDateId(item.participation.createdAt)}
                             </div>
-                            <span className="text-[11px] font-bold text-[#241B2B] tabular-nums">
-                              {h.progressPct}%
-                            </span>
-                          </div>
-                        </td>
+                            <div className="text-[11px] text-[#756B7D]">
+                              {h.daysSinceRegister} hari lalu
+                            </div>
+                          </td>
+                        )}
                         <td className="py-3 px-3">
                           <span
                             className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold whitespace-nowrap ${h.badgeCls}`}
                           >
                             {h.label}
                           </span>
-                          <div className="text-[10.5px] text-[#756B7D] mt-0.5 truncate max-w-[160px]">
-                            {bn.label}
-                          </div>
+                          {!isHcDevPreview && bn && (
+                            <div className="text-[10.5px] text-[#756B7D] mt-0.5 truncate max-w-[160px]">
+                              {bn.label}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 pl-3 pr-5 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={e => onCopyWaReminder(item, e)}
-                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap ${
-                                isCopied
-                                  ? 'border-[#BBF7D0] bg-[#E8F8F0] text-[#15803D]'
-                                  : 'border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] text-[#4B1C75]'
-                              }`}
-                            >
-                              {isCopied ? (
-                                <>
-                                  <Check className="h-3 w-3" />
-                                  <span>Tersalin</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="h-3 w-3" />
-                                  <span>Salin WA</span>
-                                </>
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={e => {
-                                e.stopPropagation();
-                                onOpenCircleDetail(item.participation.participationId);
-                              }}
-                              title="Lihat detail Risalah 8-Step (Read-Only)"
-                              className="h-7 w-7 rounded-lg border border-[#E8E1EF] bg-white hover:bg-[#F1EAF8] text-[#4B1C75] inline-flex items-center justify-center"
-                            >
-                              <Eye className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              onCopyWaReminder(item, e);
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                              isCopied
+                                ? 'border-[#BBF7D0] bg-[#E8F8F0] text-[#15803D]'
+                                : 'border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] text-[#4B1C75]'
+                            }`}
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check className="h-3 w-3" />
+                                <span>WA Dibuka</span>
+                              </>
+                            ) : (
+                              <>
+                                <MessageSquare className="h-3 w-3" />
+                                <span>Kirim WA</span>
+                              </>
+                            )}
+                          </button>
                         </td>
                       </tr>
                     );

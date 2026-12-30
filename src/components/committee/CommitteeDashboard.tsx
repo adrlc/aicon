@@ -7,8 +7,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   ArrowUpRight,
   Award,
   BarChart2,
@@ -45,7 +47,6 @@ import {
   Mail,
   Menu,
   MessageSquare,
-  Play,
   Presentation,
   RefreshCw,
   Search,
@@ -82,8 +83,7 @@ import { loadFullVersionsReadOnlyForCircle } from '../../services/risalahFullVer
 import { RisalahFullVersionPanel } from '../circle/RisalahFullVersionPanel';
 import {
   STEP_VIDEOS_UPDATED_EVENT,
-  StepSupportingVideoReadOnlyCard,
-  StepVideoPlayerModal
+  StepSupportingVideoReadOnlyCard
 } from '../circle/StepVideoAttachmentSection';
 import {
   loadStepVideosForFullVersion,
@@ -270,13 +270,9 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     [assignedPicUnit]
   );
 
-  // Scoped isolation: Business Unit Committee Dev Preview Workspace -> Monitoring Circle ONLY
-  // Covers both explicit isDevelopmentPreview prop and handleOpenDevPreviewCommittee('UNIT') session profile
-  const isBuDevPreviewUser =
-    user.userId === 'DEV-PREVIEW-COMMITTEE-UNIT' ||
-    user.username === 'dev_preview_committee_unit' ||
-    user.participationId === 'PREVIEW-UNIT';
-  const isBuDevPreviewMonitoring = (isDevelopmentPreview || isBuDevPreviewUser) && !isCommitteeHc;
+  // Unified v2.1 Monitoring UI enabled for both Live Production & Dev Preview sessions
+  const isBuDevPreviewMonitoring = !isCommitteeHc;
+  const isHcDevPreviewMonitoring = isCommitteeHc;
 
   const guidedTourUser = useMemo<CircleUser>(
     () => ({
@@ -297,6 +293,10 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   const [priorityStatusSort, setPriorityStatusSort] = useState<
     'TERLAMBAT_FIRST' | 'ON_TRACK_FIRST' | 'SELESAI_FIRST'
   >('TERLAMBAT_FIRST');
+  // Independent Status column sorting strictly for BU Dev Preview Dashboard -> Monitoring Circle
+  const [dashboardCircleStatusSortDir, setDashboardCircleStatusSortDir] = useState<'asc' | 'desc'>(
+    'asc'
+  );
   const effectiveMonitoringViewMode: 'grid' | 'list' = isBuDevPreviewMonitoring
     ? 'list'
     : viewMode;
@@ -540,12 +540,13 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
           ? userAssigned
           : backendAssigned || userAssigned;
       setAssignedPicUnit(resolvedAssigned);
-      setCircles(res.data.circles);
-      if (res.data.circles.length > 0) {
+      const incomingCircles = Array.isArray(res.data.circles) ? res.data.circles : [];
+      setCircles(incomingCircles);
+      if (incomingCircles.length > 0) {
         setSelectedPid(prev =>
-          prev && res.data!.circles.some(c => c.participation.participationId === prev)
+          prev && incomingCircles.some(c => c.participation.participationId === prev)
             ? prev
-            : res.data!.circles[0].participation.participationId
+            : incomingCircles[0].participation.participationId
         );
       } else {
         setSelectedPid(null);
@@ -581,7 +582,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
       if (event.type === 'DOCUMENT_UPLOADED' && event.evidence) {
         const incomingFile = event.evidence as GasEvidenceFile;
         setCircles(prev =>
-          prev.map(c =>
+          (Array.isArray(prev) ? prev : []).map(c =>
             c.participation.participationId === event.participationId
               ? { ...c, files: mergeEvidenceFilesIdempotent(c.files, [incomingFile]) }
               : c
@@ -592,7 +593,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
       }
       if (event.type === 'REVIEW_SUBMITTED' && event.records && event.records.length > 0) {
         setCircles(prev =>
-          prev.map(c =>
+          (Array.isArray(prev) ? prev : []).map(c =>
             c.participation.participationId === event.participationId
               ? { ...c, reviews: mergeReviewRecordsIdempotent(c.reviews, event.records!) }
               : c
@@ -613,7 +614,10 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   }, [dataSourceMode, user.username, isDevelopmentPreview]);
 
   const selectedCircle = useMemo(
-    () => circles.find(c => c.participation.participationId === selectedPid) || null,
+    () =>
+      (Array.isArray(circles) ? circles : []).find(
+        c => c.participation.participationId === selectedPid
+      ) || null,
     [circles, selectedPid]
   );
 
@@ -634,8 +638,6 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   const [committeeStepVideosLoadError, setCommitteeStepVideosLoadError] = useState<string | null>(
     null
   );
-  const [committeeVideoPlayerModal, setCommitteeVideoPlayerModal] =
-    useState<FullVersionStepVideoItem | null>(null);
 
   // Authoritative RBAC Circle scope for Committee (independent of UI dropdown filters)
   const authorizedCommitteeParticipationIds = useMemo(() => {
@@ -1012,12 +1014,30 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
       .slice(0, 10);
   }, [scopedCircles, hcSettings, isCommitteeHc, getPriorityStatusRank]);
 
+  const getDashboardCircleStatusSortRank = useCallback(
+    (status: string, dir: 'asc' | 'desc'): number => {
+      // Explicit category order matching system attention priority:
+      // Ascending: TERLAMBAT (0) -> ON_TRACK (1) -> SELESAI (2)
+      // Descending: SELESAI (0) -> ON_TRACK (1) -> TERLAMBAT (2)
+      // Unknown/unmapped fallback: 99 (never drops row)
+      const rankMap: Record<string, number> =
+        dir === 'asc'
+          ? { TERLAMBAT: 0, ON_TRACK: 1, SELESAI: 2 }
+          : { SELESAI: 0, ON_TRACK: 1, TERLAMBAT: 2 };
+      return Object.prototype.hasOwnProperty.call(rankMap, status) ? rankMap[status] : 99;
+    },
+    []
+  );
+
   const sortedDashboardUnitCircles = useMemo(() => {
     return [...scopedCircles]
       .sort((a, b) => {
         const ha = evaluateCircleHealth(a, hcSettings);
         const hb = evaluateCircleHealth(b, hcSettings);
-        const rankDiff = getPriorityStatusRank(ha.status) - getPriorityStatusRank(hb.status);
+        const rankDiff = isBuDevPreviewMonitoring
+          ? getDashboardCircleStatusSortRank(ha.status, dashboardCircleStatusSortDir) -
+            getDashboardCircleStatusSortRank(hb.status, dashboardCircleStatusSortDir)
+          : getPriorityStatusRank(ha.status) - getPriorityStatusRank(hb.status);
         if (rankDiff !== 0) return rankDiff;
         if (ha.progressPct !== hb.progressPct) return ha.progressPct - hb.progressPct;
         return a.participation.circleNameSnapshot.localeCompare(
@@ -1026,7 +1046,14 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
         );
       })
       .slice(0, 10);
-  }, [scopedCircles, hcSettings, getPriorityStatusRank]);
+  }, [
+    scopedCircles,
+    hcSettings,
+    isBuDevPreviewMonitoring,
+    dashboardCircleStatusSortDir,
+    getDashboardCircleStatusSortRank,
+    getPriorityStatusRank
+  ]);
 
   // Consolidated 8-Step Review model for selected circle (read-only StepReviewHistoryModal)
   const selectedConsolidatedReviews = useMemo(() => {
@@ -1959,22 +1986,24 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                       </span>
                     )}
                   </div>
-                  <UbeSelect
-                    value={priorityStatusSort}
-                    onChange={val =>
-                      setPriorityStatusSort(
-                        val as 'TERLAMBAT_FIRST' | 'ON_TRACK_FIRST' | 'SELESAI_FIRST'
-                      )
-                    }
-                    ariaLabel="Urutkan prioritas berdasarkan status progres"
-                    className="w-[135px] shrink-0"
-                    buttonClassName="rounded-xl border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] px-3 py-1.5 text-xs font-bold text-[#4B1C75]"
-                    options={[
-                      { value: 'TERLAMBAT_FIRST', label: 'Terlambat' },
-                      { value: 'ON_TRACK_FIRST', label: 'On Track' },
-                      { value: 'SELESAI_FIRST', label: 'Selesai' }
-                    ]}
-                  />
+                  {!isBuDevPreviewMonitoring && (
+                    <UbeSelect
+                      value={priorityStatusSort}
+                      onChange={val =>
+                        setPriorityStatusSort(
+                          val as 'TERLAMBAT_FIRST' | 'ON_TRACK_FIRST' | 'SELESAI_FIRST'
+                        )
+                      }
+                      ariaLabel="Urutkan prioritas berdasarkan status progres"
+                      className="w-[135px] shrink-0"
+                      buttonClassName="rounded-xl border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] px-3 py-1.5 text-xs font-bold text-[#4B1C75]"
+                      options={[
+                        { value: 'TERLAMBAT_FIRST', label: 'Terlambat' },
+                        { value: 'ON_TRACK_FIRST', label: 'On Track' },
+                        { value: 'SELESAI_FIRST', label: 'Selesai' }
+                      ]}
+                    />
+                  )}
                 </div>
 
                 {isCommitteeHc ? (
@@ -2174,6 +2203,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                       copiedPid={copiedPid}
                       onCopyWaReminder={(c, e) => void handleCopyWaReminder(c, e)}
                       onOpenCircleDetail={openCircleDetail}
+                      isBuDevPreview={isBuDevPreviewMonitoring}
                     />
                   </div>
 
@@ -2216,7 +2246,48 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                           <th className="py-3 px-3">Nama Circle</th>
                           <th className="py-3 px-3">Departemen</th>
                           <th className="py-3 px-3 min-w-[160px]">Progres 8-Step</th>
-                          <th className="py-3 px-3">Status</th>
+                          {isBuDevPreviewMonitoring ? (
+                            <th
+                              className="py-3 px-3 whitespace-nowrap"
+                              aria-sort={
+                                dashboardCircleStatusSortDir === 'asc'
+                                  ? 'ascending'
+                                  : 'descending'
+                              }
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDashboardCircleStatusSortDir(prev =>
+                                    prev === 'asc' ? 'desc' : 'asc'
+                                  )
+                                }
+                                aria-label={`Urutkan kolom Status Monitoring Circle (${
+                                  dashboardCircleStatusSortDir === 'asc'
+                                    ? 'Ascending: Terlambat ke Selesai'
+                                    : 'Descending: Selesai ke Terlambat'
+                                })`}
+                                title={
+                                  dashboardCircleStatusSortDir === 'asc'
+                                    ? 'Urutan Status: Ascending (Terlambat → On Track → Selesai). Klik untuk Descending.'
+                                    : 'Urutan Status: Descending (Selesai → On Track → Terlambat). Klik untuk Ascending.'
+                                }
+                                className="inline-flex items-center gap-1 font-bold text-[#4B1C75] hover:text-[#32114E] transition-colors cursor-pointer select-none"
+                              >
+                                <span>Status</span>
+                                {dashboardCircleStatusSortDir === 'asc' ? (
+                                  <ArrowUp className="h-3.5 w-3.5 text-[#4B1C75]" aria-hidden="true" />
+                                ) : (
+                                  <ArrowDown
+                                    className="h-3.5 w-3.5 text-[#4B1C75]"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </button>
+                            </th>
+                          ) : (
+                            <th className="py-3 px-3">Status</th>
+                          )}
                           <th className="py-3 px-3">Fasilitator</th>
                           <th className="py-3 pl-3 pr-5 text-right">Tindak Lanjut</th>
                         </tr>
@@ -2234,7 +2305,24 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                             <tr
                               key={item.participation.participationId}
                               onClick={() => openCircleDetail(item.participation.participationId)}
-                              className="hover:bg-[#F8F5FC] cursor-pointer transition-colors group"
+                              tabIndex={isBuDevPreviewMonitoring ? 0 : undefined}
+                              title={
+                                isBuDevPreviewMonitoring
+                                  ? `Klik baris untuk melihat detail ${item.participation.circleNameSnapshot}`
+                                  : undefined
+                              }
+                              onKeyDown={
+                                isBuDevPreviewMonitoring
+                                  ? e => {
+                                      if (e.target !== e.currentTarget) return;
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        openCircleDetail(item.participation.participationId);
+                                      }
+                                    }
+                                  : undefined
+                              }
+                              className="hover:bg-[#F8F5FC] cursor-pointer transition-colors group focus:outline-none focus-visible:bg-[#F8F5FC]"
                             >
                               <td className="py-3.5 pl-5 pr-2 font-semibold text-[#756B7D]">
                                 {idx + 1}
@@ -2286,9 +2374,12 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                                 <div className="inline-flex items-center justify-end gap-1.5">
                                   <button
                                     type="button"
-                                    onClick={e => void handleCopyWaReminder(item, e)}
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      void handleCopyWaReminder(item, e);
+                                    }}
                                     title={`Kirim pengingat WhatsApp langsung untuk ${item.participation.circleNameSnapshot}`}
-                                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
                                       isCopied
                                         ? 'border-[#BBF7D0] bg-[#E8F8F0] text-[#15803D]'
                                         : 'border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] text-[#4B1C75]'
@@ -2306,17 +2397,19 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                                       </>
                                     )}
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={e => {
-                                      e.stopPropagation();
-                                      openCircleDetail(item.participation.participationId);
-                                    }}
-                                    title="Lihat detail Risalah 8-Step (Read-Only)"
-                                    className="h-7 w-7 rounded-lg border border-[#E8E1EF] bg-white hover:bg-[#F1EAF8] hover:border-[#DDC9EB] text-[#4B1C75] inline-flex items-center justify-center transition-colors"
-                                  >
-                                    <Eye className="h-3.5 w-3.5" />
-                                  </button>
+                                  {!isBuDevPreviewMonitoring && (
+                                    <button
+                                      type="button"
+                                      onClick={e => {
+                                        e.stopPropagation();
+                                        openCircleDetail(item.participation.participationId);
+                                      }}
+                                      title="Lihat detail Risalah 8-Step (Read-Only)"
+                                      className="h-7 w-7 rounded-lg border border-[#E8E1EF] bg-white hover:bg-[#F1EAF8] hover:border-[#DDC9EB] text-[#4B1C75] inline-flex items-center justify-center transition-colors"
+                                    >
+                                      <Eye className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
                                 </div>
                               </td>
                             </tr>
@@ -2447,6 +2540,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                         onOpenCircleDetail={openCircleDetail}
                         onCopyWaReminder={(c, e) => void handleCopyWaReminder(c, e)}
                         onNotice={setNotice}
+                        isHcDevPreview={isHcDevPreviewMonitoring}
                       />
                     )}
                   </div>
@@ -3534,22 +3628,6 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                 Step {previewFile.step} · {previewFile.fileName}
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {previewFile.step >= 1 &&
-                  previewFile.step <= 8 &&
-                  !committeeStepVideosAccessDenied &&
-                  committeeStepVideos[previewFile.step] && (
-                    <button
-                      type="button"
-                      data-preview-modal-video-btn={previewFile.step}
-                      onClick={() =>
-                        setCommitteeVideoPlayerModal(committeeStepVideos[previewFile.step] || null)
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#4B1C75] bg-white hover:bg-[#F1EAF8] px-2.5 py-1.5 text-xs font-semibold text-[#4B1C75] transition-colors"
-                    >
-                      <Play className="h-3 w-3 fill-current" aria-hidden="true" />
-                      <span>Tonton Video</span>
-                    </button>
-                  )}
                 {committeeFullVersions.length > 0 && !committeeFullVersionsAccessError && (
                   <button
                     type="button"
@@ -3589,20 +3667,6 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
             />
           </div>
         </div>
-      )}
-
-      {/* Circle-Compatible Read-Only Video Player Modal (triggered from Step Preview header) */}
-      {committeeVideoPlayerModal && (
-        <StepVideoPlayerModal
-          isOpen={Boolean(committeeVideoPlayerModal)}
-          stepNumber={committeeVideoPlayerModal.step}
-          fileName={committeeVideoPlayerModal.fileName}
-          description={committeeVideoPlayerModal.description}
-          watchUrl={committeeVideoPlayerModal.watchUrl}
-          embedUrl={committeeVideoPlayerModal.embedUrl}
-          fileId={committeeVideoPlayerModal.fileId}
-          onClose={() => setCommitteeVideoPlayerModal(null)}
-        />
       )}
 
       {/* Account Profile Modal */}

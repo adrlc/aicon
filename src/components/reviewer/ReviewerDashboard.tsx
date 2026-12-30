@@ -7,8 +7,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
+  ArrowUpDown,
   ArrowUpRight,
   Award,
   BarChart2,
@@ -36,7 +39,6 @@ import {
   LogOut,
   Mail,
   MessageSquare,
-  Play,
   Presentation,
   RefreshCw,
   Search,
@@ -58,7 +60,6 @@ import { useIsDesktopViewport } from '../../hooks/useIsDesktopViewport';
 import {
   STEP_VIDEOS_UPDATED_EVENT,
   StepSupportingVideoReadOnlyCard,
-  StepVideoPlayerModal,
   removeCachedStepVideo
 } from '../circle/StepVideoAttachmentSection';
 import {
@@ -134,6 +135,17 @@ interface ReviewerDashboardProps {
 }
 
 type ReviewerTab = 'overview' | 'data-circle' | 'faq';
+export type FacilitatorPeriodeFilter = 'ALL' | 'Periode 1' | 'Periode 2';
+
+export function matchesCirclePeriodeFilter(
+  circlePeriode: string | null | undefined,
+  periodeFilter: FacilitatorPeriodeFilter
+): boolean {
+  if (periodeFilter === 'ALL') return true;
+  const actual = String(circlePeriode ?? '').trim().toLowerCase();
+  if (!actual) return false;
+  return actual === periodeFilter.toLowerCase();
+}
 
 const STEP_TITLES: Record<number, string> = {
   1: 'Menentukan Tema',
@@ -461,10 +473,8 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
   const [periodeFilter, setPeriodeFilter] = useState<'ALL' | 'Periode 1' | 'Periode 2'>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | CircleHealthStatus>('ALL');
-  const [priorityStatusSort, setPriorityStatusSort] = useState<
-    'TERLAMBAT_FIRST' | 'ON_TRACK_FIRST' | 'SELESAI_FIRST'
-  >('TERLAMBAT_FIRST');
   const [sortBy, setSortBy] = useState<'progress_desc' | 'progress_asc' | 'name_asc' | 'id_asc'>('progress_desc');
+  const [dataCircleStatusSort, setDataCircleStatusSort] = useState<'asc' | 'desc' | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const PAGE_SIZE = 8;
 
@@ -736,9 +746,6 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const [facStepVideosAccessDenied, setFacStepVideosAccessDenied] = useState(false);
   const [facStepVideosAccessError, setFacStepVideosAccessError] = useState<string>('');
   const [facStepVideosLoadError, setFacStepVideosLoadError] = useState<string | null>(null);
-  const [facVideoPlayerModal, setFacVideoPlayerModal] = useState<FullVersionStepVideoItem | null>(
-    null
-  );
 
   const authorizedFacParticipationIds = useMemo(
     () => circles.map(c => c.participation.participationId),
@@ -907,14 +914,39 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     };
   }, [detailPid, selectedCircle?.participation.participationId, refreshFacStepVideos]);
 
+  const periodeScopedDataCircles = useMemo(() => {
+    if (periodeFilter === 'ALL') return circles;
+    return circles.filter(item =>
+      matchesCirclePeriodeFilter(item.participation.periode, periodeFilter)
+    );
+  }, [circles, periodeFilter]);
+
   const availableDepartments = useMemo(() => {
     const set = new Set<string>();
-    circles.forEach(c => {
+    periodeScopedDataCircles.forEach(c => {
       const dept = String(c.participation.departemen || '').trim();
       if (dept) set.add(dept);
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [circles]);
+  }, [periodeScopedDataCircles]);
+
+  useEffect(() => {
+    if (
+      departmentFilter !== 'ALL' &&
+      circles.length > 0 &&
+      !availableDepartments.includes(departmentFilter)
+    ) {
+      setDepartmentFilter('ALL');
+    }
+  }, [availableDepartments, circles.length, departmentFilter]);
+
+  useEffect(() => {
+    if (activeTab !== 'data-circle' || !detailPid || periodeFilter === 'ALL') return;
+    const openCircle = circles.find(c => c.participation.participationId === detailPid);
+    if (openCircle && !matchesCirclePeriodeFilter(openCircle.participation.periode, periodeFilter)) {
+      setDetailPid(null);
+    }
+  }, [activeTab, circles, detailPid, periodeFilter]);
 
   // Single authoritative evaluation map shared identically by Overview, Data Circle directory, and Detail view
   const circleEvaluationsByPid = useMemo(() => {
@@ -959,7 +991,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
   const filteredCircles = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = circles.filter(item => {
+    const list = periodeScopedDataCircles.filter(item => {
       const p = item.participation;
       if (departmentFilter !== 'ALL' && String(p.departemen || '').trim() !== departmentFilter) {
         return false;
@@ -979,27 +1011,61 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       );
     });
 
+    const getStatusSortRank = (status: CircleHealthStatus | string | null | undefined): number => {
+      if (status === 'TERLAMBAT') return 1;
+      if (status === 'ON_TRACK') return 2;
+      if (status === 'SELESAI') return 3;
+      return 99;
+    };
+
     return [...list].sort((a, b) => {
+      if (dataCircleStatusSort) {
+        const rankA = getStatusSortRank(getCircleHealth(a).status);
+        const rankB = getStatusSortRank(getCircleHealth(b).status);
+        const isUnknownA = rankA === 99;
+        const isUnknownB = rankB === 99;
+        if (isUnknownA !== isUnknownB) {
+          return isUnknownA ? 1 : -1;
+        }
+        if (rankA !== rankB) {
+          return dataCircleStatusSort === 'asc' ? rankA - rankB : rankB - rankA;
+        }
+      }
       if (sortBy === 'progress_desc') {
-        return getCircleEval(b).progressPct - getCircleEval(a).progressPct;
-      }
-      if (sortBy === 'progress_asc') {
-        return getCircleEval(a).progressPct - getCircleEval(b).progressPct;
-      }
-      if (sortBy === 'name_asc') {
-        return String(a.participation.circleNameSnapshot || '').localeCompare(
+        const diff = getCircleEval(b).progressPct - getCircleEval(a).progressPct;
+        if (diff !== 0) return diff;
+      } else if (sortBy === 'progress_asc') {
+        const diff = getCircleEval(a).progressPct - getCircleEval(b).progressPct;
+        if (diff !== 0) return diff;
+      } else if (sortBy === 'name_asc') {
+        const diff = String(a.participation.circleNameSnapshot || '').localeCompare(
           String(b.participation.circleNameSnapshot || '')
         );
+        if (diff !== 0) return diff;
+      } else {
+        const diff = String(a.participation.circleId || '').localeCompare(
+          String(b.participation.circleId || '')
+        );
+        if (diff !== 0) return diff;
       }
-      return String(a.participation.circleId || '').localeCompare(
-        String(b.participation.circleId || '')
+      return String(a.participation.circleNameSnapshot || '').localeCompare(
+        String(b.participation.circleNameSnapshot || '')
       );
     });
-  }, [circles, searchQuery, departmentFilter, statusFilter, sortBy, getCircleEval, getCircleHealth]);
+  }, [
+    periodeScopedDataCircles,
+    searchQuery,
+    departmentFilter,
+    statusFilter,
+    sortBy,
+    dataCircleStatusSort,
+    getCircleEval,
+    getCircleHealth
+  ]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, departmentFilter, statusFilter, sortBy]);
+  }, [periodeFilter, searchQuery, departmentFilter, statusFilter, sortBy, dataCircleStatusSort]);
 
   const totalPages = Math.max(1, Math.ceil(filteredCircles.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -1297,11 +1363,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         })
       }))
       .sort((a, b) => {
-        if (priorityStatusSort === 'TERLAMBAT_FIRST') {
-          if (a.hasTerlambat !== b.hasTerlambat) return a.hasTerlambat ? -1 : 1;
-        } else {
-          if (a.hasTerlambat !== b.hasTerlambat) return a.hasTerlambat ? 1 : -1;
-        }
+        if (a.hasTerlambat !== b.hasTerlambat) return a.hasTerlambat ? -1 : 1;
         if (a.highestPriorityRank !== b.highestPriorityRank) {
           return a.highestPriorityRank - b.highestPriorityRank;
         }
@@ -1345,7 +1407,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       priorityActionItems,
       priorityActionGroups
     };
-  }, [circles, getCircleEval, getCircleHealth, getCircleStepItems, hcSettings, priorityStatusSort]);
+  }, [circles, getCircleEval, getCircleHealth, getCircleStepItems, hcSettings]);
 
   const openOverview = () => {
     setActiveTab('overview');
@@ -1768,7 +1830,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                       : 'bg-white text-[#32114E]'
                   }`}
                 >
-                  {circles.length}
+                  {periodeScopedDataCircles.length}
                 </span>
               )}
             </button>
@@ -1832,9 +1894,13 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                 <p className="px-2.5 py-2 text-xs text-white/70 leading-relaxed">
                   Belum ada Circle yang ditugaskan.
                 </p>
+              ) : periodeScopedDataCircles.length === 0 ? (
+                <p className="px-2.5 py-2 text-xs text-white/70 leading-relaxed">
+                  Tidak ada Circle pada {periodeFilter}.
+                </p>
               ) : (
                 <ul className="space-y-1 py-0.5">
-                  {circles.map(circle => {
+                  {periodeScopedDataCircles.map(circle => {
                     const pid = circle.participation.participationId;
                     const circleLabel =
                       circle.participation.circleNameSnapshot || circle.participation.circleId;
@@ -2314,47 +2380,13 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                         >
                           Prioritas Tindak Lanjut
                         </h3>
-                        {facilitatorOverviewData.priorityActionGroups.length > 0 && (
-                          <span className="inline-flex items-center rounded-full bg-[#F1EAF8] px-2.5 py-0.5 text-[11px] font-bold text-[#4B1C75] tabular-nums">
-                            {facilitatorOverviewData.priorityActionGroups.length} Circle ·{' '}
-                            {facilitatorOverviewData.priorityActionItems.length} Step
-                          </span>
-                        )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                        <UbeSelect
-                          value={priorityStatusSort}
-                          onChange={val =>
-                            setPriorityStatusSort(
-                              val as 'TERLAMBAT_FIRST' | 'ON_TRACK_FIRST' | 'SELESAI_FIRST'
-                            )
-                          }
-                          ariaLabel="Urutkan Status Progres"
-                          alignMenu="right"
-                          className="w-full sm:w-[135px] shrink-0"
-                          buttonClassName="!h-9 !text-xs !font-bold !rounded-lg !border-[#DDC9EB] !bg-[#F8F5FD] !text-[#4B1C75]"
-                          options={[
-                            { value: 'TERLAMBAT_FIRST', label: 'Terlambat' },
-                            { value: 'ON_TRACK_FIRST', label: 'On Track' },
-                            { value: 'SELESAI_FIRST', label: 'Selesai' }
-                          ]}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const firstItem = facilitatorOverviewData.priorityActionItems[0];
-                            if (firstItem) {
-                              openCircleDetail(firstItem.participationId, firstItem.step);
-                            } else {
-                              openDataCircleDirectory();
-                            }
-                          }}
-                          className="w-full sm:w-auto min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-full border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] px-3.5 py-1.5 text-[11px] font-bold text-[#4B1C75] transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <span>Lihat di Review &amp; Feedback</span>
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                      {facilitatorOverviewData.priorityActionGroups.length > 0 && (
+                        <span className="inline-flex items-center rounded-full bg-[#F1EAF8] px-3 py-1 text-[11px] font-bold text-[#4B1C75] tabular-nums shrink-0">
+                          {facilitatorOverviewData.priorityActionGroups.length} Circle ·{' '}
+                          {facilitatorOverviewData.priorityActionItems.length} Step
+                        </span>
+                      )}
                     </div>
 
                     {facilitatorOverviewData.priorityActionItems.length === 0 ? (
@@ -2440,6 +2472,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                     <button
                                       key={item.id}
                                       type="button"
+                                      data-priority-row={`${item.participationId}-${item.step}`}
                                       onClick={() => openCircleDetail(item.participationId, item.step)}
                                       className="w-full text-left px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-white/80 transition-colors group cursor-pointer"
                                     >
@@ -2843,11 +2876,12 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                     {/* Sort Select */}
                     <UbeSelect
                       value={sortBy}
-                      onChange={val =>
+                      onChange={val => {
                         setSortBy(
                           val as 'progress_desc' | 'progress_asc' | 'name_asc' | 'id_asc'
-                        )
-                      }
+                        );
+                        setDataCircleStatusSort(null);
+                      }}
                       ariaLabel="Urutkan Circle"
                       className="w-full"
                       options={[
@@ -2926,9 +2960,16 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => {
+                          const hasLocalFilters =
+                            searchQuery.trim() !== '' ||
+                            departmentFilter !== 'ALL' ||
+                            statusFilter !== 'ALL';
                           setSearchQuery('');
                           setDepartmentFilter('ALL');
                           setStatusFilter('ALL');
+                          if (!hasLocalFilters && periodeFilter !== 'ALL') {
+                            setPeriodeFilter('ALL');
+                          }
                         }}
                         className="min-h-[44px] sm:min-h-0 rounded-xl bg-[#F1EAF8] hover:bg-[#DDC9EB] text-[#4B1C75] px-4 py-2 text-xs font-bold transition-colors"
                       >
@@ -3104,7 +3145,52 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                               <th className="py-3 px-3.5 w-[15%] min-w-[130px]">Departemen</th>
                               <th className="py-3 px-3.5 w-[17%] min-w-[145px]">Circle Leader</th>
                               <th className="py-3 px-3.5 w-[22%] min-w-[230px]">Progres 8-Step</th>
-                              <th className="py-3 px-3.5 w-[10%] min-w-[110px]">Status</th>
+                              <th
+                                className="py-3 px-3.5 w-[10%] min-w-[110px]"
+                                aria-sort={
+                                  dataCircleStatusSort === 'asc'
+                                    ? 'ascending'
+                                    : dataCircleStatusSort === 'desc'
+                                      ? 'descending'
+                                      : 'none'
+                                }
+                              >
+                                <button
+                                  type="button"
+                                  data-testid="data-circle-status-sort-btn"
+                                  onClick={() =>
+                                    setDataCircleStatusSort(prev =>
+                                      prev === 'asc' ? 'desc' : 'asc'
+                                    )
+                                  }
+                                  title={
+                                    dataCircleStatusSort === 'asc'
+                                      ? 'Urutan Status: Ascending (Terlambat → On Track → Selesai). Klik untuk Descending.'
+                                      : dataCircleStatusSort === 'desc'
+                                        ? 'Urutan Status: Descending (Selesai → On Track → Terlambat). Klik untuk Ascending.'
+                                        : 'Urutkan berdasarkan Status'
+                                  }
+                                  className="inline-flex items-center gap-1.5 font-bold text-[#4B1C75] hover:text-[#32114E] transition-colors cursor-pointer select-none"
+                                >
+                                  <span>Status</span>
+                                  {dataCircleStatusSort === 'asc' ? (
+                                    <ArrowUp
+                                      className="h-3.5 w-3.5 text-[#8B3FC7] shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  ) : dataCircleStatusSort === 'desc' ? (
+                                    <ArrowDown
+                                      className="h-3.5 w-3.5 text-[#8B3FC7] shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  ) : (
+                                    <ArrowUpDown
+                                      className="h-3.5 w-3.5 text-[#9B8AA8] shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                </button>
+                              </th>
                               <th className="py-3 pl-3.5 pr-5 text-right w-[16%] min-w-[185px]">Aksi Cepat</th>
                             </tr>
                           </thead>
@@ -4916,7 +5002,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
           }`}
         >
           <Layers className="h-4 w-4 shrink-0" />
-          <span className="truncate">Data Circle ({circles.length})</span>
+          <span className="truncate">Data Circle ({periodeScopedDataCircles.length})</span>
         </button>
         <button
           type="button"
@@ -4980,22 +5066,6 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                 · {previewFile.fileName}
               </div>
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                {previewFile.step >= 1 &&
-                  previewFile.step <= 8 &&
-                  !facStepVideosAccessDenied &&
-                  facStepVideos[previewFile.step] && (
-                    <button
-                      type="button"
-                      data-preview-modal-video-btn={previewFile.step}
-                      onClick={() =>
-                        setFacVideoPlayerModal(facStepVideos[previewFile.step] || null)
-                      }
-                      className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg border border-[#4B1C75] bg-white hover:bg-[#F1EAF8] px-3 sm:px-2.5 py-1.5 text-xs font-semibold text-[#4B1C75] transition-colors"
-                    >
-                      <Play className="h-3 w-3 fill-current shrink-0" aria-hidden="true" />
-                      <span>Tonton Video</span>
-                    </button>
-                  )}
                 {role === 'FACILITATOR' &&
                   facFullVersions.length > 0 &&
                   !facFullVersionsAccessError && (
@@ -5038,20 +5108,6 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
             />
           </div>
         </div>
-      )}
-
-      {/* Circle-Compatible Read-Only Video Player Modal (triggered from Step Preview header) */}
-      {facVideoPlayerModal && (
-        <StepVideoPlayerModal
-          isOpen={Boolean(facVideoPlayerModal)}
-          stepNumber={facVideoPlayerModal.step}
-          fileName={facVideoPlayerModal.fileName}
-          description={facVideoPlayerModal.description}
-          watchUrl={facVideoPlayerModal.watchUrl}
-          embedUrl={facVideoPlayerModal.embedUrl}
-          fileId={facVideoPlayerModal.fileId}
-          onClose={() => setFacVideoPlayerModal(null)}
-        />
       )}
 
       {/* Facilitator Account Profile Modal */}

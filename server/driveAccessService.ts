@@ -96,15 +96,41 @@ export function extractSafeDriveFileId(rawId?: string, rawUrl?: string): string 
   return '';
 }
 
+const DRIVE_FETCH_TIMEOUT_MS = 25_000;
+
+async function fetchWithTimeout(
+  fetchFn: typeof fetch,
+  url: string,
+  init: RequestInit,
+  timeoutMs = DRIVE_FETCH_TIMEOUT_MS
+): Promise<Response> {
+  if (typeof AbortController === 'undefined') {
+    return fetchFn(url, init);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchFn(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function isPdfMagicBytes(bytes: Uint8Array): boolean {
-  return (
-    bytes.length >= 5 &&
-    bytes[0] === 0x25 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x44 &&
-    bytes[3] === 0x46 &&
-    bytes[4] === 0x2d
-  );
+  if (!bytes || bytes.length < 5) return false;
+  const maxOffset = Math.min(bytes.length - 5, 16);
+  for (let offset = 0; offset <= maxOffset; offset += 1) {
+    if (
+      bytes[offset] === 0x25 &&
+      bytes[offset + 1] === 0x50 &&
+      bytes[offset + 2] === 0x44 &&
+      bytes[offset + 3] === 0x46 &&
+      bytes[offset + 4] === 0x2d
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function isPptxMagicBytes(bytes: Uint8Array): boolean {
@@ -324,7 +350,7 @@ async function fetchViaDriveApiV3(
   ): Promise<{ retryAuth: boolean; result?: DriveContentResponse }> => {
     // 1. Metadata validation via Drive API v3 (supportsAllDrives=true)
     const metaUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveFileId)}?fields=id,name,mimeType,size,trashed&supportsAllDrives=true`;
-    const metaRes = await fetchFn(metaUrl, {
+    const metaRes = await fetchWithTimeout(fetchFn, metaUrl, {
       method: 'GET',
       headers: { Authorization: `Bearer ${token}` }
     });
@@ -388,7 +414,7 @@ async function fetchViaDriveApiV3(
       ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveFileId)}/export?mimeType=application/pdf`
       : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveFileId)}?alt=media&supportsAllDrives=true`;
 
-    const binRes = await fetchFn(mediaUrl, {
+    const binRes = await fetchWithTimeout(fetchFn, mediaUrl, {
       method: 'GET',
       headers: { Authorization: `Bearer ${token}` }
     });
@@ -616,7 +642,7 @@ async function fetchViaDriveBinaryEndpoint(
 
   for (const url of candidateUrls) {
     try {
-      const res = await fetchFn(url, {
+      const res = await fetchWithTimeout(fetchFn, url, {
         method: 'GET',
         redirect: 'follow',
         headers: {
@@ -649,7 +675,7 @@ async function fetchViaDriveBinaryEndpoint(
         const html = Buffer.from(bytes.slice(0, 16384)).toString('utf8');
         const confirmUrl = extractDriveConfirmUrl(html, driveFileId);
         if (confirmUrl) {
-          const confirmedRes = await fetchFn(confirmUrl, {
+          const confirmedRes = await fetchWithTimeout(fetchFn, confirmUrl, {
             method: 'GET',
             redirect: 'follow',
             headers: { 'User-Agent': 'AICON-2027-Compiler/1.0' }

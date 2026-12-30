@@ -23,7 +23,6 @@ import {
   Maximize2,
   Minimize2,
   Minus,
-  Play,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -49,10 +48,7 @@ import {
   type StepPdfLoadResult,
   type StepVideoLoaderContext
 } from '../../services/risalahContinuousPdfLoader';
-import {
-  STEP_VIDEOS_UPDATED_EVENT,
-  StepVideoPlayerModal
-} from './StepVideoAttachmentSection';
+import { STEP_VIDEOS_UPDATED_EVENT } from './StepVideoAttachmentSection';
 import { subscribeStatusSync } from '../../services/realtimeStatusSync';
 import type { GasEvidenceFile, GasStepVideoFile } from '../../services/gasApi';
 
@@ -418,7 +414,6 @@ interface StepSupportingVideoSheetProps {
   video: FullVersionStepVideoItem;
   zoom: number;
   baseContainerWidth: number;
-  onOpenPlayer: (video: FullVersionStepVideoItem) => void;
   onRetry?: () => void;
 }
 
@@ -427,12 +422,12 @@ interface StepSupportingVideoSheetProps {
  * inside the unified Continuous Preview stream.
  * - Never counts as a PDF page and never alters source PDF page numbering.
  * - Never routes video through the PDF renderer/parser.
- * - Supports Circle-compatible in-app playback modal + direct Google Drive watch link.
+ * - Provides direct external Google Drive watch link only (no in-app video player).
  * - Never fabricates descriptions when none exist on the stored video record.
  * - Never displays raw URLs or renders active links when access is denied.
  */
 const StepSupportingVideoSheet: React.FC<StepSupportingVideoSheetProps> = React.memo(
-  ({ docKey, step, video, zoom, baseContainerWidth, onOpenPlayer, onRetry }) => {
+  ({ docKey, step, video, zoom, baseContainerWidth, onRetry }) => {
     const targetCssWidth = useMemo(() => {
       const safeBase = Math.max(260, Math.min(baseContainerWidth, 900));
       return Math.round(safeBase * zoom);
@@ -460,7 +455,7 @@ const StepSupportingVideoSheet: React.FC<StepSupportingVideoSheetProps> = React.
       );
     }
 
-    if (video.loadError && !video.watchUrl && !video.embedUrl) {
+    if (video.loadError && !video.watchUrl) {
       return (
         <div
           data-doc-key={docKey}
@@ -502,12 +497,7 @@ const StepSupportingVideoSheet: React.FC<StepSupportingVideoSheetProps> = React.
         <div className="rounded-xl border border-[#E4D5F3] bg-[#F8F5FD] p-5 sm:p-6 space-y-4">
           <div className="flex items-start gap-3.5">
             <div className="h-11 w-11 rounded-xl bg-[#EFE5FA] text-[#4B1C75] flex items-center justify-center shrink-0">
-              <span
-                aria-hidden="true"
-                className="h-6 w-7 rounded-md border-[1.75px] border-[#4B1C75] flex items-center justify-center"
-              >
-                <Play className="h-3 w-3 fill-[#4B1C75] text-[#4B1C75] ml-0.5" />
-              </span>
+              <Video className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0 flex-1">
               <h5 className="text-sm sm:text-base font-bold text-[#32114E] font-heading">
@@ -533,31 +523,22 @@ const StepSupportingVideoSheet: React.FC<StepSupportingVideoSheetProps> = React.
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-0.5">
-            <button
-              type="button"
-              data-video-play-btn={docKey}
-              onClick={() => onOpenPlayer(video)}
-              className="inline-flex items-center gap-2 rounded-full bg-[#4B1C75] hover:bg-[#3A145D] px-6 py-2 text-xs sm:text-[13px] font-semibold text-white transition-colors shadow-2xs cursor-pointer"
-            >
-              <Play className="h-3.5 w-3.5 fill-current shrink-0" aria-hidden="true" />
-              <span>Tonton Video</span>
-            </button>
-            {video.watchUrl && !video.watchUrl.startsWith('blob:') && (
+          {video.watchUrl && !video.watchUrl.startsWith('blob:') && (
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-0.5">
               <a
                 href={video.watchUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 data-video-watch-link={docKey}
-                className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-[#4B1C75] bg-white hover:bg-[#F1EAF8] px-5 py-2 text-xs sm:text-[13px] font-semibold text-[#4B1C75] transition-colors shadow-2xs"
+                className="inline-flex items-center gap-2 rounded-full bg-[#4B1C75] hover:bg-[#3A145D] px-6 py-2 text-xs sm:text-[13px] font-semibold text-white transition-colors shadow-2xs"
               >
                 <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>
                   {video.isGoogleDrive ? 'Tonton Video di Google Drive' : 'Buka di Tab Baru'}
                 </span>
               </a>
-            )}
-          </div>
+            </div>
+          )}
 
           <div className="rounded-lg bg-[#EFE7F7]/85 px-3.5 py-2 text-[11px] sm:text-xs text-[#4B1C75] flex items-center justify-center gap-2 text-center">
             <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -623,7 +604,6 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
   const [videoAccessDenied, setVideoAccessDenied] = useState<boolean>(false);
   const [videoAccessDeniedMessage, setVideoAccessDeniedMessage] = useState<string>('');
   const [videoLoadError, setVideoLoadError] = useState<string>('');
-  const [activeVideoPlayer, setActiveVideoPlayer] = useState<FullVersionStepVideoItem | null>(null);
   const [activeDocKey, setActiveDocKey] = useState<FullVersionPresentationDocKey>('ABSTRAK');
   const [activeGlobalPage, setActiveGlobalPage] = useState<number>(1);
   const [activeInVideoSection, setActiveInVideoSection] = useState<boolean>(false);
@@ -761,17 +741,17 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
     return () => window.removeEventListener('resize', updateWidth);
   }, [isOpen, isFullscreen, mobileNavOpen]);
 
-  // Escape key closes modal (when not intercepted by native fullscreen or nested video player)
+  // Escape key closes modal (when not intercepted by native fullscreen)
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !activeVideoPlayer) {
+      if (e.key === 'Escape') {
         handleCloseModal();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, handleCloseModal, activeVideoPlayer]);
+  }, [isOpen, handleCloseModal]);
 
   const loadSingleDocument = useCallback(
     async (
@@ -967,7 +947,6 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
       setVideoAccessDenied(false);
       setVideoAccessDeniedMessage('');
       setVideoLoadError('');
-      setActiveVideoPlayer(null);
       setActiveInVideoSection(false);
       setIsFullscreen(false);
       setMobileNavOpen(false);
@@ -987,7 +966,6 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
     setVideoAccessDenied(false);
     setVideoAccessDeniedMessage('');
     setVideoLoadError('');
-    setActiveVideoPlayer(null);
 
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = 0;
@@ -1793,7 +1771,6 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
                           video={stepVideo}
                           zoom={zoom}
                           baseContainerWidth={containerWidth}
-                          onOpenPlayer={(vid) => setActiveVideoPlayer(vid)}
                           onRetry={() =>
                             void refreshStepVideos(
                               snapshot.participationId,
@@ -1811,20 +1788,6 @@ export const RisalahFullVersionPreviewModal: React.FC<RisalahFullVersionPreviewM
           </div>
         </div>
       </div>
-
-      {/* Circle-Compatible In-App Video Player Overlay for Full Version Supporting Videos */}
-      {activeVideoPlayer && (
-        <StepVideoPlayerModal
-          isOpen={Boolean(activeVideoPlayer)}
-          stepNumber={activeVideoPlayer.step}
-          fileName={activeVideoPlayer.fileName}
-          description={activeVideoPlayer.description}
-          watchUrl={activeVideoPlayer.watchUrl}
-          embedUrl={activeVideoPlayer.embedUrl}
-          fileId={activeVideoPlayer.fileId}
-          onClose={() => setActiveVideoPlayer(null)}
-        />
-      )}
     </div>
   );
 };

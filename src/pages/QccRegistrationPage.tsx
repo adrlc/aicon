@@ -29,7 +29,8 @@ import {
   FileCheck2,
   Eye,
   EyeOff,
-  Copy
+  Copy,
+  MessageSquare
 } from 'lucide-react';
 import { AiconLogo } from '../components/AiconLogo';
 import { Employee, OrganizationStructure, QccPeriodConfig } from '../types/circle';
@@ -45,8 +46,10 @@ import {
 } from '../components/circle/EmployeeSearchModal';
 import { useToast } from '../components/common/Toast';
 import { UbeLoadingState } from '../components/common/UbeLoadingState';
+import { buildWaMeUrl } from '../components/committee/circleHealthUtils';
 import {
   gasGetOrganization,
+  gasListRegisteredCircleNames,
   gasRegisterCircle,
   isGasBackendConfigured
 } from '../services/gasApi';
@@ -152,6 +155,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
     facilitatorPassword: string;
     facilitatorDept?: string;
     facilitatorPosition?: string;
+    facilitatorPhone?: string;
+    facilitatorWaSent?: boolean;
+    facilitatorWaProvider?: string;
+    facilitatorWaError?: string;
     timestamp: string;
   } | null>(null);
   const [showRegisteredCirclePassword, setShowRegisteredCirclePassword] = useState(false);
@@ -191,19 +198,26 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
     };
   }, [activePeriod, selectedPeriode, simulateClosedPeriod]);
 
-  // Load real Divisi -> Sub Divisi -> Departemen hierarchy from Personal Profile when Google Sheets is connected
+  // Load real Divisi -> Sub Divisi -> Departemen hierarchy & registered circle names from Google Sheets
   const [organizationList, setOrganizationList] = useState<OrganizationStructure[]>(MASTER_ORGANIZATION);
   const [isLoadingOrg, setIsLoadingOrg] = useState<boolean>(false);
+  const [registeredCircleNames, setRegisteredCircleNames] = useState<string[]>([]);
 
   useEffect(() => {
     if (!isGasBackendConfigured()) return;
     let cancelled = false;
     setIsLoadingOrg(true);
-    void gasGetOrganization().then(res => {
+    void Promise.all([
+      gasGetOrganization(),
+      gasListRegisteredCircleNames()
+    ]).then(([orgRes, namesRes]) => {
       if (cancelled) return;
       setIsLoadingOrg(false);
-      if (res.ok && res.data?.organization && res.data.organization.length > 0) {
-        setOrganizationList(res.data.organization);
+      if (orgRes.ok && orgRes.data?.organization && orgRes.data.organization.length > 0) {
+        setOrganizationList(orgRes.data.organization);
+      }
+      if (namesRes.ok && Array.isArray(namesRes.data?.names)) {
+        setRegisteredCircleNames(namesRes.data.names);
       }
     });
     return () => {
@@ -221,13 +235,24 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
   const additionalMembersCount = members.length;
   const totalCircleHeadcount = (leader ? 1 : 0) + members.length;
 
-  // Real-time Circle Name Uniqueness validation against season records (active, archived, and cancelled)
+  // Real-time Circle Name Uniqueness validation against live Google Sheets records & season records
   const circleNameCheck = useMemo(() => {
-    if (!circleName.trim()) {
+    const trimmed = circleName.trim();
+    if (!trimmed) {
       return { isAvailable: false, reason: 'Nama Circle wajib diisi.' };
     }
+    const normalizedInput = trimmed.toLowerCase().replace(/\s+/g, ' ');
+    const matchedLiveName = registeredCircleNames.find(
+      existing => existing.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedInput
+    );
+    if (matchedLiveName) {
+      return {
+        isAvailable: false,
+        reason: `Nama Circle "${trimmed}" sudah terdaftar. Silakan gunakan nama Circle yang berbeda.`
+      };
+    }
     return checkCircleNameAvailability(circleName, effectivePeriod.seasonYear);
-  }, [circleName, effectivePeriod.seasonYear]);
+  }, [circleName, effectivePeriod.seasonYear, registeredCircleNames]);
 
   // Check if any employees are currently selected
   const hasSelectedEmployees = Boolean(leader || facilitator || members.length > 0);
@@ -376,6 +401,49 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
 
     applyEmployeeAssignment(emp, searchTarget);
     showToast('Pilihan personel berhasil diperbarui.', 'success');
+    setSearchTarget(null);
+  };
+
+  // Multi-select Member Handler (allow picking multiple members up to 11 additional / 12 total)
+  const handleSelectMultipleMembers = (selectedList: Employee[]) => {
+    if (!selectedList || selectedList.length === 0) return;
+
+    const remainingSlots = Math.max(0, 11 - members.length);
+    if (remainingSlots <= 0) {
+      showToast(
+        'Batas maksimum anggota tambahan adalah 11 orang (Total Circle maksimal 12 termasuk Leader).',
+        'warning'
+      );
+      setSearchTarget(null);
+      return;
+    }
+
+    const existingIds = new Set<string>(members.map(m => m.employeeId));
+    if (leader) existingIds.add(leader.employeeId);
+    if (facilitator) existingIds.add(facilitator.employeeId);
+
+    const validNewMembers: Employee[] = [];
+    for (const emp of selectedList) {
+      if (validNewMembers.length >= remainingSlots) break;
+      if (existingIds.has(emp.employeeId)) continue;
+      if (
+        selectedDepartemen &&
+        emp.departemen.trim().toLowerCase() !== selectedDepartemen.trim().toLowerCase()
+      ) {
+        continue;
+      }
+      existingIds.add(emp.employeeId);
+      validNewMembers.push(emp);
+    }
+
+    if (validNewMembers.length === 0) {
+      showToast('Tidak ada anggota baru yang dapat ditambahkan.', 'info');
+      setSearchTarget(null);
+      return;
+    }
+
+    setMembers(prev => [...prev, ...validNewMembers]);
+    showToast(`${validNewMembers.length} anggota berhasil ditambahkan ke Circle.`, 'success');
     setSearchTarget(null);
   };
 
@@ -578,6 +646,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
     setIsSubmitting(true);
 
     // Jika terhubung ke Google Sheets Backend, simpan pendaftaran nyata ke Spreadsheet
+    // & kirim info otomatis ke WhatsApp Facilitator via Fonnte / WA Gateway di backend (tanpa popup)
     if (isGasBackendConfigured() && leader && facilitator) {
       const slug = circleName
         .trim()
@@ -597,6 +666,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
         departemen: selectedDepartemen,
         leaderEmployeeId: leader.employeeId,
         facilitatorEmployeeId: facilitator.employeeId,
+        facilitatorName: facilitator.namaLengkap || '',
         email: '',
         contactPhone: contactPhone.trim(),
         facilitatorPhone: contactPhone.trim(),
@@ -614,9 +684,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
         .replace(/^EMP-/i, '')
         .trim();
 
-      setShowRegisteredCirclePassword(false);
-      setShowRegisteredFacPassword(false);
-      setRegisteredSummary({
+      const summaryPayload = {
         circleId: res.data.circleId,
         participationId: res.data.participationId,
         circleName: circleName.trim(),
@@ -627,15 +695,27 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
         facilitatorPassword: 'aicon2026',
         facilitatorDept: facilitator.departemen || '',
         facilitatorPosition: facilitator.jabatan || '',
+        facilitatorPhone: contactPhone.trim(),
+        facilitatorWaSent: Boolean(res.data.facilitatorWaSent),
+        facilitatorWaProvider: res.data.facilitatorWaProvider || 'fonnte',
+        facilitatorWaError: res.data.facilitatorWaError || '',
         timestamp: new Date().toLocaleTimeString('id-ID', {
           hour: '2-digit',
           minute: '2-digit',
           second: '2-digit'
         })
-      });
+      };
+
+      setShowRegisteredCirclePassword(false);
+      setShowRegisteredFacPassword(false);
+      setRegisteredSummary(summaryPayload);
+      setRegisteredCircleNames(prev => [...prev, circleName.trim()]);
       setIsRegisteredSuccess(true);
+
       showToast(
-        `Pendaftaran berhasil disimpan ke Google Sheets! Circle ID: ${res.data.circleId}`,
+        summaryPayload.facilitatorWaSent
+          ? `Pendaftaran tersimpan (${res.data.circleId}) & info akun otomatis terkirim ke WA Facilitator via Fonnte.`
+          : `Pendaftaran tersimpan (${res.data.circleId}). Auto-kirim Fonnte belum aktif; gunakan tombol "Kirim WA ke Facilitator" jika perlu.`,
         'success'
       );
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -665,9 +745,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
         .replace(/^EMP-/i, '')
         .trim();
 
-      setShowRegisteredCirclePassword(false);
-      setShowRegisteredFacPassword(false);
-      setRegisteredSummary({
+      const simSummaryPayload = {
         circleId: generatedCircleId,
         participationId: generatedParticipationId,
         circleName: circleName.trim(),
@@ -678,15 +756,24 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
         facilitatorPassword: 'aicon2026',
         facilitatorDept: facilitator?.departemen || '',
         facilitatorPosition: facilitator?.jabatan || '',
+        facilitatorPhone: contactPhone.trim(),
+        facilitatorWaSent: false,
+        facilitatorWaProvider: 'fonnte',
+        facilitatorWaError: 'Mode simulasi lokal',
         timestamp: new Date().toLocaleTimeString('id-ID', {
           hour: '2-digit',
           minute: '2-digit',
           second: '2-digit'
         })
-      });
+      };
+
+      setShowRegisteredCirclePassword(false);
+      setShowRegisteredFacPassword(false);
+      setRegisteredSummary(simSummaryPayload);
 
       setIsSubmitting(false);
       setIsRegisteredSuccess(true);
+
       showToast('Simulasi pendaftaran berhasil (mode lokal).', 'success');
       window.scrollTo({ top: 0, behavior: 'smooth' });
 
@@ -1040,38 +1127,100 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           </div>
                         </div>
 
+                        {registeredSummary.facilitatorWaSent && (
+                          <div className="rounded-lg border border-[#BBF7D0] bg-[#E8F8F0] px-2.5 py-1.5 text-[11px] font-semibold text-[#15803D] flex items-center gap-1.5">
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              Info pendaftaran &amp; akun otomatis terkirim ke WhatsApp Facilitator (
+                              {registeredSummary.facilitatorPhone || '-'}) melalui Fonnte.
+                            </span>
+                          </div>
+                        )}
+
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                           <span className="text-[10.5px] text-[#756B7D]">
                             *Jika sudah pernah ganti password, gunakan password terbaru.
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const msg = [
-                                `*[Info Pendaftaran QCC – AICON 2027]*`,
-                                ``,
-                                `Yth. Bapak/Ibu *${registeredSummary.facilitatorName}*,`,
-                                `Anda telah didaftarkan sebagai *Facilitator* untuk Circle:`,
-                                `• Nama Circle: *${registeredSummary.circleName}* (${registeredSummary.circleId})`,
-                                `• Departemen: ${selectedDepartemen}`,
-                                ``,
-                                `Silakan masuk melalui menu *Login → Role: Facilitator* menggunakan akun:`,
-                                `• Username / NIP: \`${registeredSummary.facilitatorUsername}\``,
-                                `• Password Default: \`${registeredSummary.facilitatorPassword}\` _(gunakan password terbaru jika sudah pernah diubah)_`,
-                                ``,
-                                `Terima kasih atas bimbingannya.`
-                              ].join('\n');
-                              void handleCopyRegText('fac-wa', msg, 'Pesan info Facilitator');
-                            }}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#4B1C75] hover:bg-[#3A145D] text-white px-3 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer"
-                          >
-                            {copiedRegField === 'fac-wa' ? (
-                              <Check className="h-3.5 w-3.5" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5" />
-                            )}
-                            <span>Salin Info ke Facilitator</span>
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const msg = [
+                                  `*[Info Pendaftaran QCC – AICON 2027]*`,
+                                  ``,
+                                  `Yth. Bapak/Ibu *${registeredSummary.facilitatorName}*,`,
+                                  `Anda telah didaftarkan sebagai *Facilitator* untuk Circle:`,
+                                  `• Nama Circle: *${registeredSummary.circleName}* (${registeredSummary.circleId})`,
+                                  `• Departemen: ${selectedDepartemen}`,
+                                  ``,
+                                  `Silakan masuk melalui menu *Login → Role: Facilitator* menggunakan akun:`,
+                                  `• Username / NIP: \`${registeredSummary.facilitatorUsername}\``,
+                                  `• Password Default: \`${registeredSummary.facilitatorPassword}\` _(gunakan password terbaru jika sudah pernah diubah)_`,
+                                  ``,
+                                  `Terima kasih atas bimbingannya.`
+                                ].join('\n');
+                                void handleCopyRegText('fac-wa-copy', msg, 'Pesan info Facilitator');
+                              }}
+                              title="Salin teks pesan info Facilitator"
+                              aria-label="Salin teks pesan info Facilitator"
+                              className="inline-flex items-center justify-center rounded-lg border border-[#DDC9EB] bg-white hover:bg-[#F1EAF8] text-[#4B1C75] px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer"
+                            >
+                              {copiedRegField === 'fac-wa-copy' ? (
+                                <Check className="h-3.5 w-3.5 text-[#16A36A]" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const msg = [
+                                  `*[Info Pendaftaran QCC – AICON 2027]*`,
+                                  ``,
+                                  `Yth. Bapak/Ibu *${registeredSummary.facilitatorName}*,`,
+                                  `Anda telah didaftarkan sebagai *Facilitator* untuk Circle:`,
+                                  `• Nama Circle: *${registeredSummary.circleName}* (${registeredSummary.circleId})`,
+                                  `• Departemen: ${selectedDepartemen}`,
+                                  ``,
+                                  `Silakan masuk melalui menu *Login → Role: Facilitator* menggunakan akun:`,
+                                  `• Username / NIP: \`${registeredSummary.facilitatorUsername}\``,
+                                  `• Password Default: \`${registeredSummary.facilitatorPassword}\` _(gunakan password terbaru jika sudah pernah diubah)_`,
+                                  ``,
+                                  `Terima kasih atas bimbingannya.`
+                                ].join('\n');
+                                const targetPhone = String(
+                                  registeredSummary.facilitatorPhone || ''
+                                ).trim();
+                                if (navigator.clipboard && navigator.clipboard.writeText) {
+                                  navigator.clipboard.writeText(msg).catch(() => {});
+                                }
+                                const waUrl = buildWaMeUrl(targetPhone, msg);
+                                window.open(waUrl, '_blank', 'noopener,noreferrer');
+                                setCopiedRegField('fac-wa');
+                                showToast(
+                                  targetPhone
+                                    ? `Membuka WhatsApp langsung ke Facilitator (${targetPhone}).`
+                                    : 'Nomor WA Facilitator belum diisi. Membuka WhatsApp dengan pesan siap kirim (juga disalin ke clipboard).',
+                                  'success'
+                                );
+                                window.setTimeout(() => {
+                                  setCopiedRegField(prev => (prev === 'fac-wa' ? null : prev));
+                                }, 2400);
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#4B1C75] hover:bg-[#3A145D] text-white px-3 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer"
+                            >
+                              {copiedRegField === 'fac-wa' ? (
+                                <Check className="h-3.5 w-3.5" />
+                              ) : (
+                                <MessageSquare className="h-3.5 w-3.5" />
+                              )}
+                              <span>
+                                {copiedRegField === 'fac-wa'
+                                  ? 'WA Dibuka'
+                                  : 'Kirim WA ke Facilitator'}
+                              </span>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -2429,7 +2578,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
         departmentFilter={selectedDepartemen}
         roleTarget={searchTarget || undefined}
         assignedEmployees={assignedEmployees}
+        multiSelect={searchTarget === 'member'}
+        maxSelections={Math.max(0, 11 - members.length)}
         onSelect={handleSelectEmployee}
+        onSelectMultiple={handleSelectMultipleMembers}
         onClose={() => setSearchTarget(null)}
       />
     </div>

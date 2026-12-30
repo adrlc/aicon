@@ -237,6 +237,7 @@ function doPost(e) {
     'master.getEmployees': true,
     'master.searchEmployees': true,
     'master.getOrganization': true,
+    'circle.listNames': true,
     'circle.getWorkspace': true,
     'reviewer.getCircles': true,
     'risalah.load': true,
@@ -289,6 +290,8 @@ function doPost(e) {
         return jsonResponse_(handleSearchEmployees_(payload));
       case 'master.getOrganization':
         return jsonResponse_(handleGetOrganization_());
+      case 'circle.listNames':
+        return jsonResponse_(handleListCircleNames_());
       case 'circle.register':
         return jsonResponse_(handleRegisterCircle_(payload));
       case 'circle.getWorkspace':
@@ -823,6 +826,34 @@ function handleGetOrganization_() {
   };
 }
 
+function normalizeCircleNameKey_(name) {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+function handleListCircleNames_() {
+  const circles = readSheetObjects_(CONFIG.SHEETS.CIRCLES);
+  const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
+  const seen = {};
+  const names = [];
+
+  function pushName(raw) {
+    const clean = String(raw || '').trim();
+    if (!clean) return;
+    const key = normalizeCircleNameKey_(clean);
+    if (!key || seen[key]) return;
+    seen[key] = true;
+    names.push(clean);
+  }
+
+  circles.forEach(function (c) { pushName(c.circleName); });
+  parts.forEach(function (p) { pushName(p.circleNameSnapshot); });
+
+  return { ok: true, data: { names: names } };
+}
+
 function handleRegisterCircle_(payload) {
   const circleName = String(payload.circleName || '').trim();
   const periode = String(payload.periode || 'Periode 1').trim() || 'Periode 1';
@@ -843,16 +874,35 @@ function handleRegisterCircle_(payload) {
     return { ok: false, error: 'Data registrasi wajib (nama circle, username, password, leader) belum lengkap.' };
   }
 
+  const circles = readSheetObjects_(CONFIG.SHEETS.CIRCLES);
+  const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
+  const normalizedTargetName = normalizeCircleNameKey_(circleName);
+
+  const isDuplicateCircleName =
+    circles.some(function (c) {
+      return normalizeCircleNameKey_(c.circleName) === normalizedTargetName;
+    }) ||
+    parts.some(function (p) {
+      return normalizeCircleNameKey_(p.circleNameSnapshot) === normalizedTargetName;
+    });
+
+  if (isDuplicateCircleName) {
+    return {
+      ok: false,
+      error: 'Nama Circle "' + circleName + '" sudah terdaftar. Silakan gunakan nama Circle yang berbeda.'
+    };
+  }
+
   const existingUsers = readSheetObjects_(CONFIG.SHEETS.USERS);
   if (existingUsers.some(function (u) { return String(u.username).toLowerCase() === username; })) {
-    return { ok: false, error: 'Username "' + username + '" sudah digunakan.' };
+    return {
+      ok: false,
+      error: 'Nama Circle / Username "' + circleName + '" sudah digunakan. Silakan gunakan nama Circle lain.'
+    };
   }
 
   const now = new Date().toISOString();
   const ss = getSpreadsheet_();
-
-  const circles = readSheetObjects_(CONFIG.SHEETS.CIRCLES);
-  const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
 
   const nextSeq = parts.length + 1;
   const circleId = 'C' + String(circles.length + 1).padStart(3, '0');
@@ -914,6 +964,54 @@ function handleRegisterCircle_(payload) {
 
   // Otomatis buatkan akun NIP untuk Facilitator (tanpa duplikasi)
   const facilitatorAccount = ensureRoleAccount_(ss, facilitatorEmployeeId, 'FACILITATOR', now);
+  const facUsernameFinal = facilitatorAccount
+    ? facilitatorAccount.username
+    : String(facilitatorEmployeeId || '').replace(/^EMP-/i, '').trim();
+
+  // Auto-kirim notifikasi WhatsApp ke Facilitator langsung via Fonnte / WA Gateway (tanpa verifikasi popup)
+  let facilitatorWaSent = false;
+  let facilitatorWaProvider = 'fonnte';
+  let facilitatorWaError = '';
+  const facPhoneDigits = normalizeWaPhoneId_(facilitatorPhone);
+  if (facPhoneDigits) {
+    try {
+      const facNameDisplay = String(payload.facilitatorName || '').trim() || facUsernameFinal || 'Facilitator';
+      const facWaMessage = [
+        '*[Info Pendaftaran QCC – AICON 2027]*',
+        '',
+        'Yth. Bapak/Ibu *' + facNameDisplay + '*,',
+        'Anda telah didaftarkan sebagai *Facilitator* untuk Circle:',
+        '• Nama Circle: *' + circleName + '* (' + circleId + ')',
+        '• Departemen: ' + (departemen || '-'),
+        '• Periode: ' + periode,
+        '',
+        'Silakan masuk melalui menu *Login → Role: Facilitator* menggunakan akun:',
+        '• Username / NIP: `' + facUsernameFinal + '`',
+        '• Password Default: `aicon2026` _(gunakan password terbaru jika sudah pernah diubah)_',
+        '',
+        'Terima kasih atas bimbingannya.'
+      ].join('\n');
+
+      const waRes = sendWaGatewayMessage_(facPhoneDigits, facWaMessage, { messageMode: 'text' });
+      facilitatorWaProvider = (waRes && waRes.provider) || 'fonnte';
+      facilitatorWaSent = Boolean(waRes && waRes.ok);
+      facilitatorWaError = waRes && !waRes.ok ? String(waRes.error || '') : '';
+
+      appendAudit_(
+        ss,
+        participationId,
+        'WA-REGISTER-FAC',
+        'AUTO_WA_FACILITATOR_REGISTERED',
+        userId,
+        circleName,
+        'SYSTEM',
+        'Provider=' + facilitatorWaProvider + ', To=' + facPhoneDigits + ', Ok=' + facilitatorWaSent + (facilitatorWaError ? ', Err=' + facilitatorWaError.slice(0, 120) : '')
+      );
+    } catch (waErr) {
+      facilitatorWaSent = false;
+      facilitatorWaError = String(waErr && waErr.message ? waErr.message : waErr);
+    }
+  }
 
   appendAudit_(ss, participationId, '', 'CIRCLE_REGISTERED', userId, circleName, 'CIRCLE_LEADER', 'Registrasi Circle baru: ' + circleName);
 
@@ -925,7 +1023,10 @@ function handleRegisterCircle_(payload) {
       projectId: projectId,
       userId: userId,
       username: username,
-      facilitatorUsername: facilitatorAccount ? facilitatorAccount.username : ''
+      facilitatorUsername: facUsernameFinal,
+      facilitatorWaSent: facilitatorWaSent,
+      facilitatorWaProvider: facilitatorWaProvider,
+      facilitatorWaError: facilitatorWaError
     }
   };
 }

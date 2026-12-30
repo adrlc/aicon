@@ -32,7 +32,10 @@ interface EmployeeSearchModalProps {
   roleTarget?: CircleRoleTarget;
   assignedEmployees?: Record<string, AssignedRoleInfo>;
   excludeEmployeeIds?: string[];
+  multiSelect?: boolean;
+  maxSelections?: number;
   onSelect: (employee: Employee) => void;
+  onSelectMultiple?: (employees: Employee[]) => void;
   onClose: () => void;
 }
 
@@ -44,11 +47,15 @@ export const EmployeeSearchModal: React.FC<EmployeeSearchModalProps> = ({
   roleTarget,
   assignedEmployees = {},
   excludeEmployeeIds = [],
+  multiSelect = false,
+  maxSelections = 11,
   onSelect,
+  onSelectMultiple,
   onClose
 }) => {
   const [query, setQuery] = useState('');
   const [selectedCandidate, setSelectedCandidate] = useState<Employee | null>(null);
+  const [selectedCandidates, setSelectedCandidates] = useState<Employee[]>([]);
   const [remoteEmployees, setRemoteEmployees] = useState<Employee[] | null>(null);
   const [remoteSource, setRemoteSource] = useState<string | null>(null);
   const [remoteLoading, setRemoteLoading] = useState(false);
@@ -56,10 +63,11 @@ export const EmployeeSearchModal: React.FC<EmployeeSearchModalProps> = ({
 
   const isCloudConnected = isGasBackendConfigured();
 
-  // Reset highlighted candidate when modal opens/closes
+  // Reset highlighted candidate(s) when modal opens/closes
   useEffect(() => {
     if (!isOpen) {
       setSelectedCandidate(null);
+      setSelectedCandidates([]);
       setQuery('');
     }
   }, [isOpen]);
@@ -133,10 +141,37 @@ export const EmployeeSearchModal: React.FC<EmployeeSearchModalProps> = ({
   const handleClose = () => {
     setQuery('');
     setSelectedCandidate(null);
+    setSelectedCandidates([]);
     onClose();
   };
 
+  const toggleMultiCandidate = (emp: Employee) => {
+    setSelectedCandidates(prev => {
+      const exists = prev.some(item => item.employeeId === emp.employeeId);
+      if (exists) {
+        return prev.filter(item => item.employeeId !== emp.employeeId);
+      }
+      if (prev.length >= maxSelections) {
+        return prev;
+      }
+      return [...prev, emp];
+    });
+  };
+
   const handleConfirmSelection = () => {
+    if (multiSelect) {
+      if (selectedCandidates.length === 0) return;
+      const chosenList = [...selectedCandidates];
+      setQuery('');
+      setSelectedCandidates([]);
+      setSelectedCandidate(null);
+      if (onSelectMultiple) {
+        onSelectMultiple(chosenList);
+      } else {
+        chosenList.forEach(emp => onSelect(emp));
+      }
+      return;
+    }
     if (!selectedCandidate) return;
     const chosen = selectedCandidate;
     setQuery('');
@@ -251,17 +286,33 @@ export const EmployeeSearchModal: React.FC<EmployeeSearchModalProps> = ({
               const assigned = assignedEmployees[emp.employeeId];
               const isCurrentRole = Boolean(assigned && assigned.roleKey === roleTarget);
               const isOtherRole = Boolean(assigned && assigned.roleKey !== roleTarget);
-              const isHighlighted = selectedCandidate?.employeeId === emp.employeeId;
+              const isMultiSelected =
+                multiSelect &&
+                selectedCandidates.some(item => item.employeeId === emp.employeeId);
+              const isHighlighted = multiSelect
+                ? isMultiSelected
+                : selectedCandidate?.employeeId === emp.employeeId;
+              const isLimitReached =
+                multiSelect && !isMultiSelected && selectedCandidates.length >= maxSelections;
+              const isCardDisabled = multiSelect
+                ? isCurrentRole || isOtherRole || isLimitReached
+                : isCurrentRole;
               const eligibility = roleTarget ? evaluateRoleEligibility(emp, roleTarget) : null;
 
               return (
                 <button
                   key={emp.employeeId}
                   type="button"
-                  disabled={isCurrentRole}
-                  onClick={() => setSelectedCandidate(emp)}
+                  disabled={isCardDisabled}
+                  onClick={() => {
+                    if (multiSelect) {
+                      toggleMultiCandidate(emp);
+                    } else {
+                      setSelectedCandidate(emp);
+                    }
+                  }}
                   onDoubleClick={() => {
-                    if (!isCurrentRole) {
+                    if (!multiSelect && !isCurrentRole) {
                       setQuery('');
                       setSelectedCandidate(null);
                       onSelect(emp);
@@ -270,8 +321,8 @@ export const EmployeeSearchModal: React.FC<EmployeeSearchModalProps> = ({
                   className={`w-full text-left flex items-center justify-between gap-3 p-3.5 rounded-2xl border transition-colors ${
                     isHighlighted
                       ? 'border-[#4B1C75] bg-[#F1EAF8]'
-                      : isCurrentRole
-                      ? 'border-[#DDC9EB] bg-[#F8F5FD] opacity-80 cursor-not-allowed'
+                      : isCardDisabled
+                      ? 'border-[#DDC9EB] bg-[#F8F5FD] opacity-75 cursor-not-allowed'
                       : 'border-[#E8E1EF] bg-white hover:border-[#8B3FC7] hover:bg-[#F8F5FD]'
                   }`}
                 >
@@ -323,7 +374,7 @@ export const EmployeeSearchModal: React.FC<EmployeeSearchModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Right Selection Pill (Desktop) / Radio Circle (Mobile) */}
+                  {/* Right Selection Pill (Desktop) / Checkbox or Radio Circle (Mobile) */}
                   <div className="shrink-0">
                     {/* Desktop Pill */}
                     <span
@@ -333,32 +384,62 @@ export const EmployeeSearchModal: React.FC<EmployeeSearchModalProps> = ({
                           : 'border-[#E8E1EF] bg-white text-[#241B2B]'
                       }`}
                     >
+                      {multiSelect ? (
+                        <span
+                          className={`flex h-4 w-4 items-center justify-center rounded border ${
+                            isHighlighted || isCurrentRole
+                              ? 'border-[#4B1C75] bg-[#4B1C75] text-white'
+                              : 'border-[#DDC9EB] bg-white'
+                          }`}
+                        >
+                          {(isHighlighted || isCurrentRole) && <Check className="h-3 w-3" />}
+                        </span>
+                      ) : (
+                        <span
+                          className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                            isHighlighted || isCurrentRole
+                              ? 'border-[#4B1C75]'
+                              : 'border-[#DDC9EB]'
+                          }`}
+                        >
+                          {(isHighlighted || isCurrentRole) && (
+                            <span className="h-2 w-2 rounded-full bg-[#4B1C75]" />
+                          )}
+                        </span>
+                      )}
+                      <span>
+                        {isHighlighted || isCurrentRole
+                          ? 'Dipilih'
+                          : isLimitReached
+                          ? 'Kuota Penuh'
+                          : 'Pilih Karyawan'}
+                      </span>
+                    </span>
+
+                    {/* Mobile Indicator */}
+                    {multiSelect ? (
                       <span
-                        className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                        className={`sm:hidden flex h-5 w-5 items-center justify-center rounded border-2 ${
+                          isHighlighted || isCurrentRole
+                            ? 'border-[#4B1C75] bg-[#4B1C75] text-white'
+                            : 'border-[#DDC9EB] bg-white'
+                        }`}
+                      >
+                        {(isHighlighted || isCurrentRole) && <Check className="h-3.5 w-3.5" />}
+                      </span>
+                    ) : (
+                      <span
+                        className={`sm:hidden flex h-5 w-5 items-center justify-center rounded-full border-2 ${
                           isHighlighted || isCurrentRole
                             ? 'border-[#4B1C75]'
                             : 'border-[#DDC9EB]'
                         }`}
                       >
                         {(isHighlighted || isCurrentRole) && (
-                          <span className="h-2 w-2 rounded-full bg-[#4B1C75]" />
+                          <span className="h-2.5 w-2.5 rounded-full bg-[#4B1C75]" />
                         )}
                       </span>
-                      <span>{isHighlighted || isCurrentRole ? 'Dipilih' : 'Pilih Karyawan'}</span>
-                    </span>
-
-                    {/* Mobile Radio Circle */}
-                    <span
-                      className={`sm:hidden flex h-5 w-5 items-center justify-center rounded-full border-2 ${
-                        isHighlighted || isCurrentRole
-                          ? 'border-[#4B1C75]'
-                          : 'border-[#DDC9EB]'
-                      }`}
-                    >
-                      {(isHighlighted || isCurrentRole) && (
-                        <span className="h-2.5 w-2.5 rounded-full bg-[#4B1C75]" />
-                      )}
-                    </span>
+                    )}
                   </div>
                 </button>
               );
@@ -367,10 +448,31 @@ export const EmployeeSearchModal: React.FC<EmployeeSearchModalProps> = ({
         </div>
 
         {/* Footer Confirm Action Bar (100% Mockup Match) */}
-        <div className="relative z-10 pt-3.5 mt-2 border-t border-[#E8E1EF] flex items-center justify-between gap-3">
-          <span className="hidden sm:inline text-xs text-[#756B7D]">
-            Pilih 1 (satu) karyawan sebagai {roleFooterLabel}.
-          </span>
+        <div className="relative z-10 pt-3.5 mt-2 border-t border-[#E8E1EF] flex flex-wrap items-center justify-between gap-3">
+          {multiSelect ? (
+            <div className="flex items-center gap-2 text-xs text-[#756B7D]">
+              <span>
+                Dipilih:{' '}
+                <strong className="text-[#4B1C75]">
+                  {selectedCandidates.length} / {maxSelections}
+                </strong>{' '}
+                slot tersisa
+              </span>
+              {selectedCandidates.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCandidates([])}
+                  className="text-[11px] font-semibold text-[#8B3FC7] hover:underline"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          ) : (
+            <span className="hidden sm:inline text-xs text-[#756B7D]">
+              Pilih 1 (satu) karyawan sebagai {roleFooterLabel}.
+            </span>
+          )}
           <div className="flex w-full sm:w-auto items-center justify-end gap-2.5">
             <button
               type="button"
@@ -381,11 +483,17 @@ export const EmployeeSearchModal: React.FC<EmployeeSearchModalProps> = ({
             </button>
             <button
               type="button"
-              disabled={!selectedCandidate}
+              disabled={multiSelect ? selectedCandidates.length === 0 : !selectedCandidate}
               onClick={handleConfirmSelection}
               className="flex-2 sm:flex-none inline-flex items-center justify-center gap-2 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] disabled:bg-[#E8E1EF] disabled:cursor-not-allowed text-white px-5 py-2.5 text-xs sm:text-sm font-semibold transition-colors"
             >
-              <span>Pilih {roleFooterLabel}</span>
+              <span>
+                {multiSelect
+                  ? selectedCandidates.length > 0
+                    ? `Tambahkan ${selectedCandidates.length} Anggota`
+                    : `Pilih ${roleFooterLabel}`
+                  : `Pilih ${roleFooterLabel}`}
+              </span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
