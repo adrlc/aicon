@@ -15,6 +15,7 @@ import {
   ArrowUpRight,
   Award,
   BarChart2,
+  Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -2153,44 +2154,6 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
               </h1>
             </div>
           </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <UbeSelect
-              value={periodeFilter}
-              onChange={val => setPeriodeFilter(val as 'ALL' | 'Periode 1' | 'Periode 2')}
-              ariaLabel="Filter Periode"
-              alignMenu="right"
-              className="w-[140px] sm:w-[150px] shrink-0"
-              buttonClassName="!h-9 !text-xs !font-bold !rounded-full !border-[#E8E1EF] !bg-[#F8F5FC] !text-[#4B1C75]"
-              options={[
-                { value: 'ALL', label: 'Semua Periode' },
-                { value: 'Periode 1', label: 'Periode 1' },
-                { value: 'Periode 2', label: 'Periode 2' }
-              ]}
-            />
-            <button
-              type="button"
-              onClick={() => void loadCircles()}
-              disabled={loading}
-              title="Refresh data dari Google Sheets"
-              aria-label="Refresh data"
-              className="h-11 w-11 sm:h-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              <span className="hidden md:inline">Refresh</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onSignOut}
-              title="Keluar"
-              aria-label="Keluar"
-              className="h-11 w-11 sm:h-9 sm:w-auto sm:px-3 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
-            >
-              <LogOut className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-              <span className="hidden sm:inline">Keluar</span>
-            </button>
-          </div>
         </header>
 
         {/* Global Notice */}
@@ -2221,6 +2184,57 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
         {/* Main Workspace Container */}
         <main className="flex-1 w-full px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-24 lg:pb-7 space-y-4">
+          {/* Unified Filter Periode & Action Card (above KPI cards & across tabs) */}
+          <section
+            aria-label="Filter Periode dan Aksi"
+            className="rounded-2xl border border-[#E8E1EF] bg-white px-3.5 sm:px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5"
+          >
+            <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#4B1C75] shrink-0">
+                <Calendar className="h-4 w-4 text-[#8B3FC7] shrink-0" />
+                <span className="hidden sm:inline">Periode Program:</span>
+              </div>
+              <UbeSelect
+                value={periodeFilter}
+                onChange={val => setPeriodeFilter(val as 'ALL' | 'Periode 1' | 'Periode 2')}
+                ariaLabel="Filter Periode"
+                alignMenu="left"
+                className="w-[146px] sm:w-[165px] shrink-0"
+                buttonClassName="!h-9 !text-xs !font-bold !rounded-full !border-[#E8E1EF] !bg-[#F8F5FC] !text-[#4B1C75]"
+                options={[
+                  { value: 'ALL', label: 'Semua Periode' },
+                  { value: 'Periode 1', label: 'Periode 1' },
+                  { value: 'Periode 2', label: 'Periode 2' }
+                ]}
+              />
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 ml-auto">
+              <button
+                type="button"
+                onClick={() => void loadCircles()}
+                disabled={loading}
+                title="Refresh data dari Google Sheets"
+                aria-label="Refresh data"
+                className="h-9 px-3.5 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onSignOut}
+                title="Keluar"
+                aria-label="Keluar"
+                className="h-9 px-3.5 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Keluar</span>
+              </button>
+            </div>
+          </section>
+
           {activeTab === 'faq' ? (
             <WorkspaceFaqPage workspaceId="facilitator" user={user} />
           ) : errorMsg ? (

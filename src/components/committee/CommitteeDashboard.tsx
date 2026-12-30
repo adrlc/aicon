@@ -1673,106 +1673,6 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
               )}
             </div>
           </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <div
-              role="tablist"
-              aria-label="Pilih Program QCC atau QCP"
-              data-tour={isCommitteeHc ? 'hc-program-switcher' : undefined}
-              className="grid h-9 grid-cols-2 rounded-full bg-[#EFE7FA] p-1 shrink-0"
-            >
-              {(['QCC', 'QCP'] as const).map(prog => {
-                const isLocked = prog === 'QCP';
-                const isSelected = !isLocked && activeProgram === prog;
-                return (
-                  <button
-                    key={prog}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    disabled={isLocked}
-                    aria-disabled={isLocked}
-                    title={
-                      isLocked
-                        ? 'Program QCP sementara dikunci oleh manajemen'
-                        : undefined
-                    }
-                    onClick={() => {
-                      if (isLocked) return;
-                      setActiveProgram(prog);
-                      setDetailPid(null);
-                      setCurrentPage(1);
-                    }}
-                    className={`flex h-full items-center justify-center gap-1 rounded-full px-3 sm:px-4 text-xs font-bold tracking-tight transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7]/40 whitespace-nowrap ${
-                      isLocked
-                        ? 'bg-transparent text-[#756B7D]/70 cursor-not-allowed select-none'
-                        : isSelected
-                          ? 'bg-[#4B1C75] text-white shadow-[0_4px_12px_-4px_rgba(75,28,117,0.45)] cursor-pointer'
-                          : 'bg-transparent text-[#4B1C75] hover:text-[#32114E] cursor-pointer'
-                    }`}
-                  >
-                    {isLocked && <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
-                    <span>{prog}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <UbeSelect
-              value={periodeFilter}
-              onChange={val => setPeriodeFilter(val as 'ALL' | 'Periode 1' | 'Periode 2')}
-              ariaLabel={`Filter Periode ${activeProgram}`}
-              alignMenu="right"
-              className="w-[128px] sm:w-36"
-              buttonClassName="!h-9 !rounded-full !text-xs !font-bold !bg-[#F8F5FC]"
-              options={[
-                { value: 'ALL', label: 'Semua Periode' },
-                { value: 'Periode 1', label: 'Periode 1' },
-                { value: 'Periode 2', label: 'Periode 2' }
-              ]}
-            />
-
-            {isCommitteeHc && (
-              <UbeSelect
-                value={unitFilter}
-                onChange={val => {
-                  setUnitFilter(val);
-                  setDepartmentFilter('ALL');
-                }}
-                ariaLabel="Filter Unit PIC"
-                alignMenu="right"
-                className="hidden lg:block w-44"
-                buttonClassName="!h-9 !rounded-full !text-xs !font-bold !bg-[#F8F5FC]"
-                options={[
-                  { value: 'ALL', label: 'Semua Unit (PIC)' },
-                  ...availablePicUnits.map(u => ({ value: u, label: u }))
-                ]}
-              />
-            )}
-
-            <button
-              type="button"
-              onClick={() => void loadCircles()}
-              disabled={loading}
-              title="Refresh data monitoring terbaru"
-              aria-label="Refresh data monitoring terbaru"
-              className="h-9 w-9 sm:w-auto sm:px-3.5 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] active:bg-[#E8DAF4] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] focus-visible:ring-offset-2"
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              <span className="hidden md:inline">Refresh</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSignOut}
-              title="Keluar"
-              aria-label="Keluar"
-              className="h-9 w-9 sm:w-auto sm:px-3.5 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] active:bg-[#FAD2DA] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC4C5A] focus-visible:ring-offset-2"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Keluar</span>
-            </button>
-          </div>
         </header>
 
         {/* Global Notice */}
@@ -1802,6 +1702,114 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
 
         {/* Main Workspace Container */}
         <main className="flex-1 w-full px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-24 lg:pb-7 space-y-4">
+          {/* Unified Filter, Program Switcher & Action Card (above KPI cards & across tabs) */}
+          <section
+            aria-label="Kontrol Program, Filter, dan Aksi"
+            className="rounded-2xl border border-[#E8E1EF] bg-white px-3.5 sm:px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5"
+          >
+            <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+              <div
+                role="tablist"
+                aria-label="Pilih Program QCC atau QCP"
+                data-tour={isCommitteeHc ? 'hc-program-switcher' : undefined}
+                className="grid h-9 grid-cols-2 rounded-full bg-[#EFE7FA] p-1 shrink-0"
+              >
+                {(['QCC', 'QCP'] as const).map(prog => {
+                  const isLocked = prog === 'QCP';
+                  const isSelected = !isLocked && activeProgram === prog;
+                  return (
+                    <button
+                      key={prog}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      disabled={isLocked}
+                      aria-disabled={isLocked}
+                      title={
+                        isLocked
+                          ? 'Program QCP sementara dikunci oleh manajemen'
+                          : undefined
+                      }
+                      onClick={() => {
+                        if (isLocked) return;
+                        setActiveProgram(prog);
+                        setDetailPid(null);
+                        setCurrentPage(1);
+                      }}
+                      className={`flex h-full items-center justify-center gap-1 rounded-full px-3.5 sm:px-4 text-xs font-bold tracking-tight transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7]/40 whitespace-nowrap ${
+                        isLocked
+                          ? 'bg-transparent text-[#756B7D]/70 cursor-not-allowed select-none'
+                          : isSelected
+                            ? 'bg-[#4B1C75] text-white shadow-[0_4px_12px_-4px_rgba(75,28,117,0.45)] cursor-pointer'
+                            : 'bg-transparent text-[#4B1C75] hover:text-[#32114E] cursor-pointer'
+                      }`}
+                    >
+                      {isLocked && <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                      <span>{prog}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <UbeSelect
+                value={periodeFilter}
+                onChange={val => setPeriodeFilter(val as 'ALL' | 'Periode 1' | 'Periode 2')}
+                ariaLabel={`Filter Periode ${activeProgram}`}
+                alignMenu="left"
+                className="w-[140px] sm:w-40 shrink-0"
+                buttonClassName="!h-9 !rounded-full !text-xs !font-bold !bg-[#F8F5FC]"
+                options={[
+                  { value: 'ALL', label: 'Semua Periode' },
+                  { value: 'Periode 1', label: 'Periode 1' },
+                  { value: 'Periode 2', label: 'Periode 2' }
+                ]}
+              />
+
+              {isCommitteeHc && (
+                <UbeSelect
+                  value={unitFilter}
+                  onChange={val => {
+                    setUnitFilter(val);
+                    setDepartmentFilter('ALL');
+                  }}
+                  ariaLabel="Filter Unit PIC"
+                  alignMenu="left"
+                  className="w-[164px] sm:w-48 shrink-0"
+                  buttonClassName="!h-9 !rounded-full !text-xs !font-bold !bg-[#F8F5FC]"
+                  options={[
+                    { value: 'ALL', label: 'Semua Unit (PIC)' },
+                    ...availablePicUnits.map(u => ({ value: u, label: u }))
+                  ]}
+                />
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 ml-auto">
+              <button
+                type="button"
+                onClick={() => void loadCircles()}
+                disabled={loading}
+                title="Refresh data monitoring terbaru"
+                aria-label="Refresh data monitoring terbaru"
+                className="h-9 px-3.5 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] active:bg-[#E8DAF4] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] focus-visible:ring-offset-2"
+              >
+                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSignOut}
+                title="Keluar"
+                aria-label="Keluar"
+                className="h-9 px-3.5 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] active:bg-[#FAD2DA] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC4C5A] focus-visible:ring-offset-2"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Keluar</span>
+              </button>
+            </div>
+          </section>
+
           {activeTab === 'faq' ? (
             /* ======================== TAB 4: PANDUAN PENGGUNA (ROLE-BASED FAQ) ======================== */
             <WorkspaceFaqPage

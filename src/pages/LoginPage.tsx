@@ -97,6 +97,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [recoveryStep, setRecoveryStep] = useState<'request' | 'verify' | 'done'>('request');
   const [recoveryRole, setRecoveryRole] = useState<'CIRCLE' | 'FACILITATOR' | 'COMMITTEE'>('CIRCLE');
   const [recoveryIdentifier, setRecoveryIdentifier] = useState('');
+  const [recoveryPhone, setRecoveryPhone] = useState('');
   const [recoveryMaskedPhone, setRecoveryMaskedPhone] = useState('');
   const [recoveryOtp, setRecoveryOtp] = useState('');
   const [recoveryNewPassword, setRecoveryNewPassword] = useState('');
@@ -124,6 +125,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         : 'CIRCLE';
     setRecoveryRole(mappedRole);
     setRecoveryIdentifier(username.trim());
+    setRecoveryPhone('');
     setRecoveryStep('request');
     setRecoveryMaskedPhone('');
     setRecoveryOtp('');
@@ -374,9 +376,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const handleRequestPasswordRecovery = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = recoveryIdentifier.trim();
+    const cleanPhone = recoveryPhone.replace(/\D/g, '').trim();
     if (!trimmed || recoveryLoading) return;
     setRecoveryError(null);
     setRecoverySuccessMsg(null);
+
+    if (cleanPhone.length < 9) {
+      setRecoveryError('Masukkan nomor WhatsApp terdaftar Anda (minimal 9 digit, contoh: 0851xxxxxxxx).');
+      return;
+    }
 
     if (!isGasBackendConfigured()) {
       setRecoveryError(
@@ -388,7 +396,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setRecoveryLoading(true);
     const res = await gasRequestPasswordResetOtp({
       username: trimmed,
-      role: recoveryRole
+      role: recoveryRole,
+      phone: recoveryPhone.trim()
     });
     setRecoveryLoading(false);
 
@@ -413,7 +422,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setRecoveryLoading(true);
     const res = await gasRequestPasswordResetOtp({
       username: recoveryIdentifier.trim(),
-      role: recoveryRole
+      role: recoveryRole,
+      phone: recoveryPhone.trim()
     });
     setRecoveryLoading(false);
     if (!res.ok || !res.data) {
@@ -1050,8 +1060,31 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   />
                   <p className="mt-1 text-[11px] text-[#756B7D]">
                     {recoveryRole === 'CIRCLE'
-                      ? 'Kode OTP akan dikirim otomatis ke nomor WhatsApp Facilitator yang terdaftar saat registrasi Circle.'
-                      : 'Kode OTP akan dikirim otomatis ke nomor WhatsApp yang terdaftar pada sistem.'}
+                      ? 'Masukkan nomor WhatsApp Facilitator yang terdaftar saat registrasi Circle.'
+                      : 'Masukkan nomor WhatsApp yang terdaftar pada sistem.'}
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="recovery-phone"
+                    className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#241B2B]"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5 text-[#4B1C75]" />
+                    <span>Nomor WhatsApp Terdaftar</span>
+                  </label>
+                  <input
+                    id="recovery-phone"
+                    type="tel"
+                    inputMode="tel"
+                    required
+                    value={recoveryPhone}
+                    onChange={(e) => setRecoveryPhone(e.target.value)}
+                    placeholder="Contoh: 085157521311"
+                    className="h-11 w-full rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] px-3.5 text-sm text-[#241B2B] placeholder-[#756B7D] focus:border-[#8B3FC7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8B3FC7]/15"
+                  />
+                  <p className="mt-1 text-[11px] text-[#756B7D]">
+                    Sistem akan mencocokkan nomor ini dengan data terdaftar sebelum mengirim OTP 6 digit.
                   </p>
                 </div>
 
@@ -1090,7 +1123,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     </button>
                     <button
                       type="submit"
-                      disabled={!recoveryIdentifier.trim() || recoveryLoading}
+                      disabled={!recoveryIdentifier.trim() || !recoveryPhone.trim() || recoveryLoading}
                       className="inline-flex items-center gap-1.5 rounded-full bg-[#4B1C75] hover:bg-[#3D155F] px-4 py-2 text-xs font-semibold text-white transition-colors disabled:bg-[#E8E1EF] disabled:cursor-not-allowed cursor-pointer"
                     >
                       {recoveryLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

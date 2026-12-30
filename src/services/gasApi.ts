@@ -233,13 +233,14 @@ export function gasChangePassword(params: {
 export function gasRequestPasswordResetOtp(params: {
   username: string;
   role?: string;
+  phone: string;
 }): Promise<
   GasResponse<{
     maskedPhone: string;
     expiresInSeconds: number;
     username: string;
     role: string;
-  }> & { noPhone?: boolean; gatewayUnavailable?: boolean }
+  }> & { noPhone?: boolean; phoneMismatch?: boolean; gatewayUnavailable?: boolean }
 > {
   return callGasAction('auth.requestPasswordResetOtp', params);
 }

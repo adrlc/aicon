@@ -659,9 +659,13 @@ function resolveAccountWaPhoneForReset_(user) {
 function handleRequestPasswordResetOtp_(payload) {
   const username = String(payload.username || '').trim();
   const expectedRole = String(payload.role || '').trim().toUpperCase();
+  const enteredPhoneDigits = normalizeWaPhoneId_(payload.phone || '');
 
   if (!username) {
     return { ok: false, error: 'Masukkan Username atau NIP terlebih dahulu.' };
+  }
+  if (!enteredPhoneDigits || enteredPhoneDigits.length < 10) {
+    return { ok: false, error: 'Masukkan nomor WhatsApp terdaftar yang valid (minimal 10 digit).' };
   }
 
   const user = findResetTargetUser_(username, expectedRole);
@@ -675,8 +679,8 @@ function handleRequestPasswordResetOtp_(payload) {
     return { ok: false, error: 'Akun ini sedang dinonaktifkan. Silakan hubungi Admin Komite HC.' };
   }
 
-  const phoneDigits = resolveAccountWaPhoneForReset_(user);
-  if (!phoneDigits) {
+  const registeredPhoneDigits = resolveAccountWaPhoneForReset_(user);
+  if (!registeredPhoneDigits) {
     return {
       ok: false,
       noPhone: true,
@@ -684,6 +688,17 @@ function handleRequestPasswordResetOtp_(payload) {
         'Nomor WhatsApp terdaftar untuk akun ini belum ditemukan di sistem. Silakan hubungi Admin Komite HC melalui WhatsApp untuk bantuan reset password.'
     };
   }
+
+  if (enteredPhoneDigits !== registeredPhoneDigits) {
+    return {
+      ok: false,
+      phoneMismatch: true,
+      error:
+        'Nomor WhatsApp yang Anda masukkan tidak cocok dengan nomor yang terdaftar untuk akun ini.'
+    };
+  }
+
+  const phoneDigits = registeredPhoneDigits;
 
   const cache = CacheService.getScriptCache();
   const otpKey = 'AICON_PWD_OTP_' + String(user.userId);
