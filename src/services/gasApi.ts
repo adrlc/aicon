@@ -230,6 +230,29 @@ export function gasChangePassword(params: {
   return callGasAction<{ message: string }>('auth.changePassword', params);
 }
 
+export function gasRequestPasswordResetOtp(params: {
+  username: string;
+  role?: string;
+}): Promise<
+  GasResponse<{
+    maskedPhone: string;
+    expiresInSeconds: number;
+    username: string;
+    role: string;
+  }> & { noPhone?: boolean; gatewayUnavailable?: boolean }
+> {
+  return callGasAction('auth.requestPasswordResetOtp', params);
+}
+
+export function gasConfirmPasswordResetOtp(params: {
+  username: string;
+  role?: string;
+  otp: string;
+  newPassword: string;
+}): Promise<GasResponse<{ updated: boolean; username: string; message: string }>> {
+  return callGasAction('auth.confirmPasswordResetOtp', params);
+}
+
 const HEADER_NOISE_VALUES = new Set([
   '',
   '-',

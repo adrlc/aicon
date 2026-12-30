@@ -284,6 +284,10 @@ function doPost(e) {
         return jsonResponse_(handleLogin_(payload));
       case 'auth.changePassword':
         return jsonResponse_(handleChangePassword_(payload));
+      case 'auth.requestPasswordResetOtp':
+        return jsonResponse_(handleRequestPasswordResetOtp_(payload));
+      case 'auth.confirmPasswordResetOtp':
+        return jsonResponse_(handleConfirmPasswordResetOtp_(payload));
       case 'master.getEmployees':
         return jsonResponse_(handleGetEmployees_(payload));
       case 'master.searchEmployees':
@@ -552,6 +556,305 @@ function handleChangePassword_(payload) {
     }
   }
   return { ok: false, error: 'User tidak ditemukan.' };
+}
+
+function maskWaPhoneDisplay_(digits) {
+  const clean = String(digits || '').replace(/\D/g, '');
+  if (!clean) return '-';
+  const local = clean.indexOf('62') === 0 ? '0' + clean.slice(2) : clean;
+  if (local.length <= 6) return local;
+  return local.slice(0, 4) + '-****-' + local.slice(-4);
+}
+
+function findResetTargetUser_(usernameRaw, expectedRoleRaw) {
+  const username = String(usernameRaw || '').trim().toLowerCase();
+  const expectedRole = String(expectedRoleRaw || '').trim().toUpperCase();
+  if (!username) return null;
+
+  const users = readSheetObjects_(CONFIG.SHEETS.USERS);
+  const allowedRoles = { CIRCLE: true, FACILITATOR: true, COMMITTEE: true };
+  const sameUsername = function (uName, target) {
+    const a = String(uName || '').trim().toLowerCase();
+    const b = String(target || '').trim().toLowerCase();
+    if (!a || !b) return false;
+    if (a === b) return true;
+    const aNip = a.replace(/^emp-/, '').replace(/^0+/, '');
+    const bNip = b.replace(/^emp-/, '').replace(/^0+/, '');
+    return Boolean(aNip && bNip && aNip === bNip && /^\d+$/.test(aNip) && /^\d+$/.test(bNip));
+  };
+
+  let user = null;
+  if (expectedRole && allowedRoles[expectedRole]) {
+    user = users.find(function (u) {
+      return (
+        sameUsername(u.username, username) &&
+        String(u.role || '').trim().toUpperCase() === expectedRole
+      );
+    });
+  }
+  if (!user) {
+    user = users.find(function (u) {
+      return (
+        sameUsername(u.username, username) &&
+        allowedRoles[String(u.role || '').trim().toUpperCase()]
+      );
+    });
+  }
+  return user || null;
+}
+
+function resolveAccountWaPhoneForReset_(user) {
+  const roleUpper = String(user.role || '').trim().toUpperCase();
+  const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
+
+  if (roleUpper === 'CIRCLE') {
+    const pid = String(user.participationId || '').trim();
+    const cid = String(user.circleId || '').trim();
+    const matched = parts.find(function (p) {
+      return (pid && String(p.participationId || '').trim() === pid) ||
+        (cid && String(p.circleId || '').trim() === cid);
+    });
+    if (matched) {
+      const phone = normalizeWaPhoneId_(matched.facilitatorPhone || matched.contactPhone || '');
+      if (phone) return phone;
+    }
+  }
+
+  if (roleUpper === 'FACILITATOR') {
+    const facKey = normalizeEmpKey_(user.leaderEmployeeId || user.username);
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i];
+      if (normalizeEmpKey_(p.facilitatorEmployeeId) === facKey) {
+        const phone = normalizeWaPhoneId_(p.facilitatorPhone || p.contactPhone || '');
+        if (phone) return phone;
+      }
+    }
+  }
+
+  if (roleUpper === 'COMMITTEE') {
+    try {
+      const settingsRes = handleGetCommitteeSettings_();
+      const settingsObj = settingsRes && settingsRes.ok && settingsRes.data ? settingsRes.data.settings : null;
+      const contacts = settingsObj && Array.isArray(settingsObj.unitPicWaContacts)
+        ? settingsObj.unitPicWaContacts
+        : [];
+      const explicitUnit =
+        resolvePicUnit_(user.circleId, user.circleId) ||
+        resolvePicUnit_(user.participationId, user.participationId);
+      if (explicitUnit) {
+        const hit = contacts.find(function (c) {
+          return String(c.unit || '').trim().toUpperCase() === explicitUnit.toUpperCase();
+        });
+        const phone = normalizeWaPhoneId_(hit && hit.phone ? hit.phone : '');
+        if (phone) return phone;
+      }
+    } catch (e) {
+      // Fallback below
+    }
+  }
+
+  return '';
+}
+
+function handleRequestPasswordResetOtp_(payload) {
+  const username = String(payload.username || '').trim();
+  const expectedRole = String(payload.role || '').trim().toUpperCase();
+
+  if (!username) {
+    return { ok: false, error: 'Masukkan Username atau NIP terlebih dahulu.' };
+  }
+
+  const user = findResetTargetUser_(username, expectedRole);
+  if (!user) {
+    return {
+      ok: false,
+      error: 'Akun dengan Username/NIP tersebut tidak ditemukan pada role yang dipilih.'
+    };
+  }
+  if (String(user.isActive).toUpperCase() === 'FALSE') {
+    return { ok: false, error: 'Akun ini sedang dinonaktifkan. Silakan hubungi Admin Komite HC.' };
+  }
+
+  const phoneDigits = resolveAccountWaPhoneForReset_(user);
+  if (!phoneDigits) {
+    return {
+      ok: false,
+      noPhone: true,
+      error:
+        'Nomor WhatsApp terdaftar untuk akun ini belum ditemukan di sistem. Silakan hubungi Admin Komite HC melalui WhatsApp untuk bantuan reset password.'
+    };
+  }
+
+  const cache = CacheService.getScriptCache();
+  const otpKey = 'AICON_PWD_OTP_' + String(user.userId);
+  const cooldownKey = 'AICON_PWD_OTP_CD_' + String(user.userId);
+
+  if (cache.get(cooldownKey)) {
+    return {
+      ok: false,
+      error: 'Kode OTP baru saja dikirim. Silakan tunggu 60 detik sebelum meminta kode ulang.'
+    };
+  }
+
+  const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+  const roleLabel =
+    String(user.role || '').toUpperCase() === 'CIRCLE'
+      ? 'Circle'
+      : String(user.role || '').toUpperCase() === 'FACILITATOR'
+      ? 'Facilitator'
+      : 'Committee';
+
+  const otpMessage = [
+    '*[Kode OTP Reset Password – AICON 2027]*',
+    '',
+    'Kode OTP Anda: *' + otpCode + '*',
+    'Berlaku selama *5 menit*.',
+    '',
+    '• Akun: `' + String(user.username) + '` (' + roleLabel + ')',
+    user.circleName ? '• Circle / Nama: ' + String(user.circleName) : '',
+    '',
+    'Jangan bagikan kode ini kepada siapa pun. Abaikan pesan ini jika Anda tidak meminta reset password.'
+  ].filter(Boolean).join('\n');
+
+  const waRes = sendWaGatewayMessage_(phoneDigits, otpMessage, { messageMode: 'text' });
+  if (!waRes || !waRes.ok) {
+    return {
+      ok: false,
+      gatewayUnavailable: true,
+      error:
+        'Pengiriman OTP WhatsApp via Fonnte sedang terkendala (' +
+        String((waRes && waRes.error) || 'gateway tidak aktif') +
+        '). Silakan coba lagi atau hubungi Admin Komite HC.'
+    };
+  }
+
+  cache.put(
+    otpKey,
+    JSON.stringify({
+      otp: otpCode,
+      userId: String(user.userId),
+      username: String(user.username),
+      role: String(user.role),
+      attempts: 0,
+      createdAt: Date.now()
+    }),
+    300
+  );
+  cache.put(cooldownKey, '1', 60);
+
+  return {
+    ok: true,
+    data: {
+      maskedPhone: maskWaPhoneDisplay_(phoneDigits),
+      expiresInSeconds: 300,
+      username: String(user.username),
+      role: String(user.role)
+    }
+  };
+}
+
+function handleConfirmPasswordResetOtp_(payload) {
+  const username = String(payload.username || '').trim();
+  const expectedRole = String(payload.role || '').trim().toUpperCase();
+  const otpInput = String(payload.otp || '').replace(/\D/g, '').trim();
+  const newPassword = String(payload.newPassword || '').trim();
+
+  if (!username || otpInput.length !== 6) {
+    return { ok: false, error: 'Masukkan kode OTP 6 digit yang dikirim ke WhatsApp.' };
+  }
+  if (newPassword.length < 6) {
+    return { ok: false, error: 'Password baru minimal 6 karakter.' };
+  }
+
+  const user = findResetTargetUser_(username, expectedRole);
+  if (!user) {
+    return { ok: false, error: 'Akun tidak ditemukan.' };
+  }
+
+  const cache = CacheService.getScriptCache();
+  const otpKey = 'AICON_PWD_OTP_' + String(user.userId);
+  const cooldownKey = 'AICON_PWD_OTP_CD_' + String(user.userId);
+  const rawRecord = cache.get(otpKey);
+  if (!rawRecord) {
+    return {
+      ok: false,
+      error: 'Kode OTP sudah kedaluwarsa atau belum diminta. Silakan klik Kirim Ulang OTP.'
+    };
+  }
+
+  let record = null;
+  try {
+    record = JSON.parse(rawRecord);
+  } catch (e) {
+    cache.remove(otpKey);
+    return { ok: false, error: 'Sesi OTP tidak valid. Silakan kirim ulang OTP.' };
+  }
+
+  const attempts = Number(record.attempts || 0);
+  if (attempts >= 3) {
+    cache.remove(otpKey);
+    return {
+      ok: false,
+      error: 'Batas percobaan OTP (3 kali) terlampaui. Silakan minta kode OTP baru.'
+    };
+  }
+
+  if (String(record.otp) !== otpInput) {
+    const nextAttempts = attempts + 1;
+    if (nextAttempts >= 3) {
+      cache.remove(otpKey);
+      return {
+        ok: false,
+        error: 'Kode OTP salah 3 kali. Silakan minta kode OTP baru.'
+      };
+    }
+    record.attempts = nextAttempts;
+    cache.put(otpKey, JSON.stringify(record), 300);
+    return {
+      ok: false,
+      error: 'Kode OTP tidak sesuai. Sisa percobaan: ' + String(3 - nextAttempts) + ' kali.'
+    };
+  }
+
+  const ss = getSpreadsheet_();
+  const sheet = ss.getSheetByName(CONFIG.SHEETS.USERS);
+  const rows = sheet.getDataRange().getValues();
+  const headers = rows[0];
+  const idxUserId = headers.indexOf('userId');
+  const idxPassword =
+    headers.indexOf('password') >= 0 ? headers.indexOf('password') : headers.indexOf('passwordHash');
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][idxUserId]) === String(user.userId)) {
+      sheet.getRange(i + 1, idxPassword + 1).setValue(newPassword);
+      cache.remove(otpKey);
+      cache.remove(cooldownKey);
+      try {
+        appendAudit_(
+          ss,
+          String(user.participationId || 'GLOBAL'),
+          '',
+          'PASSWORD_RESET_VIA_WA_OTP',
+          String(user.userId),
+          String(user.username),
+          String(user.role),
+          'Password direset mandiri menggunakan OTP WhatsApp (Fonnte).'
+        );
+      } catch (auditErr) {
+        // Non-fatal
+      }
+      return {
+        ok: true,
+        data: {
+          updated: true,
+          username: String(user.username),
+          message: 'Password berhasil diperbarui! Silakan login dengan password baru Anda.'
+        }
+      };
+    }
+  }
+
+  return { ok: false, error: 'Gagal memperbarui password pada sheet Users.' };
 }
 
 // ============================================================================
