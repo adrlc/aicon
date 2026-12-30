@@ -608,9 +608,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   // 2. Resilient adaptive background re-sync (visibility, focus, reconnect, 8s visible polling)
   useEffect(() => {
     const controller = startResilientBackgroundSync({
-      baseIntervalMs: 10000,
-      minGapMs: 3000,
-      maxBackoffMs: 60000,
+      baseIntervalMs: 50000,
+      jitterMs: 10000,
+      minGapMs: 12000,
+      maxBackoffMs: 180000,
       enabled: isGasBackendConfigured(),
       onSync: () => loadCircles({ silent: true })
     });

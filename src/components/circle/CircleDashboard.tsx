@@ -460,9 +460,10 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
     if (!activeParticipationId || !activeIdentifier) return;
 
     const controller = startResilientBackgroundSync({
-      baseIntervalMs: 8000,
-      maxBackoffMs: 60000,
-      minGapMs: 1500,
+      baseIntervalMs: 45000,
+      jitterMs: 10000,
+      maxBackoffMs: 180000,
+      minGapMs: 12000,
       enabled: isGasBackendConfigured(),
       onSync: () => loadCircleData(activeIdentifier, { silent: true })
     });

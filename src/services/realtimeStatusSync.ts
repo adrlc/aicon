@@ -264,11 +264,13 @@ export function saveLocalSyncReviews(participationId: string, records: GasReview
 // ============================================================================
 
 export interface RealtimeSyncControllerOptions {
-  /** Base interval in ms when tab is visible and healthy (default 8000ms). */
+  /** Base interval in ms when tab is visible and healthy (default 50000ms). */
   baseIntervalMs?: number;
-  /** Maximum backoff interval in ms during transient network failures (default 60000ms). */
+  /** Maximum random jitter in ms added per cycle to spread concurrent polling (default 10000ms). */
+  jitterMs?: number;
+  /** Maximum backoff interval in ms during transient network failures (default 180000ms). */
   maxBackoffMs?: number;
-  /** Minimum gap between rapid-fire focus/visibility triggers in ms (default 1500ms). */
+  /** Minimum gap between rapid-fire focus/visibility triggers in ms (default 12000ms). */
   minGapMs?: number;
   /** Async fetcher returning true on success, false on recoverable error. */
   onSync: () => Promise<boolean>;
@@ -279,16 +281,18 @@ export interface RealtimeSyncControllerOptions {
 /**
  * Starts a resilient, non-blocking background synchronization loop that:
  * - Pauses automatically when the browser tab is hidden
- * - Immediately re-syncs when the tab regains focus, visibility, or network connectivity
+ * - Re-syncs when the tab regains focus, visibility, or network connectivity (throttled by minGapMs)
+ * - Adds random jitter per cycle so 50+ concurrent browsers never hit GAS at the exact same second
  * - Deduplicates concurrent in-flight syncs (never overlaps)
  * - Uses exponential backoff on transient failures and resets immediately on recovery
  */
 export function startResilientBackgroundSync(
   options: RealtimeSyncControllerOptions
 ): { triggerNow: () => void; stop: () => void } {
-  const baseIntervalMs = options.baseIntervalMs ?? 8000;
-  const maxBackoffMs = options.maxBackoffMs ?? 60000;
-  const minGapMs = options.minGapMs ?? 1500;
+  const baseIntervalMs = options.baseIntervalMs ?? 50000;
+  const jitterMs = options.jitterMs ?? 10000;
+  const maxBackoffMs = options.maxBackoffMs ?? 180000;
+  const minGapMs = options.minGapMs ?? 12000;
   const enabled = options.enabled ?? true;
 
   let stopped = false;
@@ -311,7 +315,8 @@ export function startResilientBackgroundSync(
     if (typeof document !== 'undefined' && document.hidden) return;
 
     const backoffMultiplier = Math.pow(2, Math.min(consecutiveFailures, 4));
-    const delay = Math.min(baseIntervalMs * backoffMultiplier, maxBackoffMs);
+    const randomJitter = jitterMs > 0 ? Math.floor(Math.random() * jitterMs) : 0;
+    const delay = Math.min(baseIntervalMs * backoffMultiplier, maxBackoffMs) + randomJitter;
     timerId = window.setTimeout(() => {
       void runSync(false);
     }, delay);
@@ -369,7 +374,11 @@ export function startResilientBackgroundSync(
     if (stopped || !enabled) return;
     if (!document.hidden) {
       consecutiveFailures = 0;
-      void runSync(true);
+      if (Date.now() - lastFinishedAt >= minGapMs) {
+        void runSync(true);
+      } else {
+        scheduleNext();
+      }
     } else {
       clearTimer();
     }

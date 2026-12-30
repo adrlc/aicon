@@ -252,7 +252,9 @@ function doPost(e) {
 
   // Gunakan LockService untuk operasi tulis agar aman dari concurrent edits
   let lock = null;
-  if (!readOnlyActions[action]) {
+  IS_WRITE_REQUEST_ = !readOnlyActions[action];
+  EXECUTION_SHEET_CACHE_ = {};
+  if (IS_WRITE_REQUEST_) {
     lock = LockService.getScriptLock();
     if (!lock.tryLock(15000)) {
       return jsonResponse_({
@@ -354,6 +356,11 @@ function doPost(e) {
       error: String(err && err.message ? err.message : err)
     });
   } finally {
+    if (IS_WRITE_REQUEST_) {
+      invalidateSheetReadCache_();
+    }
+    IS_WRITE_REQUEST_ = false;
+    EXECUTION_SHEET_CACHE_ = {};
     if (lock) {
       lock.releaseLock();
     }
@@ -3402,7 +3409,7 @@ function handleListStepVideos_(payload) {
       String(f.participationId || '').trim() === participationId
     );
   });
-  const videos = deduplicateLatestStepVideos_(rawVideos, true);
+  const videos = deduplicateLatestStepVideos_(rawVideos, false);
   return { ok: true, data: { videos: videos } };
 }
 
@@ -4081,7 +4088,106 @@ function upsertJsonFile_(folder, fileName, jsonString) {
   return folder.createFile(fileName, jsonString, MimeType.PLAIN_TEXT);
 }
 
+var IS_WRITE_REQUEST_ = false;
+var EXECUTION_SHEET_CACHE_ = {};
+var SHEET_CACHE_VER_KEY_ = 'AICON_SHEET_CACHE_VER_V1';
+var SHEET_CACHE_CHUNK_SIZE_ = 90000;
+var SHEET_CACHE_MAX_CHUNKS_ = 10;
+
+function getSheetCacheVersion_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    let ver = cache.get(SHEET_CACHE_VER_KEY_);
+    if (!ver) {
+      ver = String(Date.now());
+      cache.put(SHEET_CACHE_VER_KEY_, ver, 21600);
+    }
+    return ver;
+  } catch (e) {
+    return '0';
+  }
+}
+
+function invalidateSheetReadCache_() {
+  EXECUTION_SHEET_CACHE_ = {};
+  try {
+    CacheService.getScriptCache().put(SHEET_CACHE_VER_KEY_, String(Date.now()), 21600);
+  } catch (e) {
+    // Abaikan jika CacheService sementara tidak tersedia
+  }
+}
+
+function getSheetCacheTtlSec_(sheetName) {
+  if (sheetName === CONFIG.SHEETS.PERSONAL_PROFILE) return 300;
+  return 25;
+}
+
+function readChunkedSheetCache_(sheetName) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const ver = getSheetCacheVersion_();
+    const baseKey = 'AICON_SC_' + ver + '_' + sheetName;
+    const metaRaw = cache.get(baseKey + '_META');
+    if (!metaRaw) return null;
+    const chunkCount = Number(metaRaw);
+    if (!Number.isInteger(chunkCount) || chunkCount < 1 || chunkCount > SHEET_CACHE_MAX_CHUNKS_) {
+      return null;
+    }
+    const keys = [];
+    for (let i = 0; i < chunkCount; i++) {
+      keys.push(baseKey + '_' + i);
+    }
+    const chunksMap = cache.getAll(keys);
+    let combined = '';
+    for (let i = 0; i < chunkCount; i++) {
+      const part = chunksMap[keys[i]];
+      if (typeof part !== 'string') return null;
+      combined += part;
+    }
+    const parsed = JSON.parse(combined);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeChunkedSheetCache_(sheetName, rows) {
+  try {
+    const serialized = JSON.stringify(rows);
+    if (!serialized) return;
+    const chunkCount = Math.ceil(serialized.length / SHEET_CACHE_CHUNK_SIZE_);
+    if (chunkCount > SHEET_CACHE_MAX_CHUNKS_) return;
+
+    const cache = CacheService.getScriptCache();
+    const ver = getSheetCacheVersion_();
+    const baseKey = 'AICON_SC_' + ver + '_' + sheetName;
+    const ttl = getSheetCacheTtlSec_(sheetName);
+    const payloadMap = {};
+    payloadMap[baseKey + '_META'] = String(chunkCount);
+    for (let i = 0; i < chunkCount; i++) {
+      payloadMap[baseKey + '_' + i] = serialized.slice(
+        i * SHEET_CACHE_CHUNK_SIZE_,
+        (i + 1) * SHEET_CACHE_CHUNK_SIZE_
+      );
+    }
+    cache.putAll(payloadMap, ttl);
+  } catch (e) {
+    // Abaikan jika ukuran payload melebihi batas CacheService; fallback tetap baca langsung dari Sheet
+  }
+}
+
 function readSheetObjects_(sheetName) {
+  if (!IS_WRITE_REQUEST_) {
+    if (EXECUTION_SHEET_CACHE_[sheetName]) {
+      return EXECUTION_SHEET_CACHE_[sheetName];
+    }
+    const cachedRows = readChunkedSheetCache_(sheetName);
+    if (cachedRows) {
+      EXECUTION_SHEET_CACHE_[sheetName] = cachedRows;
+      return cachedRows;
+    }
+  }
+
   const ss = getSpreadsheet_();
   const sheet = ss.getSheetByName(sheetName);
   if (!sheet || sheet.getLastRow() <= 1) return [];
@@ -4100,6 +4206,11 @@ function readSheetObjects_(sheetName) {
       obj[headers[j]] = val instanceof Date ? val.toISOString() : val;
     }
     if (hasValue) result.push(obj);
+  }
+
+  if (!IS_WRITE_REQUEST_) {
+    EXECUTION_SHEET_CACHE_[sheetName] = result;
+    writeChunkedSheetCache_(sheetName, result);
   }
   return result;
 }

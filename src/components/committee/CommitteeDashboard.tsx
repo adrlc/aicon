@@ -569,9 +569,10 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     if (isDevelopmentPreview || dataSourceMode !== 'live' || !isGasBackendConfigured()) return;
 
     const controller = startResilientBackgroundSync({
-      baseIntervalMs: 12000,
-      minGapMs: 3000,
-      maxBackoffMs: 60000,
+      baseIntervalMs: 60000,
+      jitterMs: 10000,
+      minGapMs: 12000,
+      maxBackoffMs: 180000,
       enabled: true,
       onSync: () => loadCircles('live', true)
     });
