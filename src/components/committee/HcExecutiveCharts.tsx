@@ -346,18 +346,18 @@ export const HcExecutiveCharts: React.FC<HcExecutiveChartsProps> = ({
           </div>
         </div>
 
-        <div className="relative pt-6 pb-2 min-h-[220px] flex flex-col justify-end">
-          <div className="absolute inset-x-0 top-6 bottom-12 flex flex-col justify-between pointer-events-none opacity-40">
+        <div className="relative pt-4 sm:pt-6 pb-2 sm:min-h-[220px] flex flex-col justify-end overflow-hidden">
+          <div className="hidden sm:flex absolute inset-x-0 top-6 bottom-12 flex-col justify-between pointer-events-none opacity-40">
             {[1, 0.66, 0.33, 0].map((ratio, idx) => (
               <div key={idx} className="w-full border-b border-dashed border-slate-200" />
             ))}
           </div>
 
-          <div className="relative z-10 grid grid-cols-3 sm:grid-cols-9 gap-2 sm:gap-3 items-end h-[150px]">
+          <div className="relative z-10 grid grid-cols-3 sm:grid-cols-9 gap-x-2.5 gap-y-4 sm:gap-3 items-end sm:h-[168px]">
             {stepDistributionData.buckets.map(b => {
               const heightPct =
                 b.count > 0
-                  ? Math.max(12, Math.round((b.count / Math.max(1, stepDistributionData.maxCount * 1.15)) * 100))
+                  ? Math.max(14, Math.round((b.count / Math.max(1, stepDistributionData.maxCount * 1.15)) * 100))
                   : 0;
               const isClickable = Boolean(onSelectStepFilter);
 
@@ -366,27 +366,29 @@ export const HcExecutiveCharts: React.FC<HcExecutiveChartsProps> = ({
                   key={b.key}
                   onClick={isClickable ? () => onSelectStepFilter!(b.key) : undefined}
                   title={isClickable ? `Klik untuk melihat daftar Circle di ${b.label}` : undefined}
-                  className={`flex flex-col items-center justify-end h-full group ${
+                  className={`flex flex-col items-center justify-end min-w-0 group ${
                     isClickable ? 'cursor-pointer' : 'cursor-default'
                   }`}
                 >
                   <span
-                    className={`text-xs font-extrabold mb-1.5 tabular-nums transition-transform group-hover:scale-110 ${
+                    className={`text-xs font-extrabold mb-1 tabular-nums transition-transform group-hover:scale-110 ${
                       b.count > 0 ? 'text-[#241B2B]' : 'text-slate-400'
                     }`}
                   >
                     {b.count}
                   </span>
 
-                  {b.count > 0 ? (
-                    <div
-                      style={{
-                        height: `${heightPct}%`,
-                        backgroundColor: b.color
-                      }}
-                      className="w-full max-w-[44px] rounded-t-lg transition-all group-hover:brightness-110 shadow-xs"
-                    />
-                  ) : null}
+                  <div className="w-full h-[56px] sm:h-[96px] flex items-end justify-center">
+                    {b.count > 0 ? (
+                      <div
+                        style={{
+                          height: `${heightPct}%`,
+                          backgroundColor: b.color
+                        }}
+                        className="w-full max-w-[44px] rounded-t-lg transition-all group-hover:brightness-110 shadow-xs"
+                      />
+                    ) : null}
+                  </div>
 
                   <div
                     className={`w-full h-1 bg-slate-200 rounded-full mt-1 transition-colors ${
@@ -394,8 +396,8 @@ export const HcExecutiveCharts: React.FC<HcExecutiveChartsProps> = ({
                     }`}
                   />
 
-                  <div className="mt-2 text-center w-full">
-                    <div className="text-xs font-bold text-slate-800 truncate">{b.label}</div>
+                  <div className="mt-1.5 text-center w-full min-w-0">
+                    <div className="text-[11px] sm:text-xs font-bold text-slate-800 truncate">{b.label}</div>
                     <div className="text-[10px] text-slate-500 truncate">{b.subLabel}</div>
                   </div>
                 </div>

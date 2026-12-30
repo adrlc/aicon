@@ -820,11 +820,13 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
 
         {/* Global Action Toast Notice (if triggered) */}
         {prototypeNotice && (
-          <div className="px-4 sm:px-6 lg:px-7 pt-3">
-            <div className="rounded-xl bg-[#F1EAF8] border border-[#DDC9EB] py-2.5 px-4 text-xs text-[#4B1C75] flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Info className="h-4 w-4 text-[#4B1C75] shrink-0" />
-                <span>{prototypeNotice}</span>
+          <div className="px-4 sm:px-6 lg:px-7 pt-3 max-w-full overflow-hidden">
+            <div className="rounded-xl bg-[#F1EAF8] border border-[#DDC9EB] py-2.5 px-3.5 sm:px-4 text-xs text-[#4B1C75] flex items-start sm:items-center justify-between gap-2.5 min-w-0">
+              <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
+                <Info className="h-4 w-4 text-[#4B1C75] shrink-0 mt-0.5 sm:mt-0" />
+                <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] leading-relaxed">
+                  {prototypeNotice}
+                </span>
               </div>
               <button
                 type="button"

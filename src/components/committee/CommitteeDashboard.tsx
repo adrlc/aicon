@@ -1972,16 +1972,16 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                 data-tour={isCommitteeHc ? 'hc-priority-followup' : 'bu-priority-followup'}
                 className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <AlertTriangle className="h-5 w-5 text-[#4B1C75]" />
-                    <h3 className="text-[15px] font-extrabold text-[#241B2B]">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                    <AlertTriangle className="h-5 w-5 text-[#4B1C75] shrink-0" />
+                    <h3 className="text-sm sm:text-[15px] font-extrabold text-[#241B2B] leading-snug">
                       {isCommitteeHc
                         ? 'Prioritas Tindak Lanjut (PIC Unit Usaha)'
                         : 'Prioritas Tindak Lanjut'}
                     </h3>
                     {isCommitteeHc && hcUnitPriorityFollowUps.length > 0 && (
-                      <span className="rounded-full bg-[#FDECEF] border border-[#FECDD3] px-2.5 py-0.5 text-[11px] font-bold text-[#BE123C] tabular-nums">
+                      <span className="rounded-full bg-[#FDECEF] border border-[#FECDD3] px-2.5 py-0.5 text-[11px] font-bold text-[#BE123C] whitespace-nowrap shrink-0 tabular-nums">
                         {hcUnitPriorityFollowUps.length} Unit
                       </span>
                     )}
