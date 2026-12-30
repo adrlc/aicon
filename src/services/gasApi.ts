@@ -852,12 +852,14 @@ export function gasGetWaGatewayStatus(): Promise<GasResponse<GasWaGatewayStatus>
 }
 
 export function gasSaveWaGatewayConfig(params: {
-  provider: WaGatewayProvider;
-  url: string;
+  provider?: WaGatewayProvider;
+  url?: string;
   token?: string;
   clearToken?: boolean;
   enableWeeklyTrigger?: boolean;
   sendHourWib?: number;
+  scheduleOnly?: boolean;
+  gatewayOnly?: boolean;
   metaPhoneNumberId?: string;
   metaApiVersion?: string;
   metaMessageMode?: MetaWaMessageMode;

@@ -5534,71 +5534,83 @@ function handleGetWaGatewayStatus_() {
  */
 function handleSaveWaGatewayConfig_(payload) {
   const p = payload || {};
-  const allowedProviders = { meta_cloud: true, fonnte: true, wablas: true, webhook: true };
-  const provider = String(p.provider || 'fonnte').trim().toLowerCase();
-  if (!allowedProviders[provider]) {
-    return { ok: false, error: 'Provider WA Gateway tidak valid. Pilih meta_cloud, fonnte, wablas, atau webhook.' };
-  }
-
   const props = PropertiesService.getScriptProperties();
-  let rawUrl = String(p.url || defaultWaGatewayUrl_(provider)).trim();
+  const scheduleOnly = Boolean(p.scheduleOnly);
+  const gatewayOnly = Boolean(p.gatewayOnly);
 
-  if (provider === 'meta_cloud') {
-    const cleanPhoneId = String(p.metaPhoneNumberId || '').replace(/[^\d]/g, '').trim();
-    if (!cleanPhoneId) {
-      return { ok: false, error: 'Phone Number ID dari Meta Developers wajib diisi untuk Meta Cloud API.' };
+  let provider = String(props.getProperty('WA_GATEWAY_PROVIDER') || 'fonnte').trim().toLowerCase() || 'fonnte';
+  let rawUrl = String(props.getProperty('WA_GATEWAY_URL') || defaultWaGatewayUrl_(provider)).trim();
+
+  if (!scheduleOnly) {
+    const allowedProviders = { meta_cloud: true, fonnte: true, wablas: true, webhook: true };
+    provider = String(p.provider || 'fonnte').trim().toLowerCase();
+    if (!allowedProviders[provider]) {
+      return { ok: false, error: 'Provider WA Gateway tidak valid. Pilih meta_cloud, fonnte, wablas, atau webhook.' };
     }
-    const verRaw = String(p.metaApiVersion || 'v21.0').trim();
-    const cleanVer = /^v\d+\.\d+$/.test(verRaw) ? verRaw : 'v21.0';
-    const metaMode = String(p.metaMessageMode || 'template').trim().toLowerCase() === 'text' ? 'text' : 'template';
-    const tplName = String(p.metaTemplateName || 'aicon_laporan_mingguan_qcc').trim() || 'aicon_laporan_mingguan_qcc';
-    const tplLang = String(p.metaTemplateLang || (tplName === 'hello_world' ? 'en_US' : 'id')).trim() || 'id';
 
-    props.setProperty('WA_META_PHONE_NUMBER_ID', cleanPhoneId);
-    props.setProperty('WA_META_API_VERSION', cleanVer);
-    props.setProperty('WA_META_MESSAGE_MODE', metaMode);
-    props.setProperty('WA_META_TEMPLATE_NAME', tplName);
-    props.setProperty('WA_META_TEMPLATE_LANG', tplLang);
+    rawUrl = String(p.url || defaultWaGatewayUrl_(provider)).trim();
 
-    if (!rawUrl || rawUrl.indexOf('https://graph.facebook.com/') !== 0) {
-      rawUrl = buildMetaGraphUrl_(cleanPhoneId, cleanVer);
-    }
-  } else {
-    if (!rawUrl || rawUrl.indexOf('https://') !== 0) {
-      return { ok: false, error: 'Endpoint WA Gateway wajib diawali https://.' };
-    }
-  }
-
-  props.setProperty('WA_GATEWAY_PROVIDER', provider);
-  props.setProperty('WA_GATEWAY_URL', rawUrl);
-
-  if (p.clearToken === true) {
-    props.deleteProperty('WA_GATEWAY_TOKEN');
-  } else if (p.token && String(p.token).trim()) {
-    props.setProperty('WA_GATEWAY_TOKEN', String(p.token).trim());
-  }
-
-  const rawHour = Number(p.sendHourWib);
-  const hourWib = isFinite(rawHour) && rawHour >= 0 && rawHour <= 23 ? Math.round(rawHour) : 8;
-  props.setProperty('WA_WEEKLY_HOUR_WIB', String(hourWib));
-
-  let warning = '';
-  if (typeof p.enableWeeklyTrigger === 'boolean') {
-    try {
-      if (p.enableWeeklyTrigger) {
-        installWeeklyCommitteeWaTrigger(hourWib);
-      } else {
-        ScriptApp.getProjectTriggers().forEach(function (t) {
-          if (t.getHandlerFunction() === 'sendWeeklyCommitteeWaDigest') {
-            ScriptApp.deleteTrigger(t);
-          }
-        });
+    if (provider === 'meta_cloud') {
+      const cleanPhoneId = String(p.metaPhoneNumberId || '').replace(/[^\d]/g, '').trim();
+      if (!cleanPhoneId) {
+        return { ok: false, error: 'Phone Number ID dari Meta Developers wajib diisi untuk Meta Cloud API.' };
       }
-    } catch (trigErr) {
-      warning =
-        'Token & konfigurasi tersimpan, tetapi izin trigger otomatis belum disetujui. Jalankan fungsi installWeeklyCommitteeWaTrigger() sekali dari Apps Script Editor untuk mengaktifkan jadwal Senin ' +
-        (hourWib < 10 ? '0' + hourWib : String(hourWib)) +
-        ':00 WIB.';
+      const verRaw = String(p.metaApiVersion || 'v21.0').trim();
+      const cleanVer = /^v\d+\.\d+$/.test(verRaw) ? verRaw : 'v21.0';
+      const metaMode = String(p.metaMessageMode || 'template').trim().toLowerCase() === 'text' ? 'text' : 'template';
+      const tplName = String(p.metaTemplateName || 'aicon_laporan_mingguan_qcc').trim() || 'aicon_laporan_mingguan_qcc';
+      const tplLang = String(p.metaTemplateLang || (tplName === 'hello_world' ? 'en_US' : 'id')).trim() || 'id';
+
+      props.setProperty('WA_META_PHONE_NUMBER_ID', cleanPhoneId);
+      props.setProperty('WA_META_API_VERSION', cleanVer);
+      props.setProperty('WA_META_MESSAGE_MODE', metaMode);
+      props.setProperty('WA_META_TEMPLATE_NAME', tplName);
+      props.setProperty('WA_META_TEMPLATE_LANG', tplLang);
+
+      if (!rawUrl || rawUrl.indexOf('https://graph.facebook.com/') !== 0) {
+        rawUrl = buildMetaGraphUrl_(cleanPhoneId, cleanVer);
+      }
+    } else {
+      if (!rawUrl || rawUrl.indexOf('https://') !== 0) {
+        return { ok: false, error: 'Endpoint WA Gateway wajib diawali https://.' };
+      }
+    }
+
+    props.setProperty('WA_GATEWAY_PROVIDER', provider);
+    props.setProperty('WA_GATEWAY_URL', rawUrl);
+
+    if (p.clearToken === true) {
+      props.deleteProperty('WA_GATEWAY_TOKEN');
+    } else if (p.token && String(p.token).trim()) {
+      props.setProperty('WA_GATEWAY_TOKEN', String(p.token).trim());
+    }
+  }
+
+  let hourWib = Number(props.getProperty('WA_WEEKLY_HOUR_WIB') || 8);
+  let warning = '';
+
+  if (!gatewayOnly) {
+    const rawHour = Number(p.sendHourWib);
+    hourWib = isFinite(rawHour) && rawHour >= 0 && rawHour <= 23 ? Math.round(rawHour) : 8;
+    props.setProperty('WA_WEEKLY_HOUR_WIB', String(hourWib));
+
+    if (typeof p.enableWeeklyTrigger === 'boolean') {
+      try {
+        if (p.enableWeeklyTrigger) {
+          installWeeklyCommitteeWaTrigger(hourWib);
+        } else {
+          ScriptApp.getProjectTriggers().forEach(function (t) {
+            if (t.getHandlerFunction() === 'sendWeeklyCommitteeWaDigest') {
+              ScriptApp.deleteTrigger(t);
+            }
+          });
+        }
+      } catch (trigErr) {
+        warning =
+          'Pengaturan tersimpan, tetapi izin trigger otomatis belum disetujui. Jalankan fungsi installWeeklyCommitteeWaTrigger() sekali dari Apps Script Editor untuk mengaktifkan jadwal bulanan (tanggal 1, ' +
+          (hourWib < 10 ? '0' + hourWib : String(hourWib)) +
+          ':00 WIB).';
+      }
     }
   }
 
@@ -5608,11 +5620,11 @@ function handleSaveWaGatewayConfig_(payload) {
       ss,
       'GLOBAL',
       'WA-GATEWAY',
-      'SAVE_WA_GATEWAY_CONFIG',
+      scheduleOnly ? 'SAVE_WA_MONTHLY_SCHEDULE' : 'SAVE_WA_GATEWAY_CONFIG',
       'HC',
       String(p.actorName || 'Committee HC'),
       'COMMITTEE',
-      'Provider=' + provider + ', Url=' + rawUrl + ', HasToken=' + Boolean(props.getProperty('WA_GATEWAY_TOKEN')) + ', WeeklyHour=' + hourWib
+      'Provider=' + provider + ', Url=' + rawUrl + ', HasToken=' + Boolean(props.getProperty('WA_GATEWAY_TOKEN')) + ', MonthlyHour=' + hourWib
     );
   } catch (auditErr) {
     // Non-fatal
@@ -6072,4 +6084,86 @@ function installWeeklyCommitteeWaTrigger(hourOpt) {
   const hourStr = (hourWib < 10 ? '0' + hourWib : String(hourWib)) + ':00 WIB';
   Logger.log('Trigger bulanan aktif: ' + fnName + ' setiap tanggal 1 pukul ' + hourStr + '.');
   return { ok: true, schedule: 'MONTHLY DAY 1 ' + hourStr };
+}
+
+/**
+ * ============================================================================
+ * UTILITAS BERSIH-BERSIH SEBELUM PUBLISH (MANUAL RUN DI APPS SCRIPT EDITOR)
+ * ============================================================================
+ * Cara pakai:
+ * 1. Di editor Google Apps Script, pilih fungsi `resetDataForPublish_KeepCommittees`
+ *    pada dropdown fungsi di toolbar atas.
+ * 2. Klik tombol "Run" (Jalankan) 1 kali.
+ *
+ * Yang DIHAPUS (baris 2 ke bawah, header baris 1 tetap utuh):
+ * - Circles, Participations, Members, Projects, Reviews_Approvals,
+ *   Evidence_Files, Risalah_Full_Versions, Facilitator_Assignments_History, Audit_Log
+ * - Di sheet Users: semua baris SELAIN role COMMITTEE (semua CIRCLE & FACILITATOR dihapus)
+ *
+ * Yang DIPERTAHANKAN 100%:
+ * - Personal_Profile_2 / Personal Profile (Master Karyawan)
+ * - Sheet Users dengan role = COMMITTEE (Committee Unit Usaha & Committee HC)
+ * - HC_Settings & Script Properties (Jadwal, kontak PIC Unit, dan Token Fonnte)
+ */
+function resetDataForPublish_KeepCommittees() {
+  const ss = getSpreadsheet_();
+  const sheetsToClear = [
+    CONFIG.SHEETS.CIRCLES,
+    CONFIG.SHEETS.PARTICIPATIONS,
+    CONFIG.SHEETS.MEMBERS,
+    CONFIG.SHEETS.PROJECTS,
+    CONFIG.SHEETS.REVIEWS_APPROVALS,
+    CONFIG.SHEETS.EVIDENCE_FILES,
+    CONFIG.SHEETS.RISALAH_FULL_VERSIONS,
+    CONFIG.SHEETS.FACILITATOR_HISTORY,
+    CONFIG.SHEETS.AUDIT_LOG
+  ];
+
+  const clearedSummary = [];
+  sheetsToClear.forEach(function (name) {
+    const sh = ss.getSheetByName(name);
+    if (!sh) return;
+    const lastRow = sh.getLastRow();
+    const lastCol = Math.max(1, sh.getLastColumn());
+    if (lastRow > 1) {
+      const removed = lastRow - 1;
+      sh.getRange(2, 1, removed, lastCol).clearContent();
+      clearedSummary.push(name + ': -' + removed + ' baris');
+    } else {
+      clearedSummary.push(name + ': sudah kosong');
+    }
+  });
+
+  // Bersihkan sheet Users, sisakan HANYA role === 'COMMITTEE'
+  let keptCommittees = 0;
+  let removedUsers = 0;
+  const usersSheet = ss.getSheetByName(CONFIG.SHEETS.USERS);
+  if (usersSheet && usersSheet.getLastRow() > 1) {
+    const values = usersSheet.getDataRange().getValues();
+    const headers = values[0];
+    const roleIdx = headers.indexOf('role');
+    const keptRows = [headers];
+    for (let i = 1; i < values.length; i++) {
+      const roleVal = roleIdx >= 0 ? String(values[i][roleIdx] || '').trim().toUpperCase() : '';
+      if (roleVal === 'COMMITTEE') {
+        keptRows.push(values[i]);
+        keptCommittees += 1;
+      } else {
+        removedUsers += 1;
+      }
+    }
+    usersSheet.clearContents();
+    usersSheet.getRange(1, 1, keptRows.length, headers.length).setValues(keptRows);
+  }
+
+  invalidateSheetReadCache_();
+
+  const summary = {
+    ok: true,
+    keptCommitteeAccounts: keptCommittees,
+    removedNonCommitteeUsers: removedUsers,
+    clearedSheets: clearedSummary
+  };
+  Logger.log(JSON.stringify(summary, null, 2));
+  return summary;
 }

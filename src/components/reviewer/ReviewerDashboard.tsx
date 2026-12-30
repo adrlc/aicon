@@ -2184,23 +2184,23 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
         {/* Main Workspace Container */}
         <main className="flex-1 w-full px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-24 lg:pb-7 space-y-4">
-          {/* Unified Filter Periode & Action Card (above KPI cards & across tabs) */}
+          {/* Unified Filter Periode & Action Card (symmetrical on mobile & single-row on desktop) */}
           <section
             aria-label="Filter Periode dan Aksi"
-            className="rounded-2xl border border-[#E8E1EF] bg-white px-3.5 sm:px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5"
+            className="rounded-2xl border border-[#E8E1EF] bg-white p-3 sm:px-4 sm:py-3 shadow-2xs flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5"
           >
-            <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[#4B1C75] shrink-0">
+            <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
+              <div className="hidden sm:flex items-center gap-1.5 text-xs font-bold text-[#4B1C75] shrink-0">
                 <Calendar className="h-4 w-4 text-[#8B3FC7] shrink-0" />
-                <span className="hidden sm:inline">Periode Program:</span>
+                <span>Periode Program:</span>
               </div>
               <UbeSelect
                 value={periodeFilter}
                 onChange={val => setPeriodeFilter(val as 'ALL' | 'Periode 1' | 'Periode 2')}
                 ariaLabel="Filter Periode"
                 alignMenu="left"
-                className="w-[146px] sm:w-[165px] shrink-0"
-                buttonClassName="!h-9 !text-xs !font-bold !rounded-full !border-[#E8E1EF] !bg-[#F8F5FC] !text-[#4B1C75]"
+                className="w-full sm:w-[165px] min-w-0"
+                buttonClassName="!h-10 sm:!h-9 !text-xs !font-bold !rounded-full !border-[#E8E1EF] !bg-[#F8F5FC] !text-[#4B1C75]"
                 options={[
                   { value: 'ALL', label: 'Semua Periode' },
                   { value: 'Periode 1', label: 'Periode 1' },
@@ -2209,14 +2209,14 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
               />
             </div>
 
-            <div className="flex items-center gap-2 shrink-0 ml-auto">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0 sm:ml-auto">
               <button
                 type="button"
                 onClick={() => void loadCircles()}
                 disabled={loading}
                 title="Refresh data dari Google Sheets"
                 aria-label="Refresh data"
-                className="h-9 px-3.5 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                className="h-10 sm:h-9 w-full sm:w-auto px-3.5 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
               >
                 <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
                 <span>Refresh</span>
@@ -2227,7 +2227,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                 onClick={onSignOut}
                 title="Keluar"
                 aria-label="Keluar"
-                className="h-9 px-3.5 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                className="h-10 sm:h-9 w-full sm:w-auto px-3.5 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span>Keluar</span>

@@ -1702,17 +1702,17 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
 
         {/* Main Workspace Container */}
         <main className="flex-1 w-full px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-24 lg:pb-7 space-y-4">
-          {/* Unified Filter, Program Switcher & Action Card (above KPI cards & across tabs) */}
+          {/* Unified Filter, Program Switcher & Action Card (symmetrical on mobile & single-row on desktop) */}
           <section
             aria-label="Kontrol Program, Filter, dan Aksi"
-            className="rounded-2xl border border-[#E8E1EF] bg-white px-3.5 sm:px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5"
+            className="rounded-2xl border border-[#E8E1EF] bg-white p-3 sm:px-4 sm:py-3 shadow-2xs flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5"
           >
-            <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto min-w-0">
               <div
                 role="tablist"
                 aria-label="Pilih Program QCC atau QCP"
                 data-tour={isCommitteeHc ? 'hc-program-switcher' : undefined}
-                className="grid h-9 grid-cols-2 rounded-full bg-[#EFE7FA] p-1 shrink-0"
+                className="grid h-10 sm:h-9 w-full sm:w-auto grid-cols-2 rounded-full bg-[#EFE7FA] p-1 shrink-0"
               >
                 {(['QCC', 'QCP'] as const).map(prog => {
                   const isLocked = prog === 'QCP';
@@ -1751,47 +1751,53 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                 })}
               </div>
 
-              <UbeSelect
-                value={periodeFilter}
-                onChange={val => setPeriodeFilter(val as 'ALL' | 'Periode 1' | 'Periode 2')}
-                ariaLabel={`Filter Periode ${activeProgram}`}
-                alignMenu="left"
-                className="w-[140px] sm:w-40 shrink-0"
-                buttonClassName="!h-9 !rounded-full !text-xs !font-bold !bg-[#F8F5FC]"
-                options={[
-                  { value: 'ALL', label: 'Semua Periode' },
-                  { value: 'Periode 1', label: 'Periode 1' },
-                  { value: 'Periode 2', label: 'Periode 2' }
-                ]}
-              />
-
-              {isCommitteeHc && (
+              <div
+                className={`grid gap-2 w-full sm:w-auto sm:flex sm:items-center ${
+                  isCommitteeHc ? 'grid-cols-2' : 'grid-cols-1'
+                }`}
+              >
                 <UbeSelect
-                  value={unitFilter}
-                  onChange={val => {
-                    setUnitFilter(val);
-                    setDepartmentFilter('ALL');
-                  }}
-                  ariaLabel="Filter Unit PIC"
+                  value={periodeFilter}
+                  onChange={val => setPeriodeFilter(val as 'ALL' | 'Periode 1' | 'Periode 2')}
+                  ariaLabel={`Filter Periode ${activeProgram}`}
                   alignMenu="left"
-                  className="w-[164px] sm:w-48 shrink-0"
-                  buttonClassName="!h-9 !rounded-full !text-xs !font-bold !bg-[#F8F5FC]"
+                  className="w-full sm:w-40 min-w-0"
+                  buttonClassName="!h-10 sm:!h-9 !rounded-full !text-xs !font-bold !bg-[#F8F5FC]"
                   options={[
-                    { value: 'ALL', label: 'Semua Unit (PIC)' },
-                    ...availablePicUnits.map(u => ({ value: u, label: u }))
+                    { value: 'ALL', label: 'Semua Periode' },
+                    { value: 'Periode 1', label: 'Periode 1' },
+                    { value: 'Periode 2', label: 'Periode 2' }
                   ]}
                 />
-              )}
+
+                {isCommitteeHc && (
+                  <UbeSelect
+                    value={unitFilter}
+                    onChange={val => {
+                      setUnitFilter(val);
+                      setDepartmentFilter('ALL');
+                    }}
+                    ariaLabel="Filter Unit PIC"
+                    alignMenu="left"
+                    className="w-full sm:w-48 min-w-0"
+                    buttonClassName="!h-10 sm:!h-9 !rounded-full !text-xs !font-bold !bg-[#F8F5FC]"
+                    options={[
+                      { value: 'ALL', label: 'Semua Unit (PIC)' },
+                      ...availablePicUnits.map(u => ({ value: u, label: u }))
+                    ]}
+                  />
+                )}
+              </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0 ml-auto">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0 sm:ml-auto">
               <button
                 type="button"
                 onClick={() => void loadCircles()}
                 disabled={loading}
                 title="Refresh data monitoring terbaru"
                 aria-label="Refresh data monitoring terbaru"
-                className="h-9 px-3.5 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] active:bg-[#E8DAF4] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] focus-visible:ring-offset-2"
+                className="h-10 sm:h-9 w-full sm:w-auto px-3.5 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] active:bg-[#E8DAF4] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] focus-visible:ring-offset-2"
               >
                 <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
                 <span>Refresh</span>
@@ -1802,7 +1808,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                 onClick={handleSignOut}
                 title="Keluar"
                 aria-label="Keluar"
-                className="h-9 px-3.5 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] active:bg-[#FAD2DA] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC4C5A] focus-visible:ring-offset-2"
+                className="h-10 sm:h-9 w-full sm:w-auto px-3.5 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] active:bg-[#FAD2DA] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC4C5A] focus-visible:ring-offset-2"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span>Keluar</span>

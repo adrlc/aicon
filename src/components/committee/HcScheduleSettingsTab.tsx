@@ -105,6 +105,8 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
   const [gwStatus, setGwStatus] = useState<GasWaGatewayStatus | null>(null);
   const [gwLoading, setGwLoading] = useState(false);
   const [gwSaving, setGwSaving] = useState(false);
+  const [scheduleSaving, setScheduleSaving] = useState(false);
+  const [toggleSendWaSaving, setToggleSendWaSaving] = useState(false);
   const [gwNotDeployed, setGwNotDeployed] = useState(false);
   const [gwProvider, setGwProvider] = useState<WaGatewayProvider>('fonnte');
   const [gwUrl, setGwUrl] = useState('https://api.fonnte.com/send');
@@ -121,7 +123,10 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
   const [copiedMetaTemplate, setCopiedMetaTemplate] = useState(false);
 
   const [sendingUnit, setSendingUnit] = useState<string | null>(null);
-  const [sendingAll, setSendingAll] = useState(false);
+  const [waScheduleFeedback, setWaScheduleFeedback] = useState<{
+    type: 'success' | 'error' | 'warning';
+    text: string;
+  } | null>(null);
   const [waActionFeedback, setWaActionFeedback] = useState<{
     type: 'success' | 'error' | 'warning';
     text: string;
@@ -492,6 +497,96 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
     }
   };
 
+  const handleSaveScheduleOnly = async () => {
+    setScheduleSaving(true);
+    setWaScheduleFeedback(null);
+    try {
+      const savedSettings = await saveHcQccSettings(draft, actorName);
+      onSettingsSaved(savedSettings.settings, 'Jadwal pengiriman berhasil disimpan.');
+
+      const hourStr = String(draft.weeklyWa.sendHourWib).padStart(2, '0');
+      if (!isGasBackendConfigured()) {
+        setWaScheduleFeedback({
+          type: 'success',
+          text: `Jadwal pengiriman berhasil disimpan (Setiap tanggal 1, ${hourStr}:00 WIB).`
+        });
+        return;
+      }
+
+      const res = await gasSaveWaGatewayConfig({
+        scheduleOnly: true,
+        enableWeeklyTrigger: gwTriggerEnabled,
+        sendHourWib: draft.weeklyWa.sendHourWib,
+        actorName
+      });
+
+      if (!res.ok) {
+        if ((res.error || '').toLowerCase().includes('unknown action')) {
+          setGwNotDeployed(true);
+          setWaScheduleFeedback({
+            type: 'warning',
+            text: `Jadwal pengiriman lokal berhasil disimpan (Tanggal 1, ${hourStr}:00 WIB). Deploy ulang gas/Code.gs agar trigger otomatis aktif di server.`
+          });
+          return;
+        }
+        setWaScheduleFeedback({
+          type: 'error',
+          text: res.error || 'Gagal menyimpan jadwal pengiriman bulanan.'
+        });
+        return;
+      }
+
+      if (res.data) {
+        setGwStatus(res.data);
+        setGwNotDeployed(false);
+        onGatewayStatusChange?.(res.data);
+        setWaScheduleFeedback(
+          res.data.warning
+            ? { type: 'warning', text: res.data.warning }
+            : {
+                type: 'success',
+                text: `Jadwal pengiriman berhasil disimpan (Setiap tanggal 1, ${hourStr}:00 WIB).`
+              }
+        );
+      } else {
+        setWaScheduleFeedback({
+          type: 'success',
+          text: 'Jadwal pengiriman berhasil disimpan.'
+        });
+      }
+    } finally {
+      setScheduleSaving(false);
+    }
+  };
+
+  const handleToggleSendWaEnabled = async () => {
+    const nextEnabled = !draft.weeklyWa.enabled;
+    const nextDraft: HcQccSettings = {
+      ...draft,
+      weeklyWa: { ...draft.weeklyWa, enabled: nextEnabled }
+    };
+    setToggleSendWaSaving(true);
+    setWaActionFeedback(null);
+    try {
+      setDraft(nextDraft);
+      const savedSettings = await saveHcQccSettings(nextDraft, actorName);
+      onSettingsSaved(
+        savedSettings.settings,
+        nextEnabled
+          ? 'Fitur Send WA berhasil diaktifkan.'
+          : 'Fitur Send WA berhasil dinonaktifkan.'
+      );
+      setWaActionFeedback({
+        type: nextEnabled ? 'success' : 'warning',
+        text: nextEnabled
+          ? 'Fitur Send WA kini aktif.'
+          : 'Fitur Send WA kini dinonaktifkan.'
+      });
+    } finally {
+      setToggleSendWaSaving(false);
+    }
+  };
+
   const handleSaveGatewayConfig = async () => {
     const cleanPhoneId = metaPhoneNumberId.replace(/[^\d]/g, '').trim();
     const resolvedMetaUrl = cleanPhoneId
@@ -521,35 +616,26 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
     setWaActionFeedback(null);
 
     try {
-      if (isDirty) {
-        const err = validateDraft(draft);
-        if (!err) {
-          const savedSettings = await saveHcQccSettings(draft, actorName);
-          onSettingsSaved(savedSettings.settings, 'Pengaturan jadwal tersimpan.');
-        }
-      }
-
       if (!isGasBackendConfigured()) {
         if (!gwTokenInput.trim()) {
           setWaActionFeedback({
             type: 'warning',
-            text: 'Tempel API Token terlebih dahulu untuk uji kirim langsung via tombol Kirim Otomatis di tabel bawah.'
+            text: 'Tempel API Token terlebih dahulu untuk uji kirim langsung.'
           });
           return;
         }
         setWaActionFeedback({
           type: 'success',
-          text: 'API Token siap dipakai untuk uji kirim langsung via proxy lokal. Hubungkan VITE_GAS_API_URL agar tersimpan permanen & otomatis setiap Senin pagi.'
+          text: 'Pengaturan WhatsApp berhasil disimpan.'
         });
         return;
       }
 
       const res = await gasSaveWaGatewayConfig({
+        gatewayOnly: true,
         provider: gwProvider,
         url: trimmedUrl,
         ...(gwTokenInput.trim() ? { token: gwTokenInput.trim() } : {}),
-        enableWeeklyTrigger: gwTriggerEnabled,
-        sendHourWib: draft.weeklyWa.sendHourWib,
         ...(gwProvider === 'meta_cloud'
           ? {
               metaPhoneNumberId: cleanPhoneId,
@@ -569,15 +655,13 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
           setGwNotDeployed(true);
           setWaActionFeedback({
             type: 'warning',
-            text: gwTokenInput.trim()
-              ? 'Backend Apps Script belum di-update ke versi terbaru. Token sudah siap dipakai uji langsung lewat tombol Kirim Otomatis (proxy lokal). Untuk jadwal otomatis Senin pagi 24/7, copy-paste gas/Code.gs ke Apps Script lalu Deploy New Version.'
-              : 'Backend Apps Script belum di-update ke versi terbaru. Copy-paste gas/Code.gs ke Apps Script lalu Deploy → New version.'
+            text: 'Backend Apps Script belum di-update ke versi terbaru. Copy-paste gas/Code.gs ke Apps Script lalu Deploy → New version.'
           });
           return;
         }
         setWaActionFeedback({
           type: 'error',
-          text: res.error || 'Gagal menyimpan konfigurasi WA Gateway.'
+          text: res.error || 'Gagal menyimpan pengaturan WhatsApp.'
         });
         return;
       }
@@ -587,23 +671,12 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
         setGwNotDeployed(false);
         setGwTokenInput('');
         onGatewayStatusChange?.(res.data);
-        if (res.data.warning) {
-          setWaActionFeedback({ type: 'warning', text: res.data.warning });
-        } else {
-          const hourStr = String(res.data.sendHourWib ?? draft.weeklyWa.sendHourWib).padStart(2, '0');
-          const provLabel =
-            res.data.provider === 'meta_cloud'
-              ? 'META CLOUD API'
-              : res.data.provider.toUpperCase();
-          setWaActionFeedback({
-            type: 'success',
-            text: res.data.configured
-              ? res.data.triggerActive
-                ? `WA Gateway ${provLabel} aktif & jadwal otomatis setiap Senin pukul ${hourStr}:00 WIB telah dipasang.`
-                : `WA Gateway ${provLabel} berhasil disimpan di Apps Script.`
-              : 'Konfigurasi tersimpan, tetapi Access Token / API Token belum diisi.'
-          });
-        }
+        setWaActionFeedback({
+          type: res.data.configured ? 'success' : 'warning',
+          text: res.data.configured
+            ? 'Pengaturan WhatsApp berhasil disimpan.'
+            : 'Pengaturan WhatsApp tersimpan, tetapi API Token belum diisi.'
+        });
       }
     } finally {
       setGwSaving(false);
@@ -708,133 +781,6 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
       }
     } finally {
       setSendingUnit(null);
-    }
-  };
-
-  const handleSendAllUnitsNow = async () => {
-    if (!canDirectSend) {
-      setWaActionFeedback({
-        type: 'warning',
-        text: 'Hubungkan WA Gateway (isi Token / Phone Number ID) terlebih dahulu sebelum kirim massal.'
-      });
-      return;
-    }
-
-    setSendingAll(true);
-    setWaActionFeedback(null);
-
-    try {
-      if (isDirty) {
-        const err = validateDraft(draft);
-        if (!err) {
-          const saved = await saveHcQccSettings(draft, actorName);
-          onSettingsSaved(saved.settings, 'Pengaturan jadwal tersimpan.');
-        }
-      }
-
-      const useGas = Boolean(
-        gwStatus?.configured &&
-          !gwNotDeployed &&
-          isGasBackendConfigured() &&
-          gwStatus.provider === gwProvider &&
-          !gwTokenInput.trim()
-      );
-      if (useGas) {
-        const res = await gasSendWeeklyWaDigestNow({ actorName });
-        if (res.ok && res.data) {
-          const failedList = (res.data.details || []).filter(d => !d.ok && d.phone);
-          setWaActionFeedback({
-            type: res.data.sentCount > 0 ? (failedList.length > 0 ? 'warning' : 'success') : 'warning',
-            text: `Laporan mingguan diproses: ${res.data.sentCount} unit terkirim, ${res.data.skippedCount} dilewati/gagal.${
-              failedList.length > 0 ? ` Contoh kendala (${failedList[0].unit}): ${failedList[0].error}` : ''
-            }`
-          });
-        } else {
-          setWaActionFeedback({
-            type: 'error',
-            text: res.error || 'Gagal menjalankan kirim laporan mingguan.'
-          });
-        }
-        return;
-      }
-
-      // Local proxy fallback when testing unsaved token or before GAS redeploy
-      const targets = allUnits
-        .map(u => ({ unit: u, contact: getContactForUnit(u) }))
-        .filter(item => Boolean(normalizeWaPhoneId(item.contact.phone)));
-
-      if (targets.length === 0) {
-        setWaActionFeedback({
-          type: 'warning',
-          text: 'Belum ada unit yang memiliki nomor WhatsApp PIC.'
-        });
-        return;
-      }
-
-      const cleanPhoneId = metaPhoneNumberId.replace(/[^\d]/g, '').trim();
-      const effectiveTplName = metaTemplateName.trim() || 'aicon_laporan_mingguan_qcc';
-      const effectiveTplLang =
-        metaTemplateLang.trim() || (effectiveTplName === 'hello_world' ? 'en_US' : 'id');
-
-      let okCount = 0;
-      let failCount = 0;
-      let firstError = '';
-      for (let i = 0; i < targets.length; i += 1) {
-        const item = targets[i];
-        const unitCircles = circlesByUnit.get(item.unit.toUpperCase()) || [];
-        const text = buildUnitWeeklyWaDigestText(
-          item.unit,
-          item.contact.picName || item.unit,
-          unitCircles,
-          draft
-        );
-        const metaParams =
-          effectiveTplName === 'hello_world'
-            ? []
-            : buildUnitWeeklyMetaTemplateParams(
-                item.unit,
-                item.contact.picName || item.unit,
-                unitCircles,
-                draft
-              );
-        const r = await sendWaViaLocalProxy({
-          provider: gwProvider,
-          url:
-            gwProvider === 'meta_cloud'
-              ? `https://graph.facebook.com/${metaApiVersion || 'v21.0'}/${cleanPhoneId}/messages`
-              : gwUrl.trim() || (gwProvider === 'fonnte' ? 'https://api.fonnte.com/send' : ''),
-          token: gwTokenInput.trim(),
-          phone: item.contact.phone,
-          message: text,
-          ...(gwProvider === 'meta_cloud'
-            ? {
-                metaPhoneNumberId: cleanPhoneId,
-                metaApiVersion: metaApiVersion || 'v21.0',
-                metaMessageMode,
-                metaTemplateName: effectiveTplName,
-                metaTemplateLang: effectiveTplLang,
-                templateParams: metaParams
-              }
-            : {})
-        });
-        if (r.ok) okCount += 1;
-        else {
-          failCount += 1;
-          if (!firstError) firstError = `${item.unit}: ${r.error || 'Gagal'}`;
-        }
-        if (i < targets.length - 1 && gwProvider !== 'meta_cloud') {
-          await new Promise(resolve => setTimeout(resolve, 5000));
-        }
-      }
-
-      setWaActionFeedback({
-        type: okCount > 0 ? (failCount > 0 ? 'warning' : 'success') : 'error',
-        text: `Kirim massal (proxy lokal): ${okCount} berhasil, ${failCount} gagal.${
-          firstError ? ` Kendala pertama — ${firstError}` : ''
-        }`
-      });
-    } finally {
-      setSendingAll(false);
     }
   };
 
@@ -1394,24 +1340,104 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
               </p>
             </div>
           </div>
-
-          <label className="inline-flex items-center gap-2 rounded-full border border-[#DDC9EB] bg-[#F8F5FD] px-3 py-1.5 cursor-pointer text-xs font-bold text-[#4B1C75]">
-            <input
-              type="checkbox"
-              checked={draft.weeklyWa.enabled}
-              onChange={e =>
-                setDraft(prev => ({
-                  ...prev,
-                  weeklyWa: { ...prev.weeklyWa, enabled: e.target.checked }
-                }))
-              }
-              className="accent-[#8B3FC7] h-4 w-4"
-            />
-            <span>Laporan Bulanan Aktif</span>
-          </label>
         </div>
 
-        {/* WA Gateway Integration Panel (No WhatsApp Web Login Required) */}
+        {/* CARD A — Khusus Jadwal Pengiriman Bulanan */}
+        <div className="rounded-2xl border border-[#DDC9EB] bg-gradient-to-br from-[#F8F5FD] to-white p-4 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <div className="h-9 w-9 rounded-xl bg-[#4B1C75] text-white flex items-center justify-center shrink-0">
+                <Calendar className="h-4 w-4" />
+              </div>
+              <div>
+                <div className="text-xs sm:text-[13px] font-extrabold text-[#32114E]">
+                  Jadwal Pengiriman Bulanan
+                </div>
+                <div className="text-[11px] text-[#756B7D]">
+                  Atur waktu pengiriman otomatis 1 bulan sekali (setiap tanggal 1).
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+            <label className="block space-y-1">
+              <span className="text-[10.5px] font-bold text-[#4B1C75]">
+                Jam Kirim Otomatis (Tanggal 1, WIB)
+              </span>
+              <select
+                value={draft.weeklyWa.sendHourWib}
+                onChange={e => {
+                  const nextHour = Number(e.target.value);
+                  setDraft(prev => ({
+                    ...prev,
+                    weeklyWa: { ...prev.weeklyWa, sendHourWib: nextHour }
+                  }));
+                  setWaScheduleFeedback(null);
+                }}
+                className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
+              >
+                {Array.from({ length: 12 }, (_, idx) => idx + 6).map(h => (
+                  <option key={h} value={h}>
+                    Setiap tanggal 1, {String(h).padStart(2, '0')}:00 WIB
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="inline-flex items-center gap-2 h-9 px-3 rounded-lg border border-[#DDC9EB] bg-white text-xs font-semibold text-[#32114E] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={gwTriggerEnabled}
+                onChange={e => {
+                  setGwTriggerEnabled(e.target.checked);
+                  setWaScheduleFeedback(null);
+                }}
+                className="accent-[#8B3FC7] h-4 w-4"
+              />
+              <span>Aktifkan Trigger Otomatis Bulanan (Tanggal 1)</span>
+            </label>
+          </div>
+
+          {waScheduleFeedback && (
+            <div
+              className={`rounded-xl border px-3.5 py-2.5 text-xs font-bold flex items-center gap-2 ${
+                waScheduleFeedback.type === 'success'
+                  ? 'border-[#BBF7D0] bg-[#E8F8F0] text-[#15803D]'
+                  : waScheduleFeedback.type === 'error'
+                  ? 'border-[#FECDD3] bg-[#FDECEF] text-[#BE123C]'
+                  : 'border-[#FDE68A] bg-[#FEF5E7] text-[#B45309]'
+              }`}
+            >
+              {waScheduleFeedback.type === 'success' ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              ) : waScheduleFeedback.type === 'error' ? (
+                <AlertCircle className="h-4 w-4 shrink-0" />
+              ) : (
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+              )}
+              <span>{waScheduleFeedback.text}</span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-end pt-2 border-t border-[#E8E1EF]">
+            <button
+              type="button"
+              onClick={() => void handleSaveScheduleOnly()}
+              disabled={scheduleSaving}
+              className="h-9 px-4 rounded-xl bg-[#4B1C75] hover:bg-[#32114E] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+            >
+              {scheduleSaving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Save className="h-3.5 w-3.5" />
+              )}
+              <span>{scheduleSaving ? 'Menyimpan...' : 'Simpan Jadwal'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* CARD B — Khusus Pengaturan WhatsApp (Gateway & Pesan) */}
         <div className="rounded-2xl border border-[#DDC9EB] bg-gradient-to-br from-[#F8F5FD] to-white p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">
@@ -1420,47 +1446,38 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
               </div>
               <div>
                 <div className="text-xs sm:text-[13px] font-extrabold text-[#32114E]">
-                  Koneksi WA Gateway Otomatis (Tanpa Login WhatsApp Web)
+                  Pengaturan WhatsApp (Gateway &amp; Pesan)
                 </div>
                 <div className="text-[11px] text-[#756B7D]">
                   {gwProvider === 'meta_cloud'
                     ? 'Resmi dari Meta (anti-banned, tanpa scan QR). Gunakan Phone Number ID & Access Token dari developers.facebook.com.'
-                    : 'Cukup scan QR 1x di dashboard provider, lalu tempel API Token di bawah agar tombol kirim & jadwal Senin pagi berjalan otomatis.'}
+                    : 'Cukup scan QR 1x di dashboard provider, lalu tempel API Token di bawah agar pengiriman otomatis bulanan & pesan WA berjalan.'}
                 </div>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
+              {!draft.weeklyWa.enabled && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#FECDD3] bg-[#FDECEF] px-2.5 py-1 text-[10.5px] font-bold text-[#BE123C]">
+                  <AlertTriangle className="h-3 w-3" />
+                  <span>Send WA Nonaktif</span>
+                </span>
+              )}
               {gwLoading ? (
                 <span className="inline-flex items-center gap-1 rounded-full border border-[#DDC9EB] bg-white px-2.5 py-1 text-[10.5px] font-bold text-[#756B7D]">
                   <Loader2 className="h-3 w-3 animate-spin" />
                   <span>Memeriksa status...</span>
                 </span>
               ) : gwStatus?.configured && !gwNotDeployed ? (
-                <>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#E8F8F0] px-2.5 py-1 text-[10.5px] font-extrabold text-[#15803D]">
-                    <CheckCircle2 className="h-3 w-3" />
-                    <span>
-                      WA Gateway Aktif (
-                      {gwStatus.provider === 'meta_cloud'
-                        ? 'META CLOUD'
-                        : gwStatus.provider.toUpperCase()}
-                      )
-                    </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#E8F8F0] px-2.5 py-1 text-[10.5px] font-extrabold text-[#15803D]">
+                  <CheckCircle2 className="h-3 w-3" />
+                  <span>
+                    Terhubung (
+                    {gwStatus.provider === 'meta_cloud'
+                      ? 'META CLOUD'
+                      : gwStatus.provider.toUpperCase()}
+                    )
                   </span>
-                  {gwStatus.triggerActive && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#DDC9EB] bg-[#F1EAF8] px-2.5 py-1 text-[10.5px] font-bold text-[#4B1C75]">
-                      <Bell className="h-3 w-3" />
-                      <span>
-                        Auto Senin {String(gwStatus.sendHourWib ?? draft.weeklyWa.sendHourWib).padStart(2, '0')}:00 WIB
-                      </span>
-                    </span>
-                  )}
-                </>
-              ) : gwTokenInput.trim() ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#DDC9EB] bg-[#F1EAF8] px-2.5 py-1 text-[10.5px] font-extrabold text-[#4B1C75]">
-                  <Zap className="h-3 w-3" />
-                  <span>Siap Uji Langsung (Proxy Lokal)</span>
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full border border-[#FDE68A] bg-[#FEF5E7] px-2.5 py-1 text-[10.5px] font-bold text-[#B45309]">
@@ -1471,7 +1488,7 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <label className="block space-y-1">
               <span className="text-[10.5px] font-bold text-[#4B1C75]">Provider Gateway</span>
               <select
@@ -1553,29 +1570,6 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
               </div>
             </label>
 
-            <label className="block space-y-1">
-              <span className="text-[10.5px] font-bold text-[#4B1C75]">
-                Jam Kirim Otomatis (Tanggal 1, WIB)
-              </span>
-              <select
-                value={draft.weeklyWa.sendHourWib}
-                onChange={e => {
-                  const nextHour = Number(e.target.value);
-                  setDraft(prev => ({
-                    ...prev,
-                    weeklyWa: { ...prev.weeklyWa, sendHourWib: nextHour }
-                  }));
-                  setFeedback(null);
-                }}
-                className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
-              >
-                {Array.from({ length: 12 }, (_, idx) => idx + 6).map(h => (
-                  <option key={h} value={h}>
-                    Setiap tanggal 1, {String(h).padStart(2, '0')}:00 WIB
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
 
           {/* Meta Cloud API Template & Mode Settings */}
@@ -1591,7 +1585,7 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
                     onChange={e => setMetaMessageMode(e.target.value as MetaWaMessageMode)}
                     className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-[#F8F5FD] px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7]"
                   >
-                    <option value="template">Template Resmi (Wajib untuk otomatis Senin pagi)</option>
+                    <option value="template">Template Resmi (Wajib untuk otomatis bulanan)</option>
                     <option value="text">Teks Bebas (Hanya dalam jendela chat 24 jam)</option>
                   </select>
                 </label>
@@ -1708,56 +1702,43 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#32114E] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={gwTriggerEnabled}
-                onChange={e => setGwTriggerEnabled(e.target.checked)}
-                className="accent-[#8B3FC7] h-4 w-4"
-              />
-              <span>Aktifkan Jadwal Otomatis Senin Pagi (Google Apps Script Trigger)</span>
-            </label>
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[#E8E1EF]">
+            <button
+              type="button"
+              onClick={() => void handleToggleSendWaEnabled()}
+              disabled={toggleSendWaSaving}
+              className={`h-9 px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 ${
+                draft.weeklyWa.enabled
+                  ? 'border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] text-[#BE123C]'
+                  : 'border-[#BBF7D0] bg-[#E8F8F0] hover:bg-[#D1FAE5] text-[#15803D]'
+              }`}
+            >
+              {toggleSendWaSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>
+                {draft.weeklyWa.enabled
+                  ? 'Nonaktifkan Fitur Send WA'
+                  : 'Aktifkan Fitur Send WA'}
+              </span>
+            </button>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void handleSendAllUnitsNow()}
-                disabled={sendingAll || !canDirectSend}
-                title={
-                  canDirectSend
-                    ? 'Kirim ringkasan mingguan ke seluruh PIC Unit yang memiliki nomor WA'
-                    : 'Isi API Token WA Gateway terlebih dahulu'
-                }
-                className="h-9 px-3.5 rounded-xl border border-[#DDC9EB] bg-white hover:bg-[#F1EAF8] disabled:opacity-50 text-xs font-bold text-[#4B1C75] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                {sendingAll ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Send className="h-3.5 w-3.5" />
-                )}
-                <span>{sendingAll ? 'Mengirim Semua...' : 'Kirim Laporan Semua Unit Sekarang'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void handleSaveGatewayConfig()}
-                disabled={gwSaving}
-                className="h-9 px-4 rounded-xl bg-[#4B1C75] hover:bg-[#32114E] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-              >
-                {gwSaving ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Save className="h-3.5 w-3.5" />
-                )}
-                <span>{gwSaving ? 'Menyimpan...' : 'Simpan & Aktifkan WA Gateway'}</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => void handleSaveGatewayConfig()}
+              disabled={gwSaving}
+              className="h-9 px-4 rounded-xl bg-[#4B1C75] hover:bg-[#32114E] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+            >
+              {gwSaving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Save className="h-3.5 w-3.5" />
+              )}
+              <span>{gwSaving ? 'Menyimpan...' : 'Simpan WhatsApp'}</span>
+            </button>
           </div>
 
           {gwNotDeployed && (
             <div className="rounded-lg border border-[#FDE68A] bg-[#FEF5E7] px-3 py-2 text-[11px] text-[#B45309] leading-relaxed">
-              <strong>Catatan Apps Script:</strong> Versi <code className="font-mono font-bold">gas/Code.gs</code> yang aktif di server Google belum memuat aksi WA Gateway terbaru. Anda tetap bisa langsung uji tombol <strong>Kirim Otomatis</strong> sekarang lewat proxy lokal (tempel token Fonnte di atas). Setelah selesai uji, salin isi <code className="font-mono font-bold">gas/Code.gs</code> ke Apps Script Editor → <strong>Deploy → Manage deployments → Edit → New version</strong> agar pengiriman otomatis Senin pagi berjalan 24/7.
+              <strong>Catatan Apps Script:</strong> Versi <code className="font-mono font-bold">gas/Code.gs</code> yang aktif di server Google belum memuat aksi WA Gateway terbaru. Salin isi <code className="font-mono font-bold">gas/Code.gs</code> ke Apps Script Editor → <strong>Deploy → Manage deployments → Edit → New version</strong> agar pengiriman otomatis bulanan berjalan 24/7.
             </div>
           )}
 
@@ -1918,7 +1899,7 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
                               <>
                                 <button
                                   type="button"
-                                  disabled={sendingUnit === unit || sendingAll}
+                                  disabled={sendingUnit === unit || !draft.weeklyWa.enabled}
                                   onClick={() => void handleDirectSendUnitWa(unit)}
                                   title={
                                     normalizedPhone
@@ -2003,7 +1984,7 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
                                   {canDirectSend && (
                                     <button
                                       type="button"
-                                      disabled={sendingUnit === unit || sendingAll}
+                                      disabled={sendingUnit === unit || !draft.weeklyWa.enabled}
                                       onClick={() => void handleDirectSendUnitWa(unit)}
                                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B3FC7] hover:bg-[#762EAA] disabled:opacity-60 text-white px-3 py-1.5 text-[11px] font-bold transition-colors cursor-pointer"
                                     >
