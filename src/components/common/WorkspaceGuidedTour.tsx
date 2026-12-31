@@ -25,9 +25,11 @@ import {
   computePopoverPosition,
   formatStepIndicator,
   getNavigationButtonsForStep,
+  getOrCreateLoginSessionId,
   inspectTourTarget,
   isRectMostlyInViewport,
-  shouldAutoOpenFirstTimeTour,
+  markGuidedTourDismissedInSession,
+  shouldAutoOpenGuidedTourForSession,
   type TourRect
 } from './guidedTourUtils';
 
@@ -105,6 +107,7 @@ export const WorkspaceGuidedTour: React.FC<WorkspaceGuidedTourProps> = ({
   // (either opened the tour or confirmed Skipped/Completed). Never locked prior to async completion
   // so React StrictMode cleanup+remount or transient re-renders never permanently block onboarding.
   const resolvedTriggerKeyRef = useRef<string | null>(null);
+  const serverStatusIsTerminalRef = useRef<boolean>(false);
   const isMountedRef = useRef(true);
   const inFlightFinishOrSkipRef = useRef(false);
 
@@ -266,17 +269,33 @@ export const WorkspaceGuidedTour: React.FC<WorkspaceGuidedTourProps> = ({
       setSaveError(null);
       setIsOpen(true);
 
-      // Non-blocking In Progress persistence (only in first_time mode; failure never blocks workspace/tour)
+      // Non-blocking activity log sync (only writes to backend if server status is not already final,
+      // preventing noisy 409 responses on subsequent logins while keeping first-run persistence intact)
       const activeUser = userRef.current;
       if (mode === 'first_time' && activeUser) {
-        void saveGuidedTourStatus({
+        serverStatusIsTerminalRef.current = false;
+        void fetchGuidedTourStatus({
           user: activeUser,
           workspaceId,
-          tourVersion: config.tour_version,
-          status: 'In Progress'
-        }).catch(() => {
-          // Non-fatal by design (Section 9.3)
-        });
+          tourVersion: config.tour_version
+        })
+          .then((statusRes) => {
+            if (!statusRes.ok) return;
+            const currentStatus = statusRes.record.status;
+            if (currentStatus === 'Completed' || currentStatus === 'Skipped') {
+              serverStatusIsTerminalRef.current = true;
+              return;
+            }
+            return saveGuidedTourStatus({
+              user: activeUser,
+              workspaceId,
+              tourVersion: config.tour_version,
+              status: 'In Progress'
+            });
+          })
+          .catch(() => {
+            // Non-fatal by design
+          });
       }
       return true;
     },
@@ -297,59 +316,50 @@ export const WorkspaceGuidedTour: React.FC<WorkspaceGuidedTourProps> = ({
   beginTourRef.current = beginTourFromFirstStep;
 
   const userIdentityKey = user ? String(user.userId || user.username || '').trim() : '';
+  const loginSessionId = userIdentityKey
+    ? getOrCreateLoginSessionId(user?.loginSessionId)
+    : '';
 
-  // Automatic First-Time Trigger (runs once per user + workspace + tourVersion after workspace is ready).
+  // Automatic Per-Login-Session Trigger (runs once per loginSessionId + user + workspace + tourVersion
+  // after workspace is ready). Never blocked by historical Skipped/Completed records from previous logins.
   // StrictMode-safe: only marks resolvedTriggerKeyRef after an uncancelled decision completes,
   // and depends strictly on primitive identity keys so unrelated parent re-renders cannot cancel it.
   useEffect(() => {
     if (mode !== 'first_time') return;
-    if (!isWorkspaceReady || !userIdentityKey) return;
+    if (!isWorkspaceReady || !userIdentityKey || !loginSessionId) return;
 
     if (!validation.valid) {
       console.warn(`[GuidedTour] ${validation.reason}`);
       return;
     }
 
-    const triggerKey = `${userIdentityKey}|${workspaceId}|${config.tour_version}`;
+    const triggerKey = `${loginSessionId}|${userIdentityKey}|${workspaceId}|${config.tour_version}`;
     if (resolvedTriggerKeyRef.current === triggerKey) {
+      return;
+    }
+
+    if (
+      !shouldAutoOpenGuidedTourForSession({
+        loginSessionId,
+        userIdentity: userIdentityKey,
+        workspaceId,
+        tourVersion: config.tour_version
+      })
+    ) {
+      resolvedTriggerKeyRef.current = triggerKey;
       return;
     }
 
     let cancelled = false;
 
-    const runCheck = async () => {
-      const activeUser = userRef.current;
-      if (!activeUser) return;
-
-      const statusRes = await fetchGuidedTourStatus({
-        user: activeUser,
-        workspaceId,
-        tourVersion: config.tour_version
-      });
-
-      if (cancelled || !isMountedRef.current) return;
-
-      if (!statusRes.ok) {
-        if (!statusRes.unauthorized) {
-          console.warn(`[GuidedTour] Status check failed for "${workspaceId}": ${statusRes.error}`);
-        }
-        return;
-      }
-
-      setIsDevReplayMode(Boolean(statusRes.replayMode));
-
-      if (!shouldAutoOpenFirstTimeTour(statusRes.record.status)) {
-        resolvedTriggerKeyRef.current = triggerKey;
-        return;
-      }
-
+    const runAutoOpen = async () => {
       const opened = await beginTourRef.current(() => cancelled);
       if (!cancelled && isMountedRef.current && opened) {
         resolvedTriggerKeyRef.current = triggerKey;
       }
     };
 
-    void runCheck();
+    void runAutoOpen();
 
     return () => {
       cancelled = true;
@@ -357,6 +367,7 @@ export const WorkspaceGuidedTour: React.FC<WorkspaceGuidedTourProps> = ({
   }, [
     config.tour_version,
     isWorkspaceReady,
+    loginSessionId,
     mode,
     userIdentityKey,
     validation.reason,
@@ -536,41 +547,41 @@ export const WorkspaceGuidedTour: React.FC<WorkspaceGuidedTourProps> = ({
   const handleTerminalAction = async (action: 'skip' | 'finish') => {
     if (inFlightFinishOrSkipRef.current || savingAction !== null) return;
 
-    // Manual Replay NEVER alters persistent first-time status (Requirement 12.2 / GT-24)
+    // Manual Replay NEVER alters session dismissal or persistent status (Requirement 12.2 / GT-24)
     if (mode === 'manual_replay') {
       closeTourCleanly();
       return;
     }
 
-    if (!user) {
-      closeTourCleanly();
-      return;
+    const activeUser = userRef.current;
+    if (userIdentityKey && loginSessionId) {
+      markGuidedTourDismissedInSession({
+        loginSessionId,
+        userIdentity: userIdentityKey,
+        workspaceId,
+        tourVersion: config.tour_version,
+        action
+      });
+      resolvedTriggerKeyRef.current = `${loginSessionId}|${userIdentityKey}|${workspaceId}|${config.tour_version}`;
     }
 
-    inFlightFinishOrSkipRef.current = true;
-    setSavingAction(action);
-    setSaveError(null);
-
-    const targetStatus = action === 'finish' ? 'Completed' : 'Skipped';
-    const result = await saveGuidedTourStatus({
-      user,
-      workspaceId,
-      tourVersion: config.tour_version,
-      status: targetStatus
-    });
-
-    if (!isMountedRef.current) return;
-
-    inFlightFinishOrSkipRef.current = false;
-    setSavingAction(null);
-
-    if (!result.ok) {
-      // Section 9.4 / GT-20: Do NOT claim saved or close as completed/skipped on failure
-      setSaveError({ action, message: result.error });
-      return;
-    }
-
+    // Close overlay immediately & smoothly without blocking on network/API
     closeTourCleanly();
+
+    // Non-blocking activity log persistence (kept compatible with guidedTourService / guidedTourStore;
+    // skips redundant PUT if server record is already terminal to avoid HTTP 409 noise on re-logins)
+    if (activeUser && !serverStatusIsTerminalRef.current) {
+      const targetStatus = action === 'finish' ? 'Completed' : 'Skipped';
+      serverStatusIsTerminalRef.current = true;
+      void saveGuidedTourStatus({
+        user: activeUser,
+        workspaceId,
+        tourVersion: config.tour_version,
+        status: targetStatus
+      }).catch(() => {
+        // Non-fatal: per-login-session dismissal is already recorded in sessionStorage
+      });
+    }
   };
 
   if (!isOpen || !targetRect || activeSteps.length < 2) {

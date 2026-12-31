@@ -11,6 +11,12 @@ import {
   isGasBackendConfigured
 } from './gasApi';
 import {
+  CACHE_KEYS,
+  CACHE_TTL,
+  getOrFetchCached,
+  setCachedValue
+} from './dataCache';
+import {
   DEFAULT_HC_QCC_SETTINGS,
   DEFAULT_MAIN_EVENTS,
   DEFAULT_PENDAMPINGAN_SCHEDULES,
@@ -168,15 +174,22 @@ function normalizeContacts(raw: unknown): UnitPicWaContact[] {
 }
 
 function normalizeWeeklyWa(raw: Partial<WeeklyWaConfig> | undefined): WeeklyWaConfig {
-  const rawHour = Number(raw?.sendHourWib);
   const rawSender = typeof raw?.senderPhone === 'string' ? raw.senderPhone.trim() : '';
+  const validProviders = new Set(['meta_cloud', 'fonnte', 'wablas', 'webhook']);
+  const provider =
+    raw?.provider && validProviders.has(raw.provider)
+      ? raw.provider
+      : DEFAULT_WEEKLY_WA_CONFIG.provider;
+  const endpointUrl =
+    typeof raw?.endpointUrl === 'string' && raw.endpointUrl.trim()
+      ? raw.endpointUrl.trim()
+      : DEFAULT_WEEKLY_WA_CONFIG.endpointUrl;
   return {
     enabled: typeof raw?.enabled === 'boolean' ? raw.enabled : DEFAULT_WEEKLY_WA_CONFIG.enabled,
-    dayOfWeek: 'MONDAY',
-    sendHourWib:
-      Number.isFinite(rawHour) && rawHour >= 0 && rawHour <= 23
-        ? Math.round(rawHour)
-        : DEFAULT_WEEKLY_WA_CONFIG.sendHourWib,
+    schedule: 'monthly_day_1_0800',
+    sendHourWib: 8,
+    provider,
+    endpointUrl,
     senderPhone: rawSender || DEFAULT_WEEKLY_WA_CONFIG.senderPhone
   };
 }
@@ -265,59 +278,76 @@ export function readLocalHcSettings(): HcQccSettings {
   }
 }
 
-function writeLocalHcSettings(settings: HcQccSettings): void {
+function writeLocalHcSettings(settings: HcQccSettings, source: SettingsPersistenceTarget = 'local'): void {
   try {
     localStorage.setItem(HC_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
   } catch {
     // Ignore storage quota / private mode issues
   }
+  setCachedValue(
+    CACHE_KEYS.HC_SCHEDULE_CONFIG,
+    { settings, source },
+    CACHE_TTL.HC_SETTINGS
+  );
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent<HcQccSettings>(HC_SETTINGS_EVENT, { detail: settings }));
   }
 }
 
 /**
- * Loads HC settings from the active persistent backend (Supabase -> GAS -> localStorage fallback).
+ * Loads HC settings from the active persistent backend (Supabase -> GAS -> localStorage fallback)
+ * using Fetch-Once layered cache (10 min TTL) + in-flight request deduplication.
  */
-export async function loadHcQccSettings(): Promise<{
+export function loadHcQccSettings(options?: {
+  forceRefresh?: boolean;
+}): Promise<{
   settings: HcQccSettings;
   source: SettingsPersistenceTarget;
 }> {
-  if (isSupabaseConfigured()) {
-    try {
-      const { data, error } = await supabase
-        .from(SUPABASE_SETTINGS_TABLE)
-        .select('payload')
-        .eq('id', SUPABASE_SETTINGS_ROW_ID)
-        .maybeSingle();
+  return getOrFetchCached(
+    CACHE_KEYS.HC_SCHEDULE_CONFIG,
+    async () => {
+      if (isSupabaseConfigured()) {
+        try {
+          const { data, error } = await supabase
+            .from(SUPABASE_SETTINGS_TABLE)
+            .select('payload')
+            .eq('id', SUPABASE_SETTINGS_ROW_ID)
+            .maybeSingle();
 
-      if (!error && data && data.payload) {
-        const normalized = normalizeHcQccSettings(data.payload as Partial<HcQccSettings>);
-        writeLocalHcSettings(normalized);
-        return { settings: normalized, source: 'supabase' };
+          if (!error && data && data.payload) {
+            const normalized = normalizeHcQccSettings(data.payload as Partial<HcQccSettings>);
+            writeLocalHcSettings(normalized, 'supabase');
+            return { settings: normalized, source: 'supabase' as const };
+          }
+        } catch {
+          // Fall through to GAS / localStorage
+        }
       }
-    } catch {
-      // Fall through to GAS / localStorage
-    }
-  }
 
-  if (isGasBackendConfigured()) {
-    try {
-      const res = await gasGetCommitteeSettings();
-      if (res.ok && res.data?.settings) {
-        const normalized = normalizeHcQccSettings(res.data.settings);
-        writeLocalHcSettings(normalized);
-        return { settings: normalized, source: 'gas' };
+      if (isGasBackendConfigured()) {
+        try {
+          const res = await gasGetCommitteeSettings();
+          if (res.ok && res.data?.settings) {
+            const normalized = normalizeHcQccSettings(res.data.settings);
+            writeLocalHcSettings(normalized, 'gas');
+            return { settings: normalized, source: 'gas' as const };
+          }
+        } catch {
+          // Fall through to localStorage
+        }
       }
-    } catch {
-      // Fall through to localStorage
-    }
-  }
 
-  return {
-    settings: readLocalHcSettings(),
-    source: 'local'
-  };
+      return {
+        settings: readLocalHcSettings(),
+        source: 'local' as const
+      };
+    },
+    {
+      ttlMs: CACHE_TTL.HC_SETTINGS,
+      forceRefresh: Boolean(options?.forceRefresh)
+    }
+  );
 }
 
 /**
@@ -385,6 +415,81 @@ export async function saveHcQccSettings(
     settings: normalized,
     persistedTo: 'local'
   };
+}
+
+/**
+ * Partially updates ONLY a single period's schedule (`periode1` or `periode2`) without touching
+ * `weeklyWa` or `unitPicContacts`. When `isCombinedPeriods` is true on `penganugerahan`,
+ * synchronizes `penganugerahan` across both Periode 1 & Periode 2 while keeping stages 01–05 isolated.
+ */
+export async function saveHcPeriodSchedulePartial(
+  periodKey: 'periode1' | 'periode2',
+  periodSchedule: PeriodPendampinganSchedule,
+  actorName: string
+): Promise<SaveHcSettingsResult> {
+  const current = readLocalHcSettings();
+  const otherKey: 'periode1' | 'periode2' = periodKey === 'periode1' ? 'periode2' : 'periode1';
+  const syncAwarding = Boolean(periodSchedule.penganugerahan?.isCombinedPeriods);
+
+  const nextSchedules: HcQccSettings['pendampinganSchedules'] = {
+    ...current.pendampinganSchedules,
+    [periodKey]: periodSchedule,
+    ...(syncAwarding
+      ? {
+          [otherKey]: {
+            ...current.pendampinganSchedules[otherKey],
+            penganugerahan: { ...periodSchedule.penganugerahan, isCombinedPeriods: true }
+          }
+        }
+      : {})
+  };
+
+  return saveHcQccSettings(
+    {
+      ...current,
+      pendampinganSchedules: nextSchedules
+    },
+    actorName
+  );
+}
+
+/**
+ * Partially updates ONLY the PIC Unit WhatsApp contacts (`unitPicContacts`) without touching
+ * `pendampinganSchedules` or `weeklyWa`.
+ */
+export async function saveHcUnitPicContactsPartial(
+  unitPicContacts: UnitPicWaContact[],
+  actorName: string
+): Promise<SaveHcSettingsResult> {
+  const current = readLocalHcSettings();
+  return saveHcQccSettings(
+    {
+      ...current,
+      unitPicContacts
+    },
+    actorName
+  );
+}
+
+/**
+ * Partially updates ONLY the WhatsApp Gateway configuration (`weeklyWa`) without touching
+ * or overwriting Jadwal Periode 1, Periode 2, Penganugerahan, or PIC contacts.
+ */
+export async function saveHcWaSettingsPartial(
+  waPatch: Partial<WeeklyWaConfig>,
+  actorName: string
+): Promise<SaveHcSettingsResult> {
+  const current = readLocalHcSettings();
+  const merged: HcQccSettings = {
+    ...current,
+    weeklyWa: normalizeWeeklyWa({
+      ...current.weeklyWa,
+      ...waPatch,
+      schedule: 'monthly_day_1_0800',
+      sendHourWib: 8
+    })
+  };
+  return saveHcQccSettings(merged, actorName);
 }
 
 /**

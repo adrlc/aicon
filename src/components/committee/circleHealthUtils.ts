@@ -538,10 +538,13 @@ export function evaluateDelayedBottleneckDistribution(
 }
 
 /**
- * Returns the bucket key for Step monitoring:
- * '0' = Belum Mulai (0/8), '1'..'8' = Current Step 1..8, 'SELESAI' = 8/8 Approved
+ * Returns the mutually-exclusive bucket key for 10-stage Step & Abstrak monitoring:
+ * - '0'       = Belum Mulai (0/8)
+ * - '1'..'7'  = Active Step 1..7
+ * - '8'       = Active Step 8 (Standarisasi) OR 8/8 Approved without Abstrak uploaded yet
+ * - 'ABSTRAK' = 8/8 Approved AND Abstrak uploaded (Menunggu Review / Perlu Revisi / Lulus Approve)
  */
-export type StepBucketKey = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | 'SELESAI';
+export type StepBucketKey = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | 'ABSTRAK';
 
 export function getCircleStepBucket(
   circle: GasReviewerCircleItem,
@@ -549,8 +552,12 @@ export function getCircleStepBucket(
   referenceDate: Date = new Date()
 ): StepBucketKey {
   const health = evaluateCircleHealth(circle, settings, referenceDate);
-  if (health.status === 'SELESAI') return 'SELESAI';
-  if (health.uploadedSteps === 0 && health.approvedSteps === 0) return '0';
+  if (health.approvedSteps >= 8) {
+    return health.abstrakStatus !== 'BELUM_DIUNGGAH' ? 'ABSTRAK' : '8';
+  }
+  if (health.uploadedSteps === 0 && health.approvedSteps === 0) {
+    return '0';
+  }
   const clamped = Math.min(8, Math.max(1, health.highestStep || health.approvedSteps));
   return String(clamped) as StepBucketKey;
 }

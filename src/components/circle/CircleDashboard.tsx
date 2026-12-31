@@ -33,6 +33,7 @@ import { UbeLoadingState } from '../common/UbeLoadingState';
 import { WorkspaceGuidedTour } from '../common/WorkspaceGuidedTour';
 import { WorkspaceFaqPage } from '../common/WorkspaceFaqPage';
 import { useIsDesktopViewport } from '../../hooks/useIsDesktopViewport';
+import { useToast } from '../../context/ToastContext';
 import {
   type RawDocumentRecord,
   evaluateCircleCompletionStatus,
@@ -127,10 +128,24 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
       return false;
     }
   });
+  const { showToast } = useToast();
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [notFoundId, setNotFoundId] = useState<string | null>(null);
-  const [prototypeNotice, setPrototypeNotice] = useState<string | null>(null);
+  const setPrototypeNotice = useCallback(
+    (msg: string | null) => {
+      if (!msg) return;
+      const lower = msg.toLowerCase();
+      const variant =
+        lower.includes('gagal') || lower.includes('error') || lower.includes('tidak ditemukan')
+          ? 'error'
+          : lower.includes('belum') || lower.includes('wajib')
+            ? 'warning'
+            : 'success';
+      showToast(msg, variant);
+    },
+    [showToast]
+  );
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
   const [isCloudMode, setIsCloudMode] = useState<boolean>(() => isGasBackendConfigured());
 
@@ -154,7 +169,10 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
 
   // Load workspace data: live Google Sheets when configured, otherwise local mock data
   const loadCircleData = useCallback(
-    async (targetId: string | null, options?: { silent?: boolean }): Promise<boolean> => {
+    async (
+      targetId: string | null,
+      options?: { silent?: boolean; forceRefresh?: boolean }
+    ): Promise<boolean> => {
       const silent = Boolean(options?.silent);
       const reqSeq = ++syncRequestSeqRef.current;
 
@@ -183,7 +201,9 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
       setIsCloudMode(cloudEnabled);
 
       if (cloudEnabled) {
-        const res = await gasGetWorkspace(targetId);
+        const res = await gasGetWorkspace(targetId, {
+          forceRefresh: Boolean(options?.forceRefresh)
+        });
         // Drop stale out-of-order response
         if (reqSeq !== syncRequestSeqRef.current) return true;
 
@@ -438,7 +458,7 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
     if (!activeIdentifier || isRefreshing) return;
     setIsRefreshing(true);
     try {
-      await loadCircleData(activeIdentifier, { silent: true });
+      await loadCircleData(activeIdentifier, { silent: true, forceRefresh: true });
     } finally {
       setIsRefreshing(false);
     }
@@ -460,10 +480,9 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
     if (!activeParticipationId || !activeIdentifier) return;
 
     const controller = startResilientBackgroundSync({
-      baseIntervalMs: 45000,
-      jitterMs: 10000,
-      maxBackoffMs: 180000,
-      minGapMs: 12000,
+      baseIntervalMs: 8000,
+      maxBackoffMs: 60000,
+      minGapMs: 1500,
       enabled: isGasBackendConfigured(),
       onSync: () => loadCircleData(activeIdentifier, { silent: true })
     });
@@ -692,22 +711,8 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
     setActiveIdentifier(demoParticipationId);
   };
 
-  if (isLoading) {
-    return (
-      <UbeLoadingState
-        variant="fullscreen"
-        title="Memuat Circle Workspace..."
-        subtitle={
-          isCloudMode
-            ? 'Menghubungkan data Circle & Risalah dari Google Sheets'
-            : 'Memvalidasi data workspace AICON 2027'
-        }
-      />
-    );
-  }
-
   // Not Found State (Honest, explicit, no silent fallback to CP00001)
-  if (notFoundId || !participation || !liveMockConfig) {
+  if (!isLoading && (notFoundId || !participation || !liveMockConfig)) {
     const availableCircles = getAllWorkspaceDemoCircles();
     return (
       <div className="min-h-screen bg-[#F8F5FD] flex flex-col items-center justify-center p-4 sm:p-6">
@@ -780,29 +785,44 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
   }
 
   return (
-    <div className="min-h-screen flex bg-[#F8F5FC] text-[#241B2B]">
+    <div className="min-h-screen lg:h-dvh lg:overflow-hidden flex bg-[#F8F5FC] text-[#241B2B]">
       {/* Collapsible Left Purple Enterprise Sidebar */}
-      <CircleSidebar
-        currentTab={currentTab}
-        onSelectTab={setCurrentTab}
-        participation={participation}
-        memberCount={1 + members.filter(m => m.employee.employeeId !== participation.leaderEmployeeId).length}
-        user={user}
-        leaderEmployee={leaderEmployee}
-        onSignOut={onSignOut}
-        onGoToPublic={onGoToPublic}
-        mobileOpen={mobileSidebarOpen}
-        onCloseMobile={() => setMobileSidebarOpen(false)}
-        hasRevisionRequired={reactiveCircleStatus.hasPendingRevision}
-        isCollapsed={isSidebarCollapsed}
-        onToggleCollapse={handleToggleSidebarCollapse}
-        attachDesktopTourTargets={isDesktopViewport}
-      />
+      {participation && (
+        <CircleSidebar
+          currentTab={currentTab}
+          onSelectTab={setCurrentTab}
+          participation={participation}
+          memberCount={1 + members.filter(m => m.employee.employeeId !== participation.leaderEmployeeId).length}
+          user={user}
+          leaderEmployee={leaderEmployee}
+          onSignOut={onSignOut}
+          onGoToPublic={onGoToPublic}
+          mobileOpen={mobileSidebarOpen}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
+          hasRevisionRequired={reactiveCircleStatus.hasPendingRevision}
+          isCollapsed={isSidebarCollapsed}
+          onToggleCollapse={handleToggleSidebarCollapse}
+          attachDesktopTourTargets={isDesktopViewport}
+        />
+      )}
 
       {/* Main Workspace Canvas */}
-      <div className="flex-1 min-w-0 flex flex-col min-h-screen bg-[#F8F5FC] transition-all duration-200">
-        {/* Top Header */}
-        <CircleHeader
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen lg:min-h-0 lg:h-full lg:overflow-y-auto relative bg-[#F8F5FC] transition-all duration-200">
+        {isLoading && (
+          <UbeLoadingState
+            variant="container"
+            title="Memuat Circle Workspace..."
+            subtitle={
+              isCloudMode
+                ? 'Menghubungkan data Circle & Risalah dari Google Sheets'
+                : 'Memvalidasi data workspace AICON 2027'
+            }
+          />
+        )}
+        {participation && liveMockConfig && (
+          <>
+            {/* Top Header */}
+            <CircleHeader
           currentTab={currentTab}
           circleName={participation.circleNameSnapshot}
           stateLabel={liveMockConfig.stateLabel}
@@ -817,28 +837,6 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
         />
 
 
-
-        {/* Global Action Toast Notice (if triggered) */}
-        {prototypeNotice && (
-          <div className="px-4 sm:px-6 lg:px-7 pt-3 max-w-full overflow-hidden">
-            <div className="rounded-xl bg-[#F1EAF8] border border-[#DDC9EB] py-2.5 px-3.5 sm:px-4 text-xs text-[#4B1C75] flex items-start sm:items-center justify-between gap-2.5 min-w-0">
-              <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
-                <Info className="h-4 w-4 text-[#4B1C75] shrink-0 mt-0.5 sm:mt-0" />
-                <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] leading-relaxed">
-                  {prototypeNotice}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPrototypeNotice(null)}
-                className="text-xs font-bold text-[#4B1C75] hover:text-[#241B2B] shrink-0 p-1"
-                aria-label="Tutup pemberitahuan"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Main Tab Viewport (with bottom padding on mobile for Bottom Navigation) */}
         <main className="flex-1 w-full px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-24 lg:pb-8">
@@ -934,6 +932,8 @@ export const CircleDashboard: React.FC<CircleDashboardProps> = ({
             <WorkspaceFaqPage workspaceId="circle" user={user} />
           )}
         </main>
+          </>
+        )}
       </div>
 
       {/* Mobile Bottom Navigation (<= 1023px) — AICON 2027 App Experience */}

@@ -76,7 +76,7 @@ export const HcSlaReadOnlyBanner: React.FC<HcSlaReadOnlyBannerProps> = ({
           )}
           {p1.penganugerahan && (
             <div className="text-[11.5px] text-[#241B2B] flex items-center justify-between gap-2">
-              <span className="font-semibold text-[#B45309]">Penganugerahan (Awarding):</span>
+              <span className="font-semibold text-[#B45309]">Konvensi &amp; Penghargaan / Awarding:</span>
               <strong className="font-bold text-[#B45309] tabular-nums text-right">
                 {p1.penganugerahan.mode === 'TBA' || !isIsoYmd(p1.penganugerahan.startDate)
                   ? 'Jadwal Menyusul (TBA)'
@@ -128,7 +128,7 @@ export const HcSlaReadOnlyBanner: React.FC<HcSlaReadOnlyBannerProps> = ({
           )}
           {p2.penganugerahan && (
             <div className="text-[11.5px] text-[#241B2B] flex items-center justify-between gap-2">
-              <span className="font-semibold text-[#B45309]">Penganugerahan (Awarding):</span>
+              <span className="font-semibold text-[#B45309]">Konvensi &amp; Penghargaan / Awarding:</span>
               <strong className="font-bold text-[#B45309] tabular-nums text-right">
                 {p2.penganugerahan.mode === 'TBA' || !isIsoYmd(p2.penganugerahan.startDate)
                   ? 'Jadwal Menyusul (TBA)'

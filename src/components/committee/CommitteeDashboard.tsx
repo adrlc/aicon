@@ -31,6 +31,7 @@ import {
   EyeOff,
   FileStack,
   FileText,
+  Filter,
   FolderOpen,
   HelpCircle,
   History,
@@ -59,6 +60,8 @@ import {
 } from 'lucide-react';
 import { AiconLogo } from '../AiconLogo';
 import { UbeLoadingState } from '../common/UbeLoadingState';
+import { DashboardFilterCard } from '../common/DashboardFilterCard';
+import { useToast } from '../../context/ToastContext';
 import { UbeSelect } from '../common/UbeSelect';
 import { SidebarToggleButton } from '../common/SidebarToggleButton';
 import { DocumentVersionHistoryModal } from '../common/DocumentVersionHistoryModal';
@@ -260,9 +263,24 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   const [unitFilter, setUnitFilter] = useState<string>('ALL');
   const [selectedPid, setSelectedPid] = useState<string | null>(null);
   const [detailPid, setDetailPid] = useState<string | null>(null);
+  const { showToast } = useToast();
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const setNotice = useCallback(
+    (msg: string | null) => {
+      if (!msg) return;
+      const lower = msg.toLowerCase();
+      const variant =
+        lower.includes('gagal') || lower.includes('error') || lower.includes('ditolak')
+          ? 'error'
+          : lower.includes('belum') || lower.includes('peringatan') || lower.includes('wajib')
+            ? 'warning'
+            : 'success';
+      showToast(msg, variant);
+    },
+    [showToast]
+  );
 
   // Role separation: empty resolved PIC Unit === Committee HC (Pusat), non-empty === Committee Unit Usaha
   const isCommitteeHc = useMemo(
@@ -270,9 +288,20 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     [assignedPicUnit]
   );
 
-  // Unified v2.1 Monitoring UI enabled for both Live Production & Dev Preview sessions
-  const isBuDevPreviewMonitoring = !isCommitteeHc;
-  const isHcDevPreviewMonitoring = isCommitteeHc;
+  // Scoped isolation: Business Unit Committee Dev Preview Workspace -> Monitoring Circle ONLY
+  // Covers both explicit isDevelopmentPreview prop and handleOpenDevPreviewCommittee('UNIT') session profile
+  const isBuDevPreviewUser =
+    user.userId === 'DEV-PREVIEW-COMMITTEE-UNIT' ||
+    user.username === 'dev_preview_committee_unit' ||
+    user.participationId === 'PREVIEW-UNIT';
+  const isBuDevPreviewMonitoring = (isDevelopmentPreview || isBuDevPreviewUser) && !isCommitteeHc;
+
+  // Scoped isolation: Central Committee – Human Capital Dev Preview Workspace -> Monitoring Circle ONLY
+  const isHcDevPreviewUser =
+    user.userId === 'DEV-PREVIEW-COMMITTEE-HC' ||
+    user.username === 'dev_preview_committee_hc' ||
+    user.participationId === 'PREVIEW-HC';
+  const isHcDevPreviewMonitoring = (isDevelopmentPreview || isHcDevPreviewUser) && isCommitteeHc;
 
   const guidedTourUser = useMemo<CircleUser>(
     () => ({
@@ -485,7 +514,11 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     }
   }, [isCommitteeHc, activeTab]);
 
-  const loadCircles = async (modeOverride?: 'demo' | 'live', silent = false): Promise<boolean> => {
+  const loadCircles = async (
+    modeOverride?: 'demo' | 'live',
+    silent = false,
+    isManualRefresh = false
+  ): Promise<boolean> => {
     if (!silent && refreshInFlightRef.current) {
       return false;
     }
@@ -493,6 +526,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
 
     if (activeMode === 'demo') {
       setLoading(false);
+      setRefreshing(false);
       setErrorMsg(null);
       const userResolvedUnit = resolvePicUnit(user.lokasi, user.picUnit);
       const isHcDemo = userResolvedUnit === '';
@@ -504,26 +538,38 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
           ? prev
           : dataset[0]?.participation.participationId || null
       );
+      if (isManualRefresh) {
+        showToast('Data monitoring berhasil diperbarui.', 'success');
+      }
       return true;
     }
 
     if (!silent) {
       refreshInFlightRef.current = true;
-      setLoading(true);
+      if (circles.length === 0) {
+        setLoading(true);
+      } else {
+        setRefreshing(true);
+      }
       setErrorMsg(null);
     }
     try {
       const res = await gasGetReviewerCircles({
         employeeId: user.leaderEmployeeId || user.username || 'COMMITTEE',
-        role: 'COMMITTEE'
+        role: 'COMMITTEE',
+        forceRefresh: isManualRefresh
       });
 
       if (!res.ok || !res.data) {
+        const errText =
+          res.error ||
+          'Gagal memuat data Circle Komite dari Google Sheets. Pastikan Google Apps Script sudah di-redeploy versi terbaru.';
         if (!silent) {
-          setErrorMsg(
-            res.error ||
-              'Gagal memuat data Circle Komite dari Google Sheets. Pastikan Google Apps Script sudah di-redeploy versi terbaru.'
-          );
+          if (circles.length === 0) {
+            setErrorMsg(errText);
+          } else {
+            showToast(errText, 'error');
+          }
         }
         return false;
       }
@@ -551,11 +597,15 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
       } else {
         setSelectedPid(null);
       }
+      if (isManualRefresh) {
+        showToast('Data monitoring berhasil diperbarui.', 'success');
+      }
       return true;
     } finally {
       if (!silent) {
         refreshInFlightRef.current = false;
         setLoading(false);
+        setRefreshing(false);
       }
     }
   };
@@ -570,10 +620,9 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
     if (isDevelopmentPreview || dataSourceMode !== 'live' || !isGasBackendConfigured()) return;
 
     const controller = startResilientBackgroundSync({
-      baseIntervalMs: 60000,
-      jitterMs: 10000,
-      minGapMs: 12000,
-      maxBackoffMs: 180000,
+      baseIntervalMs: 12000,
+      minGapMs: 3000,
+      maxBackoffMs: 60000,
       enabled: true,
       onSync: () => loadCircles('live', true)
     });
@@ -1438,39 +1487,39 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
         })}
       </nav>
 
-      {/* Konteks Penugasan Card (preserved intact above bottom User Account Footer) */}
-      <div className="relative z-10 shrink-0 px-3.5 pt-2 pb-3">
-        <div className="rounded-2xl bg-[#3D155F]/85 border border-white/15 p-3.5 space-y-2.5">
-          <div className="flex items-center gap-2 text-xs font-bold text-white border-b border-white/15 pb-2">
-            <Compass className="h-4 w-4 text-[#DDC9EB]" />
-            <span>Konteks Penugasan</span>
-          </div>
-          <div className="space-y-1.5 text-[11px]">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#F1EAF8]/80">Program</span>
-              <span className="font-bold text-white">{activeProgram}</span>
+      {/* Konteks Penugasan Card (hidden on Committee HC sidebar for cleaner layout) */}
+      {!isCommitteeHc && (
+        <div className="relative z-10 shrink-0 px-3.5 pt-2 pb-3">
+          <div className="rounded-2xl bg-[#3D155F]/85 border border-white/15 p-3.5 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-white border-b border-white/15 pb-2">
+              <Compass className="h-4 w-4 text-[#DDC9EB]" />
+              <span>Konteks Penugasan</span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#F1EAF8]/80">Periode</span>
-              <span className="font-bold text-white">2026 – 2027</span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#F1EAF8]/80">Peran</span>
-              <span className="font-bold text-white">
-                {isCommitteeHc ? 'HC Pusat (R/W Jadwal)' : 'Unit (Read-Only)'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#F1EAF8]/80 shrink-0">Unit (PIC)</span>
-              <span className="font-bold text-white truncate">{picUnitLabel}</span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#F1EAF8]/80 shrink-0">Total Circle</span>
-              <span className="font-bold text-white tabular-nums">{scopedCircles.length} Circle</span>
+            <div className="space-y-1.5 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#F1EAF8]/80">Program</span>
+                <span className="font-bold text-white">{activeProgram}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#F1EAF8]/80">Periode</span>
+                <span className="font-bold text-white">2026 – 2027</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#F1EAF8]/80">Peran</span>
+                <span className="font-bold text-white">Unit (Read-Only)</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#F1EAF8]/80 shrink-0">Unit (PIC)</span>
+                <span className="font-bold text-white truncate">{picUnitLabel}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#F1EAF8]/80 shrink-0">Total Circle</span>
+                <span className="font-bold text-white tabular-nums">{scopedCircles.length} Circle</span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Bottom-Aligned User Account Footer + Circle Workspace-style White Pop-up */}
       <div
@@ -1574,10 +1623,10 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F8F5FC] text-[#241B2B]">
+    <div className="min-h-screen lg:h-dvh lg:overflow-hidden flex bg-[#F8F5FC] text-[#241B2B]">
       {/* Desktop Fixed Left Sidebar */}
       {!isSidebarCollapsed && (
-        <aside className="hidden lg:block w-[236px] shrink-0 sticky top-0 h-screen z-30 shadow-lg shadow-[#4B1C75]/15">
+        <aside className="hidden lg:block w-[236px] shrink-0 lg:h-full lg:overflow-y-auto z-30 shadow-lg shadow-[#4B1C75]/15">
           {renderSidebarContent(false)}
         </aside>
       )}
@@ -1599,7 +1648,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
       )}
 
       {/* Right Main Area */}
-      <div className="flex-1 min-w-0 flex flex-col pb-20 lg:pb-0">
+      <div className="flex-1 min-w-0 flex flex-col lg:h-full lg:overflow-y-auto relative pb-20 lg:pb-0">
         {/* Development Preview Isolation Banner (Development/Staging Only) */}
         {isDevelopmentPreview && (
           <div
@@ -1652,7 +1701,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
               labelExpanded="Tutup sidebar"
             />
 
-            <div className="h-10 w-10 rounded-xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0">
+            <div className="hidden sm:flex h-10 w-10 rounded-xl bg-[#F1EAF8] text-[#4B1C75] items-center justify-center shrink-0">
               {topbarMeta[activeTab].icon}
             </div>
 
@@ -1660,11 +1709,18 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
               <h1
                 className={`${
                   topbarMeta[activeTab].subtitle
-                    ? 'text-base sm:text-lg leading-tight'
-                    : 'text-[15.5px] sm:text-[17px] leading-snug'
+                    ? 'text-[15px] sm:text-lg leading-tight'
+                    : 'text-[15px] sm:text-[17px] leading-snug'
                 } font-extrabold text-[#241B2B] truncate`}
               >
-                {topbarMeta[activeTab].title}
+                {isCommitteeHc && activeTab === 'dashboard' ? (
+                  <>
+                    <span className="sm:hidden">Dashboard HC ({activeProgram})</span>
+                    <span className="hidden sm:inline">{topbarMeta[activeTab].title}</span>
+                  </>
+                ) : (
+                  topbarMeta[activeTab].title
+                )}
               </h1>
               {topbarMeta[activeTab].subtitle && (
                 <p className="text-[11px] sm:text-xs text-[#756B7D] truncate">
@@ -1673,28 +1729,37 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
               )}
             </div>
           </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void loadCircles(undefined, false, true)}
+              disabled={loading || refreshing}
+              title="Refresh data monitoring terbaru"
+              aria-label="Refresh data monitoring terbaru"
+              className="h-9 w-9 sm:w-auto sm:px-3.5 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] active:bg-[#E8DAF4] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] focus-visible:ring-offset-2"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading || refreshing ? 'animate-spin' : ''}`} />
+              <span className="hidden md:inline">Refresh</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              title="Keluar"
+              aria-label="Keluar"
+              className="h-9 w-9 sm:w-auto sm:px-3.5 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] active:bg-[#FAD2DA] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC4C5A] focus-visible:ring-offset-2"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Keluar</span>
+            </button>
+          </div>
         </header>
 
-        {/* Global Notice */}
-        {notice && (
-          <div className="bg-[#F1EAF8] border-b border-[#DDC9EB] px-4 sm:px-6 lg:px-8 py-2.5 text-xs text-[#4B1C75]">
-            <div className="w-full flex items-center justify-between gap-3">
-              <span className="font-semibold">{notice}</span>
-              <button
-                type="button"
-                onClick={() => setNotice(null)}
-                className="p-1 rounded-lg hover:bg-white/60 text-[#4B1C75]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Detached Full-Screen Freeze Loading Overlay */}
-        {loading && (
+        {/* Initial Loading Overlay (Scoped to Right Content Column — Left Sidebar Remains 100% Visible) */}
+        {loading && circles.length === 0 && (
           <UbeLoadingState
-            variant="overlay"
+            variant="container"
             title={`Memuat Dashboard Komite ${activeProgram}...`}
             subtitle="Mengambil seluruh data Circle dan progres Risalah 8-Step dari Google Sheets"
           />
@@ -1702,120 +1767,6 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
 
         {/* Main Workspace Container */}
         <main className="flex-1 w-full px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-24 lg:pb-7 space-y-4">
-          {/* Unified Filter, Program Switcher & Action Card (symmetrical on mobile & single-row on desktop) */}
-          <section
-            aria-label="Kontrol Program, Filter, dan Aksi"
-            className="rounded-2xl border border-[#E8E1EF] bg-white p-3 sm:px-4 sm:py-3 shadow-2xs flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5"
-          >
-            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto min-w-0">
-              <div
-                role="tablist"
-                aria-label="Pilih Program QCC atau QCP"
-                data-tour={isCommitteeHc ? 'hc-program-switcher' : undefined}
-                className="grid h-10 sm:h-9 w-full sm:w-auto grid-cols-2 rounded-full bg-[#EFE7FA] p-1 shrink-0"
-              >
-                {(['QCC', 'QCP'] as const).map(prog => {
-                  const isLocked = prog === 'QCP';
-                  const isSelected = !isLocked && activeProgram === prog;
-                  return (
-                    <button
-                      key={prog}
-                      type="button"
-                      role="tab"
-                      aria-selected={isSelected}
-                      disabled={isLocked}
-                      aria-disabled={isLocked}
-                      title={
-                        isLocked
-                          ? 'Program QCP sementara dikunci oleh manajemen'
-                          : undefined
-                      }
-                      onClick={() => {
-                        if (isLocked) return;
-                        setActiveProgram(prog);
-                        setDetailPid(null);
-                        setCurrentPage(1);
-                      }}
-                      className={`flex h-full items-center justify-center gap-1 rounded-full px-3.5 sm:px-4 text-xs font-bold tracking-tight transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7]/40 whitespace-nowrap ${
-                        isLocked
-                          ? 'bg-transparent text-[#756B7D]/70 cursor-not-allowed select-none'
-                          : isSelected
-                            ? 'bg-[#4B1C75] text-white shadow-[0_4px_12px_-4px_rgba(75,28,117,0.45)] cursor-pointer'
-                            : 'bg-transparent text-[#4B1C75] hover:text-[#32114E] cursor-pointer'
-                      }`}
-                    >
-                      {isLocked && <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
-                      <span>{prog}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div
-                className={`grid gap-2 w-full sm:w-auto sm:flex sm:items-center ${
-                  isCommitteeHc ? 'grid-cols-2' : 'grid-cols-1'
-                }`}
-              >
-                <UbeSelect
-                  value={periodeFilter}
-                  onChange={val => setPeriodeFilter(val as 'ALL' | 'Periode 1' | 'Periode 2')}
-                  ariaLabel={`Filter Periode ${activeProgram}`}
-                  alignMenu="left"
-                  className="w-full sm:w-40 min-w-0"
-                  buttonClassName="!h-10 sm:!h-9 !rounded-full !text-xs !font-bold !bg-[#F8F5FC]"
-                  options={[
-                    { value: 'ALL', label: 'Semua Periode' },
-                    { value: 'Periode 1', label: 'Periode 1' },
-                    { value: 'Periode 2', label: 'Periode 2' }
-                  ]}
-                />
-
-                {isCommitteeHc && (
-                  <UbeSelect
-                    value={unitFilter}
-                    onChange={val => {
-                      setUnitFilter(val);
-                      setDepartmentFilter('ALL');
-                    }}
-                    ariaLabel="Filter Unit PIC"
-                    alignMenu="left"
-                    className="w-full sm:w-48 min-w-0"
-                    buttonClassName="!h-10 sm:!h-9 !rounded-full !text-xs !font-bold !bg-[#F8F5FC]"
-                    options={[
-                      { value: 'ALL', label: 'Semua Unit (PIC)' },
-                      ...availablePicUnits.map(u => ({ value: u, label: u }))
-                    ]}
-                  />
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0 sm:ml-auto">
-              <button
-                type="button"
-                onClick={() => void loadCircles()}
-                disabled={loading}
-                title="Refresh data monitoring terbaru"
-                aria-label="Refresh data monitoring terbaru"
-                className="h-10 sm:h-9 w-full sm:w-auto px-3.5 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] active:bg-[#E8DAF4] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B3FC7] focus-visible:ring-offset-2"
-              >
-                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleSignOut}
-                title="Keluar"
-                aria-label="Keluar"
-                className="h-10 sm:h-9 w-full sm:w-auto px-3.5 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] active:bg-[#FAD2DA] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC4C5A] focus-visible:ring-offset-2"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>Keluar</span>
-              </button>
-            </div>
-          </section>
-
           {activeTab === 'faq' ? (
             /* ======================== TAB 4: PANDUAN PENGGUNA (ROLE-BASED FAQ) ======================== */
             <WorkspaceFaqPage
@@ -1840,6 +1791,39 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
           ) : activeTab === 'dashboard' ? (
             /* ======================== TAB 1: DASHBOARD KOMITE QCC ======================== */
             <div className="space-y-4">
+              {/* Dedicated Reusable Filter Dashboard Card (Committee HC & Committee Unit Usaha) */}
+              <DashboardFilterCard
+                program={activeProgram}
+                onProgramChange={prog => {
+                  setActiveProgram(prog);
+                  setDetailPid(null);
+                  setCurrentPage(1);
+                }}
+                isQcpLocked={true}
+                programSwitcherDataTour={isCommitteeHc ? 'hc-program-switcher' : undefined}
+                selectedPeriode={periodeFilter}
+                onPeriodeChange={val => setPeriodeFilter(val)}
+                selectedUnit={isCommitteeHc ? unitFilter : assignedPicUnit}
+                onUnitChange={val => {
+                  if (!isCommitteeHc) return;
+                  setUnitFilter(val);
+                  setDepartmentFilter('ALL');
+                }}
+                unitOptions={isCommitteeHc ? availablePicUnits : [assignedPicUnit].filter(Boolean)}
+                unitPlaceholder="Semua Unit (PIC)"
+                isUnitLocked={!isCommitteeHc}
+                hasActiveFilter={
+                  periodeFilter !== 'ALL' || (isCommitteeHc && unitFilter !== 'ALL')
+                }
+                onResetFilter={() => {
+                  setPeriodeFilter('ALL');
+                  if (isCommitteeHc) {
+                    setUnitFilter('ALL');
+                  }
+                  setDepartmentFilter('ALL');
+                }}
+              />
+
               {(() => {
                 const sharedStatusAndBottleneck = (
                   <div className="space-y-4">
@@ -1847,7 +1831,7 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                     <section
                       aria-label="Status Progres"
                       data-tour={!isCommitteeHc ? 'bu-status-summary' : undefined}
-                      className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5"
+                      className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5"
                     >
                       <button
                         type="button"
@@ -1855,19 +1839,19 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                           setStatusFilter('ALL');
                           openMonitoringDirectory();
                         }}
-                        className="text-left rounded-2xl border border-[#E8E1EF] bg-white hover:border-[#DDC9EB] hover:bg-[#F8F5FD]/60 px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
+                        className="text-left rounded-2xl border border-[#E8E1EF] bg-white hover:border-[#DDC9EB] hover:bg-[#F8F5FD]/60 p-3 sm:px-4 sm:py-4 shadow-2xs flex items-center gap-2.5 sm:gap-3.5 min-h-[76px] sm:min-h-[84px] transition-colors cursor-pointer"
                       >
                         <div
-                          className="h-10 w-10 rounded-xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0"
+                          className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-[#F1EAF8] text-[#4B1C75] flex items-center justify-center shrink-0"
                           aria-hidden="true"
                         >
-                          <Users className="h-5 w-5" />
+                          <Users className="h-4 w-4 sm:h-5 sm:w-5" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-[24px] xl:text-[28px] font-bold text-[#241B2B] leading-none tabular-nums">
+                          <div className="text-[22px] sm:text-[24px] xl:text-[28px] font-bold text-[#241B2B] leading-none tabular-nums">
                             {stats.total}
                           </div>
-                          <div className="mt-1.5 text-[12px] font-semibold text-[#241B2B] leading-[1.3]">
+                          <div className="mt-1 sm:mt-1.5 text-[11.5px] sm:text-[12px] font-semibold text-[#241B2B] leading-[1.3] truncate">
                             {isCommitteeHc ? 'Total Circle' : 'Total Circle Unit'}
                           </div>
                         </div>
@@ -1879,19 +1863,19 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                           setStatusFilter('ON_TRACK');
                           openMonitoringDirectory();
                         }}
-                        className="text-left rounded-2xl border border-[#D8B4FE] bg-[#F3E8FF]/65 hover:border-[#8B3FC7] hover:bg-[#F3E8FF] px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
+                        className="text-left rounded-2xl border border-[#D8B4FE] bg-[#F3E8FF]/65 hover:border-[#8B3FC7] hover:bg-[#F3E8FF] p-3 sm:px-4 sm:py-4 shadow-2xs flex items-center gap-2.5 sm:gap-3.5 min-h-[76px] sm:min-h-[84px] transition-colors cursor-pointer"
                       >
                         <div
-                          className="h-10 w-10 rounded-xl bg-[#8B3FC7] text-white flex items-center justify-center shrink-0"
+                          className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-[#8B3FC7] text-white flex items-center justify-center shrink-0"
                           aria-hidden="true"
                         >
-                          <Clock className="h-5 w-5" />
+                          <Clock className="h-4 w-4 sm:h-5 sm:w-5" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-[24px] xl:text-[28px] font-bold text-[#6B21A8] leading-none tabular-nums">
+                          <div className="text-[22px] sm:text-[24px] xl:text-[28px] font-bold text-[#6B21A8] leading-none tabular-nums">
                             {stats.onTrack}
                           </div>
-                          <div className="mt-1.5 text-[12px] font-bold text-[#32114E] leading-[1.3]">
+                          <div className="mt-1 sm:mt-1.5 text-[11.5px] sm:text-[12px] font-bold text-[#32114E] leading-[1.3] truncate">
                             On Track
                           </div>
                         </div>
@@ -1903,19 +1887,19 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                           setStatusFilter('TERLAMBAT');
                           openMonitoringDirectory();
                         }}
-                        className="text-left rounded-2xl border border-[#FECDD3] bg-[#FDECEF]/70 hover:border-[#FDA4AF] hover:bg-[#FDECEF] px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
+                        className="text-left rounded-2xl border border-[#FECDD3] bg-[#FDECEF]/70 hover:border-[#FDA4AF] hover:bg-[#FDECEF] p-3 sm:px-4 sm:py-4 shadow-2xs flex items-center gap-2.5 sm:gap-3.5 min-h-[76px] sm:min-h-[84px] transition-colors cursor-pointer"
                       >
                         <div
-                          className="h-10 w-10 rounded-xl bg-[#FEE2E2] text-[#BE123C] flex items-center justify-center shrink-0"
+                          className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-[#FEE2E2] text-[#BE123C] flex items-center justify-center shrink-0"
                           aria-hidden="true"
                         >
-                          <AlertCircle className="h-5 w-5" />
+                          <AlertCircle className="h-4 w-4 sm:h-5 sm:w-5" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-[24px] xl:text-[28px] font-bold text-[#BE123C] leading-none tabular-nums">
+                          <div className="text-[22px] sm:text-[24px] xl:text-[28px] font-bold text-[#BE123C] leading-none tabular-nums">
                             {stats.terlambat}
                           </div>
-                          <div className="mt-1.5 text-[12px] font-semibold text-[#241B2B] leading-[1.3]">
+                          <div className="mt-1 sm:mt-1.5 text-[11.5px] sm:text-[12px] font-semibold text-[#241B2B] leading-[1.3] truncate">
                             Terlambat
                           </div>
                         </div>
@@ -1927,19 +1911,19 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                           setStatusFilter('SELESAI');
                           openMonitoringDirectory();
                         }}
-                        className="text-left rounded-2xl border border-emerald-200 bg-emerald-50/60 hover:border-emerald-300 hover:bg-emerald-50 px-4 py-4 shadow-2xs flex items-center gap-3.5 min-h-[84px] transition-colors cursor-pointer"
+                        className="text-left rounded-2xl border border-emerald-200 bg-emerald-50/60 hover:border-emerald-300 hover:bg-emerald-50 p-3 sm:px-4 sm:py-4 shadow-2xs flex items-center gap-2.5 sm:gap-3.5 min-h-[76px] sm:min-h-[84px] transition-colors cursor-pointer"
                       >
                         <div
-                          className="h-10 w-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0"
+                          className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0"
                           aria-hidden="true"
                         >
-                          <Award className="h-5 w-5" />
+                          <Award className="h-4 w-4 sm:h-5 sm:w-5" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-[24px] xl:text-[28px] font-bold text-emerald-700 leading-none tabular-nums">
+                          <div className="text-[22px] sm:text-[24px] xl:text-[28px] font-bold text-emerald-700 leading-none tabular-nums">
                             {stats.selesai}
                           </div>
-                          <div className="mt-1.5 text-[12px] font-semibold text-[#241B2B] leading-[1.3]">
+                          <div className="mt-1 sm:mt-1.5 text-[11.5px] sm:text-[12px] font-semibold text-[#241B2B] leading-[1.3] truncate">
                             Selesai
                           </div>
                         </div>
@@ -1986,16 +1970,16 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                 data-tour={isCommitteeHc ? 'hc-priority-followup' : 'bu-priority-followup'}
                 className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                    <AlertTriangle className="h-5 w-5 text-[#4B1C75] shrink-0" />
-                    <h3 className="text-sm sm:text-[15px] font-extrabold text-[#241B2B] leading-snug">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <AlertTriangle className="h-5 w-5 text-[#4B1C75]" />
+                    <h3 className="text-[15px] font-extrabold text-[#241B2B]">
                       {isCommitteeHc
                         ? 'Prioritas Tindak Lanjut (PIC Unit Usaha)'
                         : 'Prioritas Tindak Lanjut'}
                     </h3>
                     {isCommitteeHc && hcUnitPriorityFollowUps.length > 0 && (
-                      <span className="rounded-full bg-[#FDECEF] border border-[#FECDD3] px-2.5 py-0.5 text-[11px] font-bold text-[#BE123C] whitespace-nowrap shrink-0 tabular-nums">
+                      <span className="rounded-full bg-[#FDECEF] border border-[#FECDD3] px-2.5 py-0.5 text-[11px] font-bold text-[#BE123C] tabular-nums">
                         {hcUnitPriorityFollowUps.length} Unit
                       </span>
                     )}
@@ -2302,14 +2286,12 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                           ) : (
                             <th className="py-3 px-3">Status</th>
                           )}
-                          <th className="py-3 px-3">Fasilitator</th>
-                          <th className="py-3 pl-3 pr-5 text-right">Tindak Lanjut</th>
+                          <th className="py-3 pl-3 pr-5">Fasilitator</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E8E1EF] text-xs">
                         {sortedDashboardUnitCircles.map((item, idx) => {
                           const h = evaluateCircleHealth(item, hcSettings);
-                          const isCopied = copiedPid === item.participation.participationId;
                           const facilitatorName =
                             item.facilitatorEmployee?.namaLengkap ||
                             item.facilitatorEmployee?.namaPanggilan ||
@@ -2381,50 +2363,8 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                                   <span>{h.label}</span>
                                 </span>
                               </td>
-                              <td className="py-3.5 px-3 font-medium text-[#241B2B]">
+                              <td className="py-3.5 pl-3 pr-5 font-medium text-[#241B2B]">
                                 {facilitatorName}
-                              </td>
-                              <td className="py-3.5 pl-3 pr-5 text-right">
-                                <div className="inline-flex items-center justify-end gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={e => {
-                                      e.stopPropagation();
-                                      void handleCopyWaReminder(item, e);
-                                    }}
-                                    title={`Kirim pengingat WhatsApp langsung untuk ${item.participation.circleNameSnapshot}`}
-                                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                                      isCopied
-                                        ? 'border-[#BBF7D0] bg-[#E8F8F0] text-[#15803D]'
-                                        : 'border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] text-[#4B1C75]'
-                                    }`}
-                                  >
-                                    {isCopied ? (
-                                      <>
-                                        <Check className="h-3 w-3" />
-                                        <span>WA Dibuka</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <MessageSquare className="h-3 w-3" />
-                                        <span>Kirim WA</span>
-                                      </>
-                                    )}
-                                  </button>
-                                  {!isBuDevPreviewMonitoring && (
-                                    <button
-                                      type="button"
-                                      onClick={e => {
-                                        e.stopPropagation();
-                                        openCircleDetail(item.participation.participationId);
-                                      }}
-                                      title="Lihat detail Risalah 8-Step (Read-Only)"
-                                      className="h-7 w-7 rounded-lg border border-[#E8E1EF] bg-white hover:bg-[#F1EAF8] hover:border-[#DDC9EB] text-[#4B1C75] inline-flex items-center justify-center transition-colors"
-                                    >
-                                      <Eye className="h-3.5 w-3.5" />
-                                    </button>
-                                  )}
-                                </div>
                               </td>
                             </tr>
                           );
@@ -3460,13 +3400,26 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
 
       {/* Mobile Bottom Navigation */}
       <nav
-        className={`lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-xs border-t border-[#E8E1EF] px-2 py-2 grid gap-1 shadow-lg ${
+        aria-label="Navigasi bawah mobile"
+        className={`lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-xs border-t border-[#E8E1EF] px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] grid gap-1 shadow-lg ${
           isCommitteeHc ? 'grid-cols-4' : 'grid-cols-3'
         }`}
       >
         {sidebarNavItems.map(item => {
           const Icon = item.icon;
           const active = activeTab === item.id;
+          const mobileShortLabel =
+            item.id === 'dashboard'
+              ? 'Dashboard'
+              : item.id === 'monitoring'
+                ? 'Monitoring'
+                : item.id === 'settings'
+                  ? 'Jadwal & WA'
+                  : item.id === 'faq'
+                    ? 'Panduan'
+                    : item.label;
+          const showCountBadge = item.id === 'monitoring' && scopedCircles.length > 0;
+
           return (
             <button
               key={item.id}
@@ -3483,12 +3436,19 @@ export const CommitteeDashboard: React.FC<CommitteeDashboardProps> = ({
                 else if (item.id === 'settings') openHcSettings();
                 else setActiveTab(item.id);
               }}
-              className={`flex flex-col items-center gap-1 py-1.5 rounded-xl text-[10px] font-bold ${
+              className={`min-w-0 flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-xl text-[10px] font-semibold leading-tight transition-colors ${
                 active ? 'text-[#4B1C75] bg-[#F1EAF8]' : 'text-[#756B7D]'
               }`}
             >
-              <Icon className="h-4 w-4" />
-              <span className="truncate">{item.label}</span>
+              <span className="relative inline-flex items-center justify-center">
+                <Icon className="h-4 w-4 shrink-0" />
+                {showCountBadge && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#4B1C75] text-white text-[9px] font-bold flex items-center justify-center leading-none tabular-nums">
+                    {scopedCircles.length}
+                  </span>
+                )}
+              </span>
+              <span className="truncate max-w-full">{mobileShortLabel}</span>
             </button>
           );
         })}

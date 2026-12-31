@@ -621,9 +621,9 @@ export function checkCircleNameAvailability(
   if (!trimmed) {
     return { isAvailable: false, reason: 'Nama Circle tidak boleh kosong.' };
   }
-  const normalized = trimmed.toLowerCase();
+  const normalized = trimmed.replace(/[_\s]+/g, ' ').toLowerCase();
   const match = RESERVED_CIRCLE_NAMES_2026.find(
-    r => r.name.trim().toLowerCase() === normalized
+    r => r.name.trim().replace(/[_\s]+/g, ' ').toLowerCase() === normalized
   );
   if (match) {
     return {

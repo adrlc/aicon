@@ -59,7 +59,7 @@ export const FAQSection: React.FC = () => {
       num: '07',
       question: 'Bagaimana tahapan AICON?',
       answer:
-        '01 Registration\n02 Improvement Documentation\n03 Penjurian Tahap 1\n04 Penjurian Final\n05 AICON Convention',
+        '01 Registrasi\n02 Pengumpulan Risalah\n03 Penyisihan\n04 Penjurian Final\n05 Konvensi & Penghargaan / Awarding',
     },
     {
       id: 'faq-8',

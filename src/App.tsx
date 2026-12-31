@@ -27,6 +27,12 @@ import {
   type ProgramId
 } from './services/authProgramRolePolicy';
 import { clearWorkspaceSessionToken } from './services/guidedTourService';
+import { clearAllAppCache } from './services/dataCache';
+import {
+  clearLoginSessionTourState,
+  getOrCreateLoginSessionId,
+  startNewLoginSession
+} from './components/common/guidedTourUtils';
 
 const DEFAULT_DEMO_USER: CircleUser = {
   userId: 'USR-C001',
@@ -80,7 +86,14 @@ export default function App() {
         sessionStorage.removeItem(SESSION_KEY);
         return null;
       }
-      return parsed as CircleUser;
+      const hydratedUser = parsed as CircleUser;
+      const loginSessionId = getOrCreateLoginSessionId(hydratedUser.loginSessionId);
+      if (hydratedUser.loginSessionId !== loginSessionId) {
+        const syncedUser: CircleUser = { ...hydratedUser, loginSessionId };
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(syncedUser));
+        return syncedUser;
+      }
+      return hydratedUser;
     } catch (e) {
       return null;
     }
@@ -112,6 +125,7 @@ export default function App() {
   };
 
   const handleExitDevPreviewCommittee = () => {
+    clearLoginSessionTourState();
     setDevPreviewCommitteeType(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -207,6 +221,8 @@ export default function App() {
 
   const handleSignOut = () => {
     clearWorkspaceSessionToken();
+    clearLoginSessionTourState();
+    clearAllAppCache();
     setCurrentCircleUser(null);
     try {
       sessionStorage.removeItem(SESSION_KEY);
@@ -259,18 +275,23 @@ export default function App() {
       return;
     }
     clearWorkspaceSessionToken();
-    setCurrentCircleUser(authenticatedUser);
+    const loginSessionId = startNewLoginSession();
+    const userWithSession: CircleUser = {
+      ...authenticatedUser,
+      loginSessionId
+    };
+    setCurrentCircleUser(userWithSession);
     try {
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(authenticatedUser));
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(userWithSession));
     } catch (e) {
       console.error('Session storage error', e);
     }
     setShowDashboardView(true);
     setAppRoute('landing');
     const targetPath =
-      authenticatedUser.role === 'FACILITATOR'
+      userWithSession.role === 'FACILITATOR'
         ? '/facilitator'
-        : authenticatedUser.role === 'COMMITTEE'
+        : userWithSession.role === 'COMMITTEE'
           ? '/committee'
           : '/circle';
     if (window.location.pathname !== targetPath) {

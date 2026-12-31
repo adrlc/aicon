@@ -1152,7 +1152,7 @@ export const RisalahUploadTab: React.FC<RisalahUploadTabProps> = ({
                 <div className="text-sm font-extrabold text-[#9F1239]">
                   Submit Risalah Dikunci — Masa{' '}
                   {judgingLock.stage === 'PENGANUGERAHAN'
-                    ? 'Penganugerahan'
+                    ? 'Konvensi & Penghargaan / Awarding'
                     : judgingLock.stage === 'FINAL'
                       ? 'Presentasi Final'
                       : 'Penyisihan'}{' '}

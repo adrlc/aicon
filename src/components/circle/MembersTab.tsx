@@ -13,6 +13,7 @@ import {
 import { CircleMember, Employee, CircleParticipation } from '../../types/circle';
 import { EmployeeSearchModal } from './EmployeeSearchModal';
 import { WorkspaceMockConfig } from '../../data/mockCircleWorkspace';
+import { useToast } from '../../context/ToastContext';
 
 interface MembersTabProps {
   participation: CircleParticipation;
@@ -44,10 +45,13 @@ export const MembersTab: React.FC<MembersTabProps> = ({
   onRemoveMember,
   onNavigateProfile,
 }) => {
+  const { showToast } = useToast();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [pendingRemovalMember, setPendingRemovalMember] = useState<{ id: string; name: string } | null>(null);
-  const [feedbackToast, setFeedbackToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const setFeedbackToast = (fb: { type: 'success' | 'error'; message: string } | null) => {
+    if (fb) showToast(fb.message, fb.type);
+  };
 
   // Roster remains editable until the final Risalah submission is completed.
   const isLocked = !mockConfig.circleDataEditableUntilFinalSubmission;
@@ -164,27 +168,6 @@ export const MembersTab: React.FC<MembersTabProps> = ({
             <p className="leading-relaxed">
               <strong>Final Submission Selesai:</strong> Perubahan anggota Circle kini terkunci. Perubahan pasca-final dilakukan melalui Komite AICON.
             </p>
-          </div>
-        )}
-
-        {/* Feedback Toast */}
-        {feedbackToast && (
-          <div
-            className={`mt-4 rounded-xl p-3 flex items-start justify-between gap-2 text-xs border ${
-              feedbackToast.type === 'success'
-                ? 'bg-[#E6F8EE] border-[#C6F0D8] text-[#14532D]'
-                : 'bg-[#FDECEF] border-[#F5C6CB] text-[#DC4C5A]'
-            }`}
-          >
-            <span className="font-medium">{feedbackToast.message}</span>
-            <button
-              type="button"
-              onClick={() => setFeedbackToast(null)}
-              className="text-xs font-bold hover:opacity-80 shrink-0"
-              aria-label="Tutup pesan"
-            >
-              <X className="h-4 w-4" />
-            </button>
           </div>
         )}
 

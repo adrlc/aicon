@@ -57,7 +57,7 @@ const ORDERED_BUCKETS: { key: StepBucketKey; shortLabel: string; title: string }
   { key: '6', shortLabel: 'Step 6', title: STEP_TITLES[6] },
   { key: '7', shortLabel: 'Step 7', title: STEP_TITLES[7] },
   { key: '8', shortLabel: 'Step 8', title: STEP_TITLES[8] },
-  { key: 'SELESAI', shortLabel: 'Selesai', title: '8/8 Step & Lulus Review' }
+  { key: 'ABSTRAK', shortLabel: 'Abstrak', title: 'Final & Abstrak' }
 ];
 
 export const HcStepMonitoringView: React.FC<HcStepMonitoringViewProps> = ({
@@ -76,7 +76,7 @@ export const HcStepMonitoringView: React.FC<HcStepMonitoringViewProps> = ({
 
     ORDERED_BUCKETS.forEach(def => {
       const stepSchedule =
-        def.key !== '0' && def.key !== 'SELESAI'
+        def.key !== '0' && def.key !== 'ABSTRAK'
           ? settings.stepSchedules.find(s => String(s.step) === def.key)
           : undefined;
       map.set(def.key, {
@@ -142,7 +142,7 @@ export const HcStepMonitoringView: React.FC<HcStepMonitoringViewProps> = ({
             <Layers className="h-5 w-5 text-[#4B1C75]" />
             <div>
               <h3 className="text-[15px] font-extrabold text-[#241B2B]">
-                Distribusi Progres Circle Per Step (0/8 – Step 8 &amp; Selesai)
+                Distribusi Progres Circle Per Step (0/8 – Step 8 &amp; Abstrak)
               </h3>
               <p className="text-xs text-[#756B7D]">
                 Klik kartu Step untuk memfilter daftar Circle yang berada di tahap tersebut.
@@ -177,7 +177,7 @@ export const HcStepMonitoringView: React.FC<HcStepMonitoringViewProps> = ({
           {distribution.map(item => {
             const isActive = selectedBucket === item.key;
             const isZero = item.key === '0';
-            const isDone = item.key === 'SELESAI';
+            const isDone = item.key === 'ABSTRAK';
 
             return (
               <button
@@ -230,7 +230,7 @@ export const HcStepMonitoringView: React.FC<HcStepMonitoringViewProps> = ({
                     <div className="text-[10.5px] text-[#756B7D]">
                       {isZero
                         ? 'Belum mulai upload'
-                        : 'Seluruh 8-Step Approved'}
+                        : '8/8 Approved + Abstrak'}
                     </div>
                   )}
 

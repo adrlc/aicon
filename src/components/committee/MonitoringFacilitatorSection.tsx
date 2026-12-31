@@ -11,8 +11,8 @@ import {
   ArrowUpRight,
   Check,
   CheckCircle2,
-  Copy,
   Eye,
+  MessageSquare,
   UserCheck,
   Users,
   X
@@ -180,9 +180,6 @@ export const MonitoringFacilitatorSection: React.FC<MonitoringFacilitatorSection
         <tbody className="divide-y divide-[#E8E1EF] text-xs">
           {rows.map((item, idx) => {
             const primaryCircle = item.circles[0] || null;
-            const isCopied = Boolean(
-              primaryCircle && copiedPid === primaryCircle.participation.participationId
-            );
 
             return (
               <tr
@@ -274,24 +271,11 @@ export const MonitoringFacilitatorSection: React.FC<MonitoringFacilitatorSection
                         e.stopPropagation();
                         onCopyWaReminder(primaryCircle, e);
                       }}
-                      title={`Salin pesan pengingat WhatsApp untuk Fasilitator ${item.facilitatorName}`}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                        isCopied
-                          ? 'border-[#BBF7D0] bg-[#E8F8F0] text-[#15803D]'
-                          : 'border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] text-[#4B1C75]'
-                      }`}
+                      title={`Kirim pesan tindak lanjut WhatsApp ke Fasilitator ${item.facilitatorName}`}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#D6C9E8] bg-white hover:bg-[#F3EFF8] px-3 py-1 text-[11px] font-bold text-[#4A1D7E] transition-colors whitespace-nowrap cursor-pointer"
                     >
-                      {isCopied ? (
-                        <>
-                          <Check className="h-3 w-3" />
-                          <span>Tersalin</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" />
-                          <span>Salin WA</span>
-                        </>
-                      )}
+                      <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Kirim WA</span>
                     </button>
                   ) : (
                     <span className="text-[11px] text-[#756B7D]">-</span>

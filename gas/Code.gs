@@ -237,7 +237,6 @@ function doPost(e) {
     'master.getEmployees': true,
     'master.searchEmployees': true,
     'master.getOrganization': true,
-    'circle.listNames': true,
     'circle.getWorkspace': true,
     'reviewer.getCircles': true,
     'risalah.load': true,
@@ -253,9 +252,7 @@ function doPost(e) {
 
   // Gunakan LockService untuk operasi tulis agar aman dari concurrent edits
   let lock = null;
-  IS_WRITE_REQUEST_ = !readOnlyActions[action];
-  EXECUTION_SHEET_CACHE_ = {};
-  if (IS_WRITE_REQUEST_) {
+  if (!readOnlyActions[action]) {
     lock = LockService.getScriptLock();
     if (!lock.tryLock(15000)) {
       return jsonResponse_({
@@ -284,18 +281,20 @@ function doPost(e) {
         return jsonResponse_(handleLogin_(payload));
       case 'auth.changePassword':
         return jsonResponse_(handleChangePassword_(payload));
-      case 'auth.requestPasswordResetOtp':
-        return jsonResponse_(handleRequestPasswordResetOtp_(payload));
-      case 'auth.confirmPasswordResetOtp':
-        return jsonResponse_(handleConfirmPasswordResetOtp_(payload));
+      case 'auth.recoveryLookupCircle':
+        return jsonResponse_(handleRecoveryLookupCircle_(payload));
+      case 'auth.recoverySendOtp':
+        return jsonResponse_(handleRecoverySendOtp_(payload));
+      case 'auth.recoveryVerifyOtp':
+        return jsonResponse_(handleRecoveryVerifyOtp_(payload));
+      case 'auth.recoveryResetPassword':
+        return jsonResponse_(handleRecoveryResetPassword_(payload));
       case 'master.getEmployees':
         return jsonResponse_(handleGetEmployees_(payload));
       case 'master.searchEmployees':
         return jsonResponse_(handleSearchEmployees_(payload));
       case 'master.getOrganization':
         return jsonResponse_(handleGetOrganization_());
-      case 'circle.listNames':
-        return jsonResponse_(handleListCircleNames_());
       case 'circle.register':
         return jsonResponse_(handleRegisterCircle_(payload));
       case 'circle.getWorkspace':
@@ -363,11 +362,6 @@ function doPost(e) {
       error: String(err && err.message ? err.message : err)
     });
   } finally {
-    if (IS_WRITE_REQUEST_) {
-      invalidateSheetReadCache_();
-    }
-    IS_WRITE_REQUEST_ = false;
-    EXECUTION_SHEET_CACHE_ = {};
     if (lock) {
       lock.releaseLock();
     }
@@ -413,6 +407,8 @@ function handleLogin_(payload) {
     const nb = normUser(b);
     if (!na || !nb) return false;
     if (na === nb) return true;
+    // Kompatibilitas nama Circle berspasi ("Circle Asoy") vs legacy underscore ("circle_asoy")
+    if (normalizeCircleMatch_(na) === normalizeCircleMatch_(nb)) return true;
     const sa = na.replace(/^0+/, '');
     const sb = nb.replace(/^0+/, '');
     return Boolean(sa && sb && sa === sb && /^\d+$/.test(na) && /^\d+$/.test(nb));
@@ -558,320 +554,6 @@ function handleChangePassword_(payload) {
   return { ok: false, error: 'User tidak ditemukan.' };
 }
 
-function maskWaPhoneDisplay_(digits) {
-  const clean = String(digits || '').replace(/\D/g, '');
-  if (!clean) return '-';
-  const local = clean.indexOf('62') === 0 ? '0' + clean.slice(2) : clean;
-  if (local.length <= 6) return local;
-  return local.slice(0, 4) + '-****-' + local.slice(-4);
-}
-
-function findResetTargetUser_(usernameRaw, expectedRoleRaw) {
-  const username = String(usernameRaw || '').trim().toLowerCase();
-  const expectedRole = String(expectedRoleRaw || '').trim().toUpperCase();
-  if (!username) return null;
-
-  const users = readSheetObjects_(CONFIG.SHEETS.USERS);
-  const allowedRoles = { CIRCLE: true, FACILITATOR: true, COMMITTEE: true };
-  const sameUsername = function (uName, target) {
-    const a = String(uName || '').trim().toLowerCase();
-    const b = String(target || '').trim().toLowerCase();
-    if (!a || !b) return false;
-    if (a === b) return true;
-    const aNip = a.replace(/^emp-/, '').replace(/^0+/, '');
-    const bNip = b.replace(/^emp-/, '').replace(/^0+/, '');
-    return Boolean(aNip && bNip && aNip === bNip && /^\d+$/.test(aNip) && /^\d+$/.test(bNip));
-  };
-
-  let user = null;
-  if (expectedRole && allowedRoles[expectedRole]) {
-    user = users.find(function (u) {
-      return (
-        sameUsername(u.username, username) &&
-        String(u.role || '').trim().toUpperCase() === expectedRole
-      );
-    });
-  }
-  if (!user) {
-    user = users.find(function (u) {
-      return (
-        sameUsername(u.username, username) &&
-        allowedRoles[String(u.role || '').trim().toUpperCase()]
-      );
-    });
-  }
-  return user || null;
-}
-
-function resolveAccountWaPhoneForReset_(user) {
-  const roleUpper = String(user.role || '').trim().toUpperCase();
-  const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
-
-  if (roleUpper === 'CIRCLE') {
-    const pid = String(user.participationId || '').trim();
-    const cid = String(user.circleId || '').trim();
-    const matched = parts.find(function (p) {
-      return (pid && String(p.participationId || '').trim() === pid) ||
-        (cid && String(p.circleId || '').trim() === cid);
-    });
-    if (matched) {
-      const phone = normalizeWaPhoneId_(matched.facilitatorPhone || matched.contactPhone || '');
-      if (phone) return phone;
-    }
-  }
-
-  if (roleUpper === 'FACILITATOR') {
-    const facKey = normalizeEmpKey_(user.leaderEmployeeId || user.username);
-    for (let i = parts.length - 1; i >= 0; i--) {
-      const p = parts[i];
-      if (normalizeEmpKey_(p.facilitatorEmployeeId) === facKey) {
-        const phone = normalizeWaPhoneId_(p.facilitatorPhone || p.contactPhone || '');
-        if (phone) return phone;
-      }
-    }
-  }
-
-  if (roleUpper === 'COMMITTEE') {
-    try {
-      const settingsRes = handleGetCommitteeSettings_();
-      const settingsObj = settingsRes && settingsRes.ok && settingsRes.data ? settingsRes.data.settings : null;
-      const contacts = settingsObj && Array.isArray(settingsObj.unitPicWaContacts)
-        ? settingsObj.unitPicWaContacts
-        : [];
-      const explicitUnit =
-        resolvePicUnit_(user.circleId, user.circleId) ||
-        resolvePicUnit_(user.participationId, user.participationId);
-      if (explicitUnit) {
-        const hit = contacts.find(function (c) {
-          return String(c.unit || '').trim().toUpperCase() === explicitUnit.toUpperCase();
-        });
-        const phone = normalizeWaPhoneId_(hit && hit.phone ? hit.phone : '');
-        if (phone) return phone;
-      }
-    } catch (e) {
-      // Fallback below
-    }
-  }
-
-  return '';
-}
-
-function handleRequestPasswordResetOtp_(payload) {
-  const username = String(payload.username || '').trim();
-  const expectedRole = String(payload.role || '').trim().toUpperCase();
-  const enteredPhoneDigits = normalizeWaPhoneId_(payload.phone || '');
-
-  if (!username) {
-    return { ok: false, error: 'Masukkan Username atau NIP terlebih dahulu.' };
-  }
-  if (!enteredPhoneDigits || enteredPhoneDigits.length < 10) {
-    return { ok: false, error: 'Masukkan nomor WhatsApp terdaftar yang valid (minimal 10 digit).' };
-  }
-
-  const user = findResetTargetUser_(username, expectedRole);
-  if (!user) {
-    return {
-      ok: false,
-      error: 'Akun dengan Username/NIP tersebut tidak ditemukan pada role yang dipilih.'
-    };
-  }
-  if (String(user.isActive).toUpperCase() === 'FALSE') {
-    return { ok: false, error: 'Akun ini sedang dinonaktifkan. Silakan hubungi Admin Komite HC.' };
-  }
-
-  const registeredPhoneDigits = resolveAccountWaPhoneForReset_(user);
-  if (!registeredPhoneDigits) {
-    return {
-      ok: false,
-      noPhone: true,
-      error:
-        'Nomor WhatsApp terdaftar untuk akun ini belum ditemukan di sistem. Silakan hubungi Admin Komite HC melalui WhatsApp untuk bantuan reset password.'
-    };
-  }
-
-  if (enteredPhoneDigits !== registeredPhoneDigits) {
-    return {
-      ok: false,
-      phoneMismatch: true,
-      error:
-        'Nomor WhatsApp yang Anda masukkan tidak cocok dengan nomor yang terdaftar untuk akun ini.'
-    };
-  }
-
-  const phoneDigits = registeredPhoneDigits;
-
-  const cache = CacheService.getScriptCache();
-  const otpKey = 'AICON_PWD_OTP_' + String(user.userId);
-  const cooldownKey = 'AICON_PWD_OTP_CD_' + String(user.userId);
-
-  if (cache.get(cooldownKey)) {
-    return {
-      ok: false,
-      error: 'Kode OTP baru saja dikirim. Silakan tunggu 60 detik sebelum meminta kode ulang.'
-    };
-  }
-
-  const otpCode = String(Math.floor(100000 + Math.random() * 900000));
-  const roleLabel =
-    String(user.role || '').toUpperCase() === 'CIRCLE'
-      ? 'Circle'
-      : String(user.role || '').toUpperCase() === 'FACILITATOR'
-      ? 'Facilitator'
-      : 'Committee';
-
-  const otpMessage = [
-    '*[Kode OTP Reset Password – AICON 2027]*',
-    '',
-    'Kode OTP Anda: *' + otpCode + '*',
-    'Berlaku selama *5 menit*.',
-    '',
-    '• Akun: `' + String(user.username) + '` (' + roleLabel + ')',
-    user.circleName ? '• Circle / Nama: ' + String(user.circleName) : '',
-    '',
-    'Jangan bagikan kode ini kepada siapa pun. Abaikan pesan ini jika Anda tidak meminta reset password.'
-  ].filter(Boolean).join('\n');
-
-  const waRes = sendWaGatewayMessage_(phoneDigits, otpMessage, { messageMode: 'text' });
-  if (!waRes || !waRes.ok) {
-    return {
-      ok: false,
-      gatewayUnavailable: true,
-      error:
-        'Pengiriman OTP WhatsApp via Fonnte sedang terkendala (' +
-        String((waRes && waRes.error) || 'gateway tidak aktif') +
-        '). Silakan coba lagi atau hubungi Admin Komite HC.'
-    };
-  }
-
-  cache.put(
-    otpKey,
-    JSON.stringify({
-      otp: otpCode,
-      userId: String(user.userId),
-      username: String(user.username),
-      role: String(user.role),
-      attempts: 0,
-      createdAt: Date.now()
-    }),
-    300
-  );
-  cache.put(cooldownKey, '1', 60);
-
-  return {
-    ok: true,
-    data: {
-      maskedPhone: maskWaPhoneDisplay_(phoneDigits),
-      expiresInSeconds: 300,
-      username: String(user.username),
-      role: String(user.role)
-    }
-  };
-}
-
-function handleConfirmPasswordResetOtp_(payload) {
-  const username = String(payload.username || '').trim();
-  const expectedRole = String(payload.role || '').trim().toUpperCase();
-  const otpInput = String(payload.otp || '').replace(/\D/g, '').trim();
-  const newPassword = String(payload.newPassword || '').trim();
-
-  if (!username || otpInput.length !== 6) {
-    return { ok: false, error: 'Masukkan kode OTP 6 digit yang dikirim ke WhatsApp.' };
-  }
-  if (newPassword.length < 6) {
-    return { ok: false, error: 'Password baru minimal 6 karakter.' };
-  }
-
-  const user = findResetTargetUser_(username, expectedRole);
-  if (!user) {
-    return { ok: false, error: 'Akun tidak ditemukan.' };
-  }
-
-  const cache = CacheService.getScriptCache();
-  const otpKey = 'AICON_PWD_OTP_' + String(user.userId);
-  const cooldownKey = 'AICON_PWD_OTP_CD_' + String(user.userId);
-  const rawRecord = cache.get(otpKey);
-  if (!rawRecord) {
-    return {
-      ok: false,
-      error: 'Kode OTP sudah kedaluwarsa atau belum diminta. Silakan klik Kirim Ulang OTP.'
-    };
-  }
-
-  let record = null;
-  try {
-    record = JSON.parse(rawRecord);
-  } catch (e) {
-    cache.remove(otpKey);
-    return { ok: false, error: 'Sesi OTP tidak valid. Silakan kirim ulang OTP.' };
-  }
-
-  const attempts = Number(record.attempts || 0);
-  if (attempts >= 3) {
-    cache.remove(otpKey);
-    return {
-      ok: false,
-      error: 'Batas percobaan OTP (3 kali) terlampaui. Silakan minta kode OTP baru.'
-    };
-  }
-
-  if (String(record.otp) !== otpInput) {
-    const nextAttempts = attempts + 1;
-    if (nextAttempts >= 3) {
-      cache.remove(otpKey);
-      return {
-        ok: false,
-        error: 'Kode OTP salah 3 kali. Silakan minta kode OTP baru.'
-      };
-    }
-    record.attempts = nextAttempts;
-    cache.put(otpKey, JSON.stringify(record), 300);
-    return {
-      ok: false,
-      error: 'Kode OTP tidak sesuai. Sisa percobaan: ' + String(3 - nextAttempts) + ' kali.'
-    };
-  }
-
-  const ss = getSpreadsheet_();
-  const sheet = ss.getSheetByName(CONFIG.SHEETS.USERS);
-  const rows = sheet.getDataRange().getValues();
-  const headers = rows[0];
-  const idxUserId = headers.indexOf('userId');
-  const idxPassword =
-    headers.indexOf('password') >= 0 ? headers.indexOf('password') : headers.indexOf('passwordHash');
-
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][idxUserId]) === String(user.userId)) {
-      sheet.getRange(i + 1, idxPassword + 1).setValue(newPassword);
-      cache.remove(otpKey);
-      cache.remove(cooldownKey);
-      try {
-        appendAudit_(
-          ss,
-          String(user.participationId || 'GLOBAL'),
-          '',
-          'PASSWORD_RESET_VIA_WA_OTP',
-          String(user.userId),
-          String(user.username),
-          String(user.role),
-          'Password direset mandiri menggunakan OTP WhatsApp (Fonnte).'
-        );
-      } catch (auditErr) {
-        // Non-fatal
-      }
-      return {
-        ok: true,
-        data: {
-          updated: true,
-          username: String(user.username),
-          message: 'Password berhasil diperbarui! Silakan login dengan password baru Anda.'
-        }
-      };
-    }
-  }
-
-  return { ok: false, error: 'Gagal memperbarui password pada sheet Users.' };
-}
-
 // ============================================================================
 // 4. MASTER (PERSONAL PROFILE) & CIRCLE WORKSPACE HANDLERS
 // ============================================================================
@@ -965,7 +647,62 @@ function normalizeLevelJabatan_(pangkat) {
  * Membaca data karyawan langsung dari sheet "Personal_Profile_2" (Single Source of Truth terbaru).
  * Fallback ke "Personal Profile 2", "Personal Profile", atau "Employees" bila belum tersedia.
  */
-function readMasterEmployees_() {
+function readMasterEmployeesFromCache_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    const metaRaw = cache.get('EMP_CACHE_META');
+    if (!metaRaw) return null;
+    const meta = JSON.parse(metaRaw);
+    const count = Number(meta && meta.chunks);
+    if (!count || count < 1 || count > 40) return null;
+    const keys = [];
+    for (let i = 0; i < count; i++) {
+      keys.push('EMP_CACHE_' + i);
+    }
+    const chunkMap = cache.getAll(keys);
+    let combined = '';
+    for (let i = 0; i < count; i++) {
+      const part = chunkMap['EMP_CACHE_' + i];
+      if (typeof part !== 'string') return null;
+      combined += part;
+    }
+    const parsed = JSON.parse(combined);
+    if (parsed && Array.isArray(parsed.employees)) {
+      return parsed;
+    }
+  } catch (e) {
+    // Non-fatal: fallback to reading Spreadsheet directly
+  }
+  return null;
+}
+
+function writeMasterEmployeesToCache_(resultObj) {
+  try {
+    const serialized = JSON.stringify(resultObj);
+    const CHUNK_SIZE = 90000; // Safe under GAS CacheService 100 KB per-key limit
+    const totalChunks = Math.ceil(serialized.length / CHUNK_SIZE);
+    if (totalChunks < 1 || totalChunks > 40) return;
+
+    const payload = {
+      EMP_CACHE_META: JSON.stringify({ chunks: totalChunks, cachedAt: Date.now() })
+    };
+    for (let i = 0; i < totalChunks; i++) {
+      payload['EMP_CACHE_' + i] = serialized.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+    }
+    CacheService.getScriptCache().putAll(payload, 600); // 10 minutes TTL
+  } catch (e) {
+    // Non-fatal: ignore cache write errors
+  }
+}
+
+function readMasterEmployees_(forceRefresh) {
+  if (!forceRefresh) {
+    const cached = readMasterEmployeesFromCache_();
+    if (cached) {
+      return cached;
+    }
+  }
+
   const ss = getSpreadsheet_();
   const candidateSheetNames = [
     CONFIG.SHEETS.PERSONAL_PROFILE_2,
@@ -1037,7 +774,9 @@ function readMasterEmployees_() {
         picUnit: resolvePicUnit_(lokasi, subDivisiVal)
       });
     }
-    return { source: sourceName, employees: list };
+    const resultObj = { source: sourceName, employees: list };
+    writeMasterEmployeesToCache_(resultObj);
+    return resultObj;
   }
 
   return {
@@ -1047,7 +786,8 @@ function readMasterEmployees_() {
 }
 
 function handleGetEmployees_(payload) {
-  const result = readMasterEmployees_();
+  const forceRefresh = Boolean(payload && (payload.forceRefresh === true || payload.forceRefresh === 'true'));
+  const result = readMasterEmployees_(forceRefresh);
   let list = result.employees;
   const dept = String((payload && payload.departemen) || '').trim().toLowerCase();
   const rawLimit = payload && payload.limit !== undefined && payload.limit !== null ? Number(payload.limit) : 200;
@@ -1070,7 +810,8 @@ function handleGetEmployees_(payload) {
 }
 
 function handleSearchEmployees_(payload) {
-  const result = readMasterEmployees_();
+  const forceRefresh = Boolean(payload && (payload.forceRefresh === true || payload.forceRefresh === 'true'));
+  const result = readMasterEmployees_(forceRefresh);
   const query = String((payload && payload.query) || '').trim().toLowerCase();
   const dept = String((payload && payload.departemen) || '').trim().toLowerCase();
   const limit = Math.min(Number((payload && payload.limit) || 50), 200);
@@ -1144,38 +885,90 @@ function handleGetOrganization_() {
   };
 }
 
-function normalizeCircleNameKey_(name) {
-  return String(name || '')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ');
+function sanitizeCircleDisplayName_(raw) {
+  return String(raw || '').trim().replace(/\s+/g, ' ');
 }
 
-function handleListCircleNames_() {
-  const circles = readSheetObjects_(CONFIG.SHEETS.CIRCLES);
-  const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
-  const seen = {};
-  const names = [];
+function normalizeCircleMatch_(raw) {
+  return String(raw || '').trim().replace(/[_\s]+/g, ' ').toLowerCase();
+}
 
-  function pushName(raw) {
-    const clean = String(raw || '').trim();
-    if (!clean) return;
-    const key = normalizeCircleNameKey_(clean);
-    if (!key || seen[key]) return;
-    seen[key] = true;
-    names.push(clean);
+function resolveServerActiveRegistrationPeriod_() {
+  const todayIso = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd');
+  let settings = null;
+  try {
+    const res = handleGetCommitteeSettings_();
+    if (res && res.ok && res.data && res.data.settings) {
+      settings = res.data.settings;
+    }
+  } catch (e) {
+    // Fallback to defaults below
   }
 
-  circles.forEach(function (c) { pushName(c.circleName); });
-  parts.forEach(function (p) { pushName(p.circleNameSnapshot); });
+  const year = Number(settings && settings.conventionYear) || 2027;
+  const p1Reg = (settings &&
+    settings.pendampinganSchedules &&
+    settings.pendampinganSchedules.periode1 &&
+    settings.pendampinganSchedules.periode1.registrasi) || {
+    startDate: '2026-11-01',
+    endDate: '2026-11-30'
+  };
+  const p2Reg = (settings &&
+    settings.pendampinganSchedules &&
+    settings.pendampinganSchedules.periode2 &&
+    settings.pendampinganSchedules.periode2.registrasi) || {
+    startDate: '2027-06-01',
+    endDate: '2027-06-30'
+  };
 
-  return { ok: true, data: { names: names } };
+  const isYmd = function (v) {
+    return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.trim());
+  };
+
+  if (isYmd(p1Reg.startDate) && isYmd(p1Reg.endDate) && todayIso >= p1Reg.startDate && todayIso <= p1Reg.endDate) {
+    return {
+      status: 'OPEN',
+      periode: 'Periode 1',
+      periodCode: 'QCC-' + year + '-P1',
+      startDate: p1Reg.startDate,
+      endDate: p1Reg.endDate,
+      todayIso: todayIso
+    };
+  }
+
+  if (isYmd(p2Reg.startDate) && isYmd(p2Reg.endDate) && todayIso >= p2Reg.startDate && todayIso <= p2Reg.endDate) {
+    return {
+      status: 'OPEN',
+      periode: 'Periode 2',
+      periodCode: 'QCC-' + year + '-P2',
+      startDate: p2Reg.startDate,
+      endDate: p2Reg.endDate,
+      todayIso: todayIso
+    };
+  }
+
+  return {
+    status: 'CLOSED',
+    periode: null,
+    periodCode: null,
+    todayIso: todayIso
+  };
 }
 
 function handleRegisterCircle_(payload) {
-  const circleName = String(payload.circleName || '').trim();
-  const periode = String(payload.periode || 'Periode 1').trim() || 'Periode 1';
-  const username = String(payload.username || '').trim().toLowerCase();
+  // Validasi jadwal registrasi wajib di server (WIB) — abaikan pilihan periode manual dari client
+  const activeRegPeriod = resolveServerActiveRegistrationPeriod_();
+  if (activeRegPeriod.status !== 'OPEN' || !activeRegPeriod.periode) {
+    return {
+      ok: false,
+      error: 'Registrasi ditutup. Pendaftaran hanya dapat dilakukan pada periode jadwal yang aktif.'
+    };
+  }
+
+  const circleName = sanitizeCircleDisplayName_(payload.circleName || '');
+  const periode = activeRegPeriod.periode;
+  // Pertahankan nama Circle asli dengan spasi (bukan diubah ke underscore/lowercase)
+  const username = circleName;
   const password = String(payload.password || '');
   const divisi = String(payload.divisi || '').trim();
   const subDivisi = String(payload.subDivisi || '').trim();
@@ -1189,38 +982,31 @@ function handleRegisterCircle_(payload) {
   const memberIds = Array.isArray(payload.memberEmployeeIds) ? payload.memberEmployeeIds : [];
 
   if (!circleName || !username || !password || !leaderEmployeeId) {
-    return { ok: false, error: 'Data registrasi wajib (nama circle, username, password, leader) belum lengkap.' };
+    return { ok: false, error: 'Data registrasi wajib (nama circle, password, leader) belum lengkap.' };
   }
 
-  const circles = readSheetObjects_(CONFIG.SHEETS.CIRCLES);
-  const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
-  const normalizedTargetName = normalizeCircleNameKey_(circleName);
-
-  const isDuplicateCircleName =
-    circles.some(function (c) {
-      return normalizeCircleNameKey_(c.circleName) === normalizedTargetName;
-    }) ||
-    parts.some(function (p) {
-      return normalizeCircleNameKey_(p.circleNameSnapshot) === normalizedTargetName;
-    });
-
-  if (isDuplicateCircleName) {
-    return {
-      ok: false,
-      error: 'Nama Circle "' + circleName + '" sudah terdaftar. Silakan gunakan nama Circle yang berbeda.'
-    };
-  }
-
+  const circleMatchKey = normalizeCircleMatch_(circleName);
   const existingUsers = readSheetObjects_(CONFIG.SHEETS.USERS);
-  if (existingUsers.some(function (u) { return String(u.username).toLowerCase() === username; })) {
-    return {
-      ok: false,
-      error: 'Nama Circle / Username "' + circleName + '" sudah digunakan. Silakan gunakan nama Circle lain.'
-    };
+  const existingCircles = readSheetObjects_(CONFIG.SHEETS.CIRCLES);
+  if (
+    existingUsers.some(function (u) {
+      return (
+        normalizeCircleMatch_(u.username) === circleMatchKey ||
+        normalizeCircleMatch_(u.circleName) === circleMatchKey
+      );
+    }) ||
+    existingCircles.some(function (c) {
+      return normalizeCircleMatch_(c.circleName) === circleMatchKey;
+    })
+  ) {
+    return { ok: false, error: 'Nama Circle "' + circleName + '" sudah digunakan.' };
   }
 
   const now = new Date().toISOString();
   const ss = getSpreadsheet_();
+
+  const circles = existingCircles;
+  const parts = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
 
   const nextSeq = parts.length + 1;
   const circleId = 'C' + String(circles.length + 1).padStart(3, '0');
@@ -1282,54 +1068,6 @@ function handleRegisterCircle_(payload) {
 
   // Otomatis buatkan akun NIP untuk Facilitator (tanpa duplikasi)
   const facilitatorAccount = ensureRoleAccount_(ss, facilitatorEmployeeId, 'FACILITATOR', now);
-  const facUsernameFinal = facilitatorAccount
-    ? facilitatorAccount.username
-    : String(facilitatorEmployeeId || '').replace(/^EMP-/i, '').trim();
-
-  // Auto-kirim notifikasi WhatsApp ke Facilitator langsung via Fonnte / WA Gateway (tanpa verifikasi popup)
-  let facilitatorWaSent = false;
-  let facilitatorWaProvider = 'fonnte';
-  let facilitatorWaError = '';
-  const facPhoneDigits = normalizeWaPhoneId_(facilitatorPhone);
-  if (facPhoneDigits) {
-    try {
-      const facNameDisplay = String(payload.facilitatorName || '').trim() || facUsernameFinal || 'Facilitator';
-      const facWaMessage = [
-        '*[Info Pendaftaran QCC – AICON 2027]*',
-        '',
-        'Yth. Bapak/Ibu *' + facNameDisplay + '*,',
-        'Anda telah didaftarkan sebagai *Facilitator* untuk Circle:',
-        '• Nama Circle: *' + circleName + '* (' + circleId + ')',
-        '• Departemen: ' + (departemen || '-'),
-        '• Periode: ' + periode,
-        '',
-        'Silakan masuk melalui menu *Login → Role: Facilitator* menggunakan akun:',
-        '• Username / NIP: `' + facUsernameFinal + '`',
-        '• Password Default: `aicon2026` _(gunakan password terbaru jika sudah pernah diubah)_',
-        '',
-        'Terima kasih atas bimbingannya.'
-      ].join('\n');
-
-      const waRes = sendWaGatewayMessage_(facPhoneDigits, facWaMessage, { messageMode: 'text' });
-      facilitatorWaProvider = (waRes && waRes.provider) || 'fonnte';
-      facilitatorWaSent = Boolean(waRes && waRes.ok);
-      facilitatorWaError = waRes && !waRes.ok ? String(waRes.error || '') : '';
-
-      appendAudit_(
-        ss,
-        participationId,
-        'WA-REGISTER-FAC',
-        'AUTO_WA_FACILITATOR_REGISTERED',
-        userId,
-        circleName,
-        'SYSTEM',
-        'Provider=' + facilitatorWaProvider + ', To=' + facPhoneDigits + ', Ok=' + facilitatorWaSent + (facilitatorWaError ? ', Err=' + facilitatorWaError.slice(0, 120) : '')
-      );
-    } catch (waErr) {
-      facilitatorWaSent = false;
-      facilitatorWaError = String(waErr && waErr.message ? waErr.message : waErr);
-    }
-  }
 
   appendAudit_(ss, participationId, '', 'CIRCLE_REGISTERED', userId, circleName, 'CIRCLE_LEADER', 'Registrasi Circle baru: ' + circleName);
 
@@ -1341,10 +1079,7 @@ function handleRegisterCircle_(payload) {
       projectId: projectId,
       userId: userId,
       username: username,
-      facilitatorUsername: facUsernameFinal,
-      facilitatorWaSent: facilitatorWaSent,
-      facilitatorWaProvider: facilitatorWaProvider,
-      facilitatorWaError: facilitatorWaError
+      facilitatorUsername: facilitatorAccount ? facilitatorAccount.username : ''
     }
   };
 }
@@ -3828,7 +3563,7 @@ function handleListStepVideos_(payload) {
       String(f.participationId || '').trim() === participationId
     );
   });
-  const videos = deduplicateLatestStepVideos_(rawVideos, false);
+  const videos = deduplicateLatestStepVideos_(rawVideos, true);
   return { ok: true, data: { videos: videos } };
 }
 
@@ -4507,106 +4242,7 @@ function upsertJsonFile_(folder, fileName, jsonString) {
   return folder.createFile(fileName, jsonString, MimeType.PLAIN_TEXT);
 }
 
-var IS_WRITE_REQUEST_ = false;
-var EXECUTION_SHEET_CACHE_ = {};
-var SHEET_CACHE_VER_KEY_ = 'AICON_SHEET_CACHE_VER_V1';
-var SHEET_CACHE_CHUNK_SIZE_ = 90000;
-var SHEET_CACHE_MAX_CHUNKS_ = 10;
-
-function getSheetCacheVersion_() {
-  try {
-    const cache = CacheService.getScriptCache();
-    let ver = cache.get(SHEET_CACHE_VER_KEY_);
-    if (!ver) {
-      ver = String(Date.now());
-      cache.put(SHEET_CACHE_VER_KEY_, ver, 21600);
-    }
-    return ver;
-  } catch (e) {
-    return '0';
-  }
-}
-
-function invalidateSheetReadCache_() {
-  EXECUTION_SHEET_CACHE_ = {};
-  try {
-    CacheService.getScriptCache().put(SHEET_CACHE_VER_KEY_, String(Date.now()), 21600);
-  } catch (e) {
-    // Abaikan jika CacheService sementara tidak tersedia
-  }
-}
-
-function getSheetCacheTtlSec_(sheetName) {
-  if (sheetName === CONFIG.SHEETS.PERSONAL_PROFILE) return 300;
-  return 25;
-}
-
-function readChunkedSheetCache_(sheetName) {
-  try {
-    const cache = CacheService.getScriptCache();
-    const ver = getSheetCacheVersion_();
-    const baseKey = 'AICON_SC_' + ver + '_' + sheetName;
-    const metaRaw = cache.get(baseKey + '_META');
-    if (!metaRaw) return null;
-    const chunkCount = Number(metaRaw);
-    if (!Number.isInteger(chunkCount) || chunkCount < 1 || chunkCount > SHEET_CACHE_MAX_CHUNKS_) {
-      return null;
-    }
-    const keys = [];
-    for (let i = 0; i < chunkCount; i++) {
-      keys.push(baseKey + '_' + i);
-    }
-    const chunksMap = cache.getAll(keys);
-    let combined = '';
-    for (let i = 0; i < chunkCount; i++) {
-      const part = chunksMap[keys[i]];
-      if (typeof part !== 'string') return null;
-      combined += part;
-    }
-    const parsed = JSON.parse(combined);
-    return Array.isArray(parsed) ? parsed : null;
-  } catch (e) {
-    return null;
-  }
-}
-
-function writeChunkedSheetCache_(sheetName, rows) {
-  try {
-    const serialized = JSON.stringify(rows);
-    if (!serialized) return;
-    const chunkCount = Math.ceil(serialized.length / SHEET_CACHE_CHUNK_SIZE_);
-    if (chunkCount > SHEET_CACHE_MAX_CHUNKS_) return;
-
-    const cache = CacheService.getScriptCache();
-    const ver = getSheetCacheVersion_();
-    const baseKey = 'AICON_SC_' + ver + '_' + sheetName;
-    const ttl = getSheetCacheTtlSec_(sheetName);
-    const payloadMap = {};
-    payloadMap[baseKey + '_META'] = String(chunkCount);
-    for (let i = 0; i < chunkCount; i++) {
-      payloadMap[baseKey + '_' + i] = serialized.slice(
-        i * SHEET_CACHE_CHUNK_SIZE_,
-        (i + 1) * SHEET_CACHE_CHUNK_SIZE_
-      );
-    }
-    cache.putAll(payloadMap, ttl);
-  } catch (e) {
-    // Abaikan jika ukuran payload melebihi batas CacheService; fallback tetap baca langsung dari Sheet
-  }
-}
-
 function readSheetObjects_(sheetName) {
-  if (!IS_WRITE_REQUEST_) {
-    if (EXECUTION_SHEET_CACHE_[sheetName]) {
-      return EXECUTION_SHEET_CACHE_[sheetName];
-    }
-    const cachedRows = readChunkedSheetCache_(sheetName);
-    if (cachedRows) {
-      EXECUTION_SHEET_CACHE_[sheetName] = cachedRows;
-      return cachedRows;
-    }
-  }
-
   const ss = getSpreadsheet_();
   const sheet = ss.getSheetByName(sheetName);
   if (!sheet || sheet.getLastRow() <= 1) return [];
@@ -4625,11 +4261,6 @@ function readSheetObjects_(sheetName) {
       obj[headers[j]] = val instanceof Date ? val.toISOString() : val;
     }
     if (hasValue) result.push(obj);
-  }
-
-  if (!IS_WRITE_REQUEST_) {
-    EXECUTION_SHEET_CACHE_[sheetName] = result;
-    writeChunkedSheetCache_(sheetName, result);
   }
   return result;
 }
@@ -4679,15 +4310,35 @@ function handleSaveCommitteeSettings_(payload) {
     if (!payload || !payload.settings) {
       return { ok: false, error: 'Payload settings tidak boleh kosong.' };
     }
+    const props = PropertiesService.getScriptProperties();
+    const existingRaw = props.getProperty('HC_QCC_SETTINGS_JSON');
+    let existing = {};
+    if (existingRaw) {
+      try {
+        existing = JSON.parse(existingRaw) || {};
+      } catch (parseErr) {
+        existing = {};
+      }
+    }
+
+    const incoming = payload.settings;
+    const mergedSchedules =
+      incoming.pendampinganSchedules
+        ? Object.assign({}, existing.pendampinganSchedules || {}, incoming.pendampinganSchedules)
+        : existing.pendampinganSchedules;
+    const mergedWeeklyWa =
+      incoming.weeklyWa
+        ? Object.assign({}, existing.weeklyWa || {}, incoming.weeklyWa)
+        : existing.weeklyWa;
+
     const savedAt = new Date().toISOString();
-    const toStore = Object.assign({}, payload.settings, {
+    const toStore = Object.assign({}, existing, incoming, {
+      ...(mergedSchedules ? { pendampinganSchedules: mergedSchedules } : {}),
+      ...(mergedWeeklyWa ? { weeklyWa: mergedWeeklyWa } : {}),
       updatedAt: savedAt,
-      updatedBy: payload.actorName || payload.settings.updatedBy || 'Committee HC'
+      updatedBy: payload.actorName || incoming.updatedBy || 'Committee HC'
     });
-    PropertiesService.getScriptProperties().setProperty(
-      'HC_QCC_SETTINGS_JSON',
-      JSON.stringify(toStore)
-    );
+    props.setProperty('HC_QCC_SETTINGS_JSON', JSON.stringify(toStore));
     try {
       const ss = getSpreadsheet_();
       appendAudit_(
@@ -5353,7 +5004,7 @@ function migrateAndCleanDatabase() {
 }
 
 // ============================================================================
-// WEEKLY WHATSAPP DIGEST TO PIC KOMITE UNIT USAHA (SETIAP SENIN 08:00 WIB)
+// MONTHLY WHATSAPP DIGEST TO PIC KOMITE UNIT USAHA (TANGGAL 1, 08:00 WIB)
 // ============================================================================
 
 /**
@@ -5405,7 +5056,7 @@ function countApprovedStepsForPid_(pid, filesByPid, reviewsByPid) {
 function configureWaGatewayProperties() {
   const props = PropertiesService.getScriptProperties();
   Logger.log(
-    'Untuk mengaktifkan kirim WA otomatis setiap Senin 08:00 WIB, isi properti berikut di Project Settings -> Script Properties:\n' +
+    'Untuk mengaktifkan kirim WA otomatis bulanan (Tanggal 1, 08:00 WIB), isi properti berikut di Project Settings -> Script Properties:\n' +
     '- WA_GATEWAY_PROVIDER      : meta_cloud | fonnte | wablas | webhook\n' +
     '- WA_GATEWAY_URL           : endpoint API gateway (otomatis untuk meta_cloud / https://api.fonnte.com/send)\n' +
     '- WA_GATEWAY_TOKEN         : Permanent Access Token (Meta) / API token (Fonnte)\n' +
@@ -5501,8 +5152,9 @@ function handleGetWaGatewayStatus_() {
       : storedUrl || defaultWaGatewayUrl_(provider);
   const token = String(props.getProperty('WA_GATEWAY_TOKEN') || '').trim();
   const triggerInfo = getWeeklyWaTriggerInfo_();
-  const rawHour = Number(props.getProperty('WA_WEEKLY_HOUR_WIB'));
-  const sendHourWib = isFinite(rawHour) && rawHour >= 0 && rawHour <= 23 ? Math.round(rawHour) : 8;
+  const sendHourWib = 8;
+  const rawEnabled = props.getProperty('WA_GATEWAY_ENABLED');
+  const isWaGatewayEnabled = rawEnabled === null ? true : rawEnabled !== 'false';
   const configured =
     provider === 'meta_cloud'
       ? Boolean(metaPhoneNumberId && token)
@@ -5512,11 +5164,13 @@ function handleGetWaGatewayStatus_() {
     ok: true,
     data: {
       configured: configured,
+      isWaGatewayEnabled: isWaGatewayEnabled,
+      schedule: 'monthly_day_1_0800',
       provider: provider,
       url: url,
       hasToken: Boolean(token),
       maskedToken: maskSecretToken_(token),
-      triggerActive: triggerInfo.active,
+      triggerActive: isWaGatewayEnabled && triggerInfo.active,
       triggerAuthRequired: triggerInfo.authRequired,
       sendHourWib: sendHourWib,
       metaPhoneNumberId: metaPhoneNumberId,
@@ -5529,89 +5183,81 @@ function handleGetWaGatewayStatus_() {
 }
 
 /**
- * Saves WA Gateway credentials & optional weekly Monday trigger setting in Script Properties.
+ * Saves WA Gateway credentials & locked monthly trigger setting (1st of month, 08:00 WIB) in Script Properties.
  * Never logs or returns raw API tokens.
  */
 function handleSaveWaGatewayConfig_(payload) {
   const p = payload || {};
+  const allowedProviders = { meta_cloud: true, fonnte: true, wablas: true, webhook: true };
+  const provider = String(p.provider || 'fonnte').trim().toLowerCase();
+  if (!allowedProviders[provider]) {
+    return { ok: false, error: 'Provider WA Gateway tidak valid. Pilih meta_cloud, fonnte, wablas, atau webhook.' };
+  }
+
   const props = PropertiesService.getScriptProperties();
-  const scheduleOnly = Boolean(p.scheduleOnly);
-  const gatewayOnly = Boolean(p.gatewayOnly);
+  let rawUrl = String(p.url || defaultWaGatewayUrl_(provider)).trim();
 
-  let provider = String(props.getProperty('WA_GATEWAY_PROVIDER') || 'fonnte').trim().toLowerCase() || 'fonnte';
-  let rawUrl = String(props.getProperty('WA_GATEWAY_URL') || defaultWaGatewayUrl_(provider)).trim();
-
-  if (!scheduleOnly) {
-    const allowedProviders = { meta_cloud: true, fonnte: true, wablas: true, webhook: true };
-    provider = String(p.provider || 'fonnte').trim().toLowerCase();
-    if (!allowedProviders[provider]) {
-      return { ok: false, error: 'Provider WA Gateway tidak valid. Pilih meta_cloud, fonnte, wablas, atau webhook.' };
+  if (provider === 'meta_cloud') {
+    const cleanPhoneId = String(p.metaPhoneNumberId || '').replace(/[^\d]/g, '').trim();
+    if (!cleanPhoneId) {
+      return { ok: false, error: 'Phone Number ID dari Meta Developers wajib diisi untuk Meta Cloud API.' };
     }
+    const verRaw = String(p.metaApiVersion || 'v21.0').trim();
+    const cleanVer = /^v\d+\.\d+$/.test(verRaw) ? verRaw : 'v21.0';
+    const metaMode = String(p.metaMessageMode || 'template').trim().toLowerCase() === 'text' ? 'text' : 'template';
+    const tplName = String(p.metaTemplateName || 'aicon_laporan_mingguan_qcc').trim() || 'aicon_laporan_mingguan_qcc';
+    const tplLang = String(p.metaTemplateLang || (tplName === 'hello_world' ? 'en_US' : 'id')).trim() || 'id';
 
-    rawUrl = String(p.url || defaultWaGatewayUrl_(provider)).trim();
+    props.setProperty('WA_META_PHONE_NUMBER_ID', cleanPhoneId);
+    props.setProperty('WA_META_API_VERSION', cleanVer);
+    props.setProperty('WA_META_MESSAGE_MODE', metaMode);
+    props.setProperty('WA_META_TEMPLATE_NAME', tplName);
+    props.setProperty('WA_META_TEMPLATE_LANG', tplLang);
 
-    if (provider === 'meta_cloud') {
-      const cleanPhoneId = String(p.metaPhoneNumberId || '').replace(/[^\d]/g, '').trim();
-      if (!cleanPhoneId) {
-        return { ok: false, error: 'Phone Number ID dari Meta Developers wajib diisi untuk Meta Cloud API.' };
-      }
-      const verRaw = String(p.metaApiVersion || 'v21.0').trim();
-      const cleanVer = /^v\d+\.\d+$/.test(verRaw) ? verRaw : 'v21.0';
-      const metaMode = String(p.metaMessageMode || 'template').trim().toLowerCase() === 'text' ? 'text' : 'template';
-      const tplName = String(p.metaTemplateName || 'aicon_laporan_mingguan_qcc').trim() || 'aicon_laporan_mingguan_qcc';
-      const tplLang = String(p.metaTemplateLang || (tplName === 'hello_world' ? 'en_US' : 'id')).trim() || 'id';
-
-      props.setProperty('WA_META_PHONE_NUMBER_ID', cleanPhoneId);
-      props.setProperty('WA_META_API_VERSION', cleanVer);
-      props.setProperty('WA_META_MESSAGE_MODE', metaMode);
-      props.setProperty('WA_META_TEMPLATE_NAME', tplName);
-      props.setProperty('WA_META_TEMPLATE_LANG', tplLang);
-
-      if (!rawUrl || rawUrl.indexOf('https://graph.facebook.com/') !== 0) {
-        rawUrl = buildMetaGraphUrl_(cleanPhoneId, cleanVer);
-      }
-    } else {
-      if (!rawUrl || rawUrl.indexOf('https://') !== 0) {
-        return { ok: false, error: 'Endpoint WA Gateway wajib diawali https://.' };
-      }
+    if (!rawUrl || rawUrl.indexOf('https://graph.facebook.com/') !== 0) {
+      rawUrl = buildMetaGraphUrl_(cleanPhoneId, cleanVer);
     }
-
-    props.setProperty('WA_GATEWAY_PROVIDER', provider);
-    props.setProperty('WA_GATEWAY_URL', rawUrl);
-
-    if (p.clearToken === true) {
-      props.deleteProperty('WA_GATEWAY_TOKEN');
-    } else if (p.token && String(p.token).trim()) {
-      props.setProperty('WA_GATEWAY_TOKEN', String(p.token).trim());
+  } else {
+    if (!rawUrl || rawUrl.indexOf('https://') !== 0) {
+      return { ok: false, error: 'Endpoint WA Gateway wajib diawali https://.' };
     }
   }
 
-  let hourWib = Number(props.getProperty('WA_WEEKLY_HOUR_WIB') || 8);
+  props.setProperty('WA_GATEWAY_PROVIDER', provider);
+  props.setProperty('WA_GATEWAY_URL', rawUrl);
+
+  if (p.clearToken === true) {
+    props.deleteProperty('WA_GATEWAY_TOKEN');
+  } else if (p.token && String(p.token).trim()) {
+    props.setProperty('WA_GATEWAY_TOKEN', String(p.token).trim());
+  }
+
+  const hourWib = 8;
+  props.setProperty('WA_WEEKLY_HOUR_WIB', '8');
+  props.setProperty('WA_SCHEDULE', 'monthly_day_1_0800');
+
+  const enabledFlag =
+    typeof p.isWaGatewayEnabled === 'boolean'
+      ? p.isWaGatewayEnabled
+      : typeof p.enableWeeklyTrigger === 'boolean'
+        ? p.enableWeeklyTrigger
+        : true;
+  props.setProperty('WA_GATEWAY_ENABLED', enabledFlag ? 'true' : 'false');
+
   let warning = '';
-
-  if (!gatewayOnly) {
-    const rawHour = Number(p.sendHourWib);
-    hourWib = isFinite(rawHour) && rawHour >= 0 && rawHour <= 23 ? Math.round(rawHour) : 8;
-    props.setProperty('WA_WEEKLY_HOUR_WIB', String(hourWib));
-
-    if (typeof p.enableWeeklyTrigger === 'boolean') {
-      try {
-        if (p.enableWeeklyTrigger) {
-          installWeeklyCommitteeWaTrigger(hourWib);
-        } else {
-          ScriptApp.getProjectTriggers().forEach(function (t) {
-            if (t.getHandlerFunction() === 'sendWeeklyCommitteeWaDigest') {
-              ScriptApp.deleteTrigger(t);
-            }
-          });
+  try {
+    if (enabledFlag) {
+      installWeeklyCommitteeWaTrigger(hourWib);
+    } else {
+      ScriptApp.getProjectTriggers().forEach(function (t) {
+        if (t.getHandlerFunction() === 'sendWeeklyCommitteeWaDigest') {
+          ScriptApp.deleteTrigger(t);
         }
-      } catch (trigErr) {
-        warning =
-          'Pengaturan tersimpan, tetapi izin trigger otomatis belum disetujui. Jalankan fungsi installWeeklyCommitteeWaTrigger() sekali dari Apps Script Editor untuk mengaktifkan jadwal bulanan (tanggal 1, ' +
-          (hourWib < 10 ? '0' + hourWib : String(hourWib)) +
-          ':00 WIB).';
-      }
+      });
     }
+  } catch (trigErr) {
+    warning =
+      'Token & konfigurasi tersimpan, tetapi izin trigger otomatis belum disetujui. Jalankan fungsi installWeeklyCommitteeWaTrigger() sekali dari Apps Script Editor untuk mengaktifkan jadwal bulanan (Tanggal 1, 08:00 WIB).';
   }
 
   try {
@@ -5620,11 +5266,11 @@ function handleSaveWaGatewayConfig_(payload) {
       ss,
       'GLOBAL',
       'WA-GATEWAY',
-      scheduleOnly ? 'SAVE_WA_MONTHLY_SCHEDULE' : 'SAVE_WA_GATEWAY_CONFIG',
+      'SAVE_WA_GATEWAY_CONFIG',
       'HC',
       String(p.actorName || 'Committee HC'),
       'COMMITTEE',
-      'Provider=' + provider + ', Url=' + rawUrl + ', HasToken=' + Boolean(props.getProperty('WA_GATEWAY_TOKEN')) + ', MonthlyHour=' + hourWib
+      'Provider=' + provider + ', Url=' + rawUrl + ', HasToken=' + Boolean(props.getProperty('WA_GATEWAY_TOKEN')) + ', WeeklyHour=' + hourWib
     );
   } catch (auditErr) {
     // Non-fatal
@@ -5864,8 +5510,9 @@ function sendWeeklyCommitteeWaDigest(options) {
   const rawSettings = props.getProperty('HC_QCC_SETTINGS_JSON');
   const settings = rawSettings ? JSON.parse(rawSettings) : {};
 
-  if (!forceWhenDisabled && settings.weeklyWa && settings.weeklyWa.enabled === false) {
-    Logger.log('Weekly WA Digest sedang dinonaktifkan di pengaturan HC.');
+  const waGatewayDisabled = props.getProperty('WA_GATEWAY_ENABLED') === 'false';
+  if (!forceWhenDisabled && (waGatewayDisabled || (settings.weeklyWa && settings.weeklyWa.enabled === false))) {
+    Logger.log('Notifikasi WA Bulanan sedang dinonaktifkan di pengaturan HC.');
     return { ok: true, skipped: true, reason: 'DISABLED', sentCount: 0, skippedCount: 0, skippedNoPhoneCount: 0, details: [] };
   }
 
@@ -6061,14 +5708,14 @@ function sendWeeklyCommitteeWaDigest(options) {
 }
 
 /**
- * Installs an idempotent Time-Driven Trigger running every Monday at hourOpt WIB (default 08:00).
+ * Installs an idempotent Time-Driven Trigger running once per month on day 1 at 08:00 WIB.
  * Run once from Apps Script Editor or via HC Dashboard after WA Gateway properties are configured.
  */
-function installWeeklyCommitteeWaTrigger(hourOpt) {
+function installWeeklyCommitteeWaTrigger() {
   const fnName = 'sendWeeklyCommitteeWaDigest';
-  const rawHour = Number(hourOpt);
-  const hourWib = isFinite(rawHour) && rawHour >= 0 && rawHour <= 23 ? Math.round(rawHour) : 8;
-  PropertiesService.getScriptProperties().setProperty('WA_WEEKLY_HOUR_WIB', String(hourWib));
+  const hourWib = 8;
+  PropertiesService.getScriptProperties().setProperty('WA_WEEKLY_HOUR_WIB', '8');
+  PropertiesService.getScriptProperties().setProperty('WA_SCHEDULE', 'monthly_day_1_0800');
 
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === fnName) {
@@ -6081,89 +5728,487 @@ function installWeeklyCommitteeWaTrigger(hourOpt) {
     .atHour(hourWib)
     .inTimezone('Asia/Jakarta')
     .create();
-  const hourStr = (hourWib < 10 ? '0' + hourWib : String(hourWib)) + ':00 WIB';
-  Logger.log('Trigger bulanan aktif: ' + fnName + ' setiap tanggal 1 pukul ' + hourStr + '.');
-  return { ok: true, schedule: 'MONTHLY DAY 1 ' + hourStr };
+  Logger.log('Trigger bulanan aktif: ' + fnName + ' setiap tanggal 1 pukul 08:00 WIB.');
+  return { ok: true, schedule: 'MONTHLY DAY 1 08:00 WIB' };
+}
+
+// ============================================================================
+// 11. CIRCLE PASSWORD RECOVERY VIA WHATSAPP OTP (REUSES EXISTING WA GATEWAY)
+// ============================================================================
+
+function normalizeRecoveryCircleName_(raw) {
+  return String(raw || '').trim().replace(/[_\s]+/g, ' ').toLowerCase();
+}
+
+function maskWaPhoneDisplay_(phoneDigits) {
+  const digits = normalizeWaPhoneId_(phoneDigits);
+  if (!digits) return '';
+  const local = digits.indexOf('62') === 0 ? '0' + digits.slice(2) : digits;
+  if (local.length <= 7) {
+    return local.slice(0, 2) + '****' + local.slice(-2);
+  }
+  return local.slice(0, 4) + '****' + local.slice(-4);
+}
+
+function sha256Hex_(text) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text || ''), Utilities.Charset.UTF_8);
+  return bytes
+    .map(function (b) {
+      const v = (b < 0 ? b + 256 : b).toString(16);
+      return v.length === 1 ? '0' + v : v;
+    })
+    .join('');
+}
+
+function findCircleAccountForRecovery_(circleNameOrId) {
+  const queryNorm = normalizeRecoveryCircleName_(circleNameOrId);
+  if (!queryNorm) return null;
+
+  const users = readSheetObjects_(CONFIG.SHEETS.USERS);
+  const participations = readSheetObjects_(CONFIG.SHEETS.PARTICIPATIONS);
+  const circles = readSheetObjects_(CONFIG.SHEETS.CIRCLES);
+
+  const circleUsers = users.filter(function (u) {
+    return (
+      String(u.role || '').trim().toUpperCase() === 'CIRCLE' &&
+      String(u.isActive || '').trim().toUpperCase() !== 'FALSE'
+    );
+  });
+
+  // Match by Users.circleName, Circles.circleName, Participations.circleNameSnapshot, or exact circleId
+  let matchedUser = circleUsers.find(function (u) {
+    return (
+      normalizeRecoveryCircleName_(u.circleName) === queryNorm ||
+      normalizeRecoveryCircleName_(u.circleId) === queryNorm
+    );
+  });
+
+  if (!matchedUser) {
+    const matchedPart = participations.find(function (p) {
+      return normalizeRecoveryCircleName_(p.circleNameSnapshot) === queryNorm;
+    });
+    if (matchedPart) {
+      matchedUser = circleUsers.find(function (u) {
+        return (
+          (u.participationId && String(u.participationId) === String(matchedPart.participationId)) ||
+          (u.circleId && String(u.circleId) === String(matchedPart.circleId))
+        );
+      });
+    }
+  }
+
+  if (!matchedUser) {
+    const matchedCircle = circles.find(function (c) {
+      return normalizeRecoveryCircleName_(c.circleName) === queryNorm;
+    });
+    if (matchedCircle) {
+      matchedUser = circleUsers.find(function (u) {
+        return u.circleId && String(u.circleId) === String(matchedCircle.circleId);
+      });
+    }
+  }
+
+  if (!matchedUser) return null;
+
+  const participation = participations.find(function (p) {
+    return (
+      (matchedUser.participationId && String(p.participationId) === String(matchedUser.participationId)) ||
+      (matchedUser.circleId && String(p.circleId) === String(matchedUser.circleId))
+    );
+  });
+
+  const displayName =
+    String(
+      (participation && participation.circleNameSnapshot) ||
+        matchedUser.circleName ||
+        matchedUser.username ||
+        ''
+    ).trim();
+  const unitLabel = participation
+    ? String(
+        resolvePicUnit_(participation.subDivisi, participation.subDivisi) ||
+          participation.departemen ||
+          participation.subDivisi ||
+          participation.divisi ||
+          ''
+      ).trim()
+    : '';
+  return {
+    userId: String(matchedUser.userId || '').trim(),
+    username: String(matchedUser.username || '').trim(),
+    circleId: String(matchedUser.circleId || (participation && participation.circleId) || '').trim(),
+    participationId: String(matchedUser.participationId || (participation && participation.participationId) || '').trim(),
+    circleName: displayName,
+    unit: unitLabel,
+    departemen: participation ? String(participation.departemen || '').trim() : ''
+  };
+}
+
+function handleRecoveryLookupCircle_(payload) {
+  const circleName = String((payload && payload.circleName) || '').trim();
+  if (!circleName) {
+    return { ok: false, error: 'Nama Circle wajib diisi.' };
+  }
+
+  const found = findCircleAccountForRecovery_(circleName);
+  if (!found) {
+    return {
+      ok: false,
+      error: 'Nama Circle tidak ditemukan. Pastikan penulisan sesuai data terdaftar.'
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      found: true,
+      circleId: found.circleId,
+      participationId: found.participationId,
+      circleName: found.circleName,
+      unit: found.unit,
+      departemen: found.departemen
+    }
+  };
+}
+
+function handleRecoverySendOtp_(payload) {
+  const p = payload || {};
+  const props = PropertiesService.getScriptProperties();
+  const rawEnabled = props.getProperty('WA_GATEWAY_ENABLED');
+  const isWaGatewayEnabled = rawEnabled === null ? true : rawEnabled !== 'false';
+  if (!isWaGatewayEnabled) {
+    return {
+      ok: false,
+      error: 'Layanan WhatsApp Gateway sedang tidak aktif. Hubungi Committee HC.'
+    };
+  }
+
+  const lookupKey = String(p.circleId || p.circleName || '').trim();
+  const found = findCircleAccountForRecovery_(lookupKey);
+  if (!found) {
+    return {
+      ok: false,
+      error: 'Nama Circle tidak ditemukan. Pastikan penulisan sesuai data terdaftar.'
+    };
+  }
+
+  const phoneDigits = normalizeWaPhoneId_(p.phone || '');
+  if (!phoneDigits) {
+    return {
+      ok: false,
+      error: 'Format No. WhatsApp tidak valid. Gunakan awalan 08xxx, +628xxx, atau 628xxx.'
+    };
+  }
+
+  const cache = CacheService.getScriptCache();
+  const cacheKey = 'pw_otp_' + (found.circleId || found.userId);
+  const existingRaw = cache.get(cacheKey);
+  if (existingRaw) {
+    try {
+      const existing = JSON.parse(existingRaw);
+      const remMs = Number(existing.cooldownUntil || 0) - Date.now();
+      if (remMs > 0) {
+        return {
+          ok: false,
+          code: 'OTP_COOLDOWN',
+          cooldownRemainingSeconds: Math.ceil(remMs / 1000),
+          error:
+            'Mohon tunggu ' +
+            Math.ceil(remMs / 1000) +
+            ' detik sebelum meminta kode OTP baru.'
+        };
+      }
+    } catch (e) {
+      // Ignore corrupt cache
+    }
+  }
+
+  const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+  const salt = Utilities.getUuid().replace(/-/g, '');
+  const otpHash = sha256Hex_(salt + ':' + otpCode);
+  const message =
+    'Halo Tim *' +
+    found.circleName +
+    '*,\n\n' +
+    'Kode OTP pemulihan password AICON 2027 Anda adalah: *' +
+    otpCode +
+    '*\n\n' +
+    'Berlaku selama 5 menit. Jangan bagikan kode ini kepada siapa pun.';
+
+  const sendRes = sendWaGatewayMessage_(phoneDigits, message, { messageMode: 'text' });
+  if (!sendRes.ok) {
+    return {
+      ok: false,
+      error: sendRes.error || 'Gagal mengirim kode OTP melalui WhatsApp Gateway.'
+    };
+  }
+
+  const now = Date.now();
+  const challenge = {
+    salt: salt,
+    otpHash: otpHash,
+    expiresAt: now + 5 * 60 * 1000,
+    cooldownUntil: now + 60 * 1000,
+    attemptsLeft: 5,
+    userId: found.userId,
+    circleId: found.circleId,
+    participationId: found.participationId,
+    circleName: found.circleName,
+    phoneDigits: phoneDigits
+  };
+  cache.put(cacheKey, JSON.stringify(challenge), 360);
+
+  try {
+    const ss = getSpreadsheet_();
+    appendAudit_(
+      ss,
+      found.participationId || 'GLOBAL',
+      found.circleId || 'OTP',
+      'PASSWORD_RECOVERY_OTP_SENT',
+      found.userId,
+      found.circleName,
+      'CIRCLE',
+      'TargetWA=' + phoneDigits + ', Provider=' + (sendRes.provider || 'fonnte')
+    );
+  } catch (auditErr) {
+    // Non-fatal
+  }
+
+  return {
+    ok: true,
+    data: {
+      sent: true,
+      maskedPhone: maskWaPhoneDisplay_(phoneDigits),
+      expiresInSeconds: 300,
+      resendCooldownSeconds: 60,
+      provider: sendRes.provider || 'fonnte'
+    }
+  };
+}
+
+function handleRecoveryVerifyOtp_(payload) {
+  const p = payload || {};
+  const lookupKey = String(p.circleId || p.circleName || '').trim();
+  const otpRaw = String(p.otp || '').replace(/[^\d]/g, '');
+
+  if (!lookupKey || otpRaw.length !== 6) {
+    return { ok: false, error: 'Masukkan 6 digit kode OTP yang valid.' };
+  }
+
+  const found = findCircleAccountForRecovery_(lookupKey);
+  if (!found) {
+    return { ok: false, error: 'Data Circle tidak ditemukan.' };
+  }
+
+  const cache = CacheService.getScriptCache();
+  const cacheKey = 'pw_otp_' + (found.circleId || found.userId);
+  const raw = cache.get(cacheKey);
+  if (!raw) {
+    return {
+      ok: false,
+      code: 'OTP_EXPIRED',
+      error: 'Kode OTP sudah kedaluwarsa. Silakan klik "Kirim Ulang OTP" untuk meminta kode baru.'
+    };
+  }
+
+  let rec;
+  try {
+    rec = JSON.parse(raw);
+  } catch (e) {
+    cache.remove(cacheKey);
+    return {
+      ok: false,
+      code: 'OTP_EXPIRED',
+      error: 'Sesi OTP tidak valid. Silakan minta kode OTP baru.'
+    };
+  }
+
+  if (Date.now() > Number(rec.expiresAt || 0)) {
+    cache.remove(cacheKey);
+    return {
+      ok: false,
+      code: 'OTP_EXPIRED',
+      error: 'Kode OTP sudah kedaluwarsa. Silakan klik "Kirim Ulang OTP" untuk meminta kode baru.'
+    };
+  }
+
+  if (Number(rec.attemptsLeft || 0) <= 0) {
+    cache.remove(cacheKey);
+    return {
+      ok: false,
+      code: 'OTP_LOCKED',
+      attemptsLeft: 0,
+      error: 'Batas percobaan verifikasi OTP habis (maks. 5x). Silakan klik "Kirim Ulang OTP" untuk meminta kode baru.'
+    };
+  }
+
+  const candidateHash = sha256Hex_(String(rec.salt || '') + ':' + otpRaw);
+  if (candidateHash !== rec.otpHash) {
+    rec.attemptsLeft = Math.max(0, Number(rec.attemptsLeft || 1) - 1);
+    if (rec.attemptsLeft <= 0) {
+      cache.remove(cacheKey);
+      return {
+        ok: false,
+        code: 'OTP_LOCKED',
+        attemptsLeft: 0,
+        error: 'Kode OTP salah dan batas percobaan habis. Silakan klik "Kirim Ulang OTP" untuk meminta kode baru.'
+      };
+    }
+    const remainingSec = Math.max(10, Math.ceil((Number(rec.expiresAt) - Date.now()) / 1000));
+    cache.put(cacheKey, JSON.stringify(rec), remainingSec);
+    return {
+      ok: false,
+      code: 'OTP_INVALID',
+      attemptsLeft: rec.attemptsLeft,
+      error: 'Kode OTP salah. Sisa percobaan: ' + rec.attemptsLeft
+    };
+  }
+
+  // Verified: consume OTP and issue single-use reset token
+  cache.remove(cacheKey);
+  const resetToken =
+    Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  const tokenRecord = {
+    userId: rec.userId,
+    circleId: rec.circleId,
+    participationId: rec.participationId,
+    circleName: rec.circleName,
+    expiresAt: Date.now() + 10 * 60 * 1000
+  };
+  cache.put('pw_reset_' + resetToken, JSON.stringify(tokenRecord), 600);
+
+  return {
+    ok: true,
+    data: {
+      verified: true,
+      resetToken: resetToken,
+      circleId: rec.circleId,
+      circleName: rec.circleName
+    }
+  };
+}
+
+function handleRecoveryResetPassword_(payload) {
+  const p = payload || {};
+  const resetToken = String(p.resetToken || '').trim();
+  const newPassword = String(p.newPassword || '');
+  const confirmPassword =
+    p.confirmPassword !== undefined ? String(p.confirmPassword) : newPassword;
+
+  if (!resetToken) {
+    return { ok: false, error: 'Token verifikasi OTP tidak ditemukan.' };
+  }
+  if (newPassword.length < 6) {
+    return { ok: false, error: 'Password baru minimal 6 karakter.' };
+  }
+  if (newPassword !== confirmPassword) {
+    return { ok: false, error: 'Konfirmasi password baru tidak cocok.' };
+  }
+
+  const cache = CacheService.getScriptCache();
+  const tokenKey = 'pw_reset_' + resetToken;
+  const raw = cache.get(tokenKey);
+  if (!raw) {
+    return {
+      ok: false,
+      error: 'Sesi verifikasi OTP sudah kedaluwarsa. Silakan ulangi proses pemulihan password.'
+    };
+  }
+
+  let rec;
+  try {
+    rec = JSON.parse(raw);
+  } catch (e) {
+    cache.remove(tokenKey);
+    return { ok: false, error: 'Token verifikasi OTP tidak valid.' };
+  }
+
+  if (Date.now() > Number(rec.expiresAt || 0)) {
+    cache.remove(tokenKey);
+    return {
+      ok: false,
+      error: 'Sesi verifikasi OTP sudah kedaluwarsa. Silakan ulangi proses pemulihan password.'
+    };
+  }
+
+  const ss = getSpreadsheet_();
+  const sheet = ss.getSheetByName(CONFIG.SHEETS.USERS);
+  const rows = sheet.getDataRange().getValues();
+  const headers = rows[0];
+  const idxUserId = headers.indexOf('userId');
+  const idxCircleId = headers.indexOf('circleId');
+  const idxPassword =
+    headers.indexOf('password') >= 0
+      ? headers.indexOf('password')
+      : headers.indexOf('passwordHash');
+
+  if (idxPassword < 0) {
+    return { ok: false, error: 'Kolom password pada sheet Users tidak ditemukan.' };
+  }
+
+  let updatedRow = -1;
+  for (let i = 1; i < rows.length; i++) {
+    const rowUserId = idxUserId >= 0 ? String(rows[i][idxUserId]).trim() : '';
+    const rowCircleId = idxCircleId >= 0 ? String(rows[i][idxCircleId]).trim() : '';
+    if (
+      (rec.userId && rowUserId === String(rec.userId)) ||
+      (rec.circleId && rowCircleId === String(rec.circleId))
+    ) {
+      sheet.getRange(i + 1, idxPassword + 1).setValue(newPassword);
+      updatedRow = i + 1;
+      break;
+    }
+  }
+
+  if (updatedRow < 0) {
+    return { ok: false, error: 'Akun Circle tidak ditemukan di database Users.' };
+  }
+
+  // Consume token immediately so it cannot be reused
+  cache.remove(tokenKey);
+
+  try {
+    appendAudit_(
+      ss,
+      rec.participationId || 'GLOBAL',
+      rec.circleId || 'RESET',
+      'PASSWORD_RECOVERY_RESET_OK',
+      rec.userId || '',
+      rec.circleName || '',
+      'CIRCLE',
+      'Password akun Circle berhasil diperbarui melalui OTP WhatsApp'
+    );
+  } catch (auditErr) {
+    // Non-fatal
+  }
+
+  return {
+    ok: true,
+    data: {
+      updated: true,
+      message: 'Password berhasil diperbarui. Silakan login dengan password baru.'
+    }
+  };
 }
 
 /**
- * ============================================================================
- * UTILITAS BERSIH-BERSIH SEBELUM PUBLISH (MANUAL RUN DI APPS SCRIPT EDITOR)
- * ============================================================================
- * Cara pakai:
- * 1. Di editor Google Apps Script, pilih fungsi `resetDataForPublish_KeepCommittees`
- *    pada dropdown fungsi di toolbar atas.
- * 2. Klik tombol "Run" (Jalankan) 1 kali.
- *
- * Yang DIHAPUS (baris 2 ke bawah, header baris 1 tetap utuh):
- * - Circles, Participations, Members, Projects, Reviews_Approvals,
- *   Evidence_Files, Risalah_Full_Versions, Facilitator_Assignments_History, Audit_Log
- * - Di sheet Users: semua baris SELAIN role COMMITTEE (semua CIRCLE & FACILITATOR dihapus)
- *
- * Yang DIPERTAHANKAN 100%:
- * - Personal_Profile_2 / Personal Profile (Master Karyawan)
- * - Sheet Users dengan role = COMMITTEE (Committee Unit Usaha & Committee HC)
- * - HC_Settings & Script Properties (Jadwal, kontak PIC Unit, dan Token Fonnte)
+ * Jalankan fungsi ini 1x dari Apps Script Editor (Run -> setupFonnteWaGateway)
+ * dengan mengisi parameter token atau melalui tab Jadwal & Notif WA di Dashboard HC.
  */
-function resetDataForPublish_KeepCommittees() {
-  const ss = getSpreadsheet_();
-  const sheetsToClear = [
-    CONFIG.SHEETS.CIRCLES,
-    CONFIG.SHEETS.PARTICIPATIONS,
-    CONFIG.SHEETS.MEMBERS,
-    CONFIG.SHEETS.PROJECTS,
-    CONFIG.SHEETS.REVIEWS_APPROVALS,
-    CONFIG.SHEETS.EVIDENCE_FILES,
-    CONFIG.SHEETS.RISALAH_FULL_VERSIONS,
-    CONFIG.SHEETS.FACILITATOR_HISTORY,
-    CONFIG.SHEETS.AUDIT_LOG
-  ];
-
-  const clearedSummary = [];
-  sheetsToClear.forEach(function (name) {
-    const sh = ss.getSheetByName(name);
-    if (!sh) return;
-    const lastRow = sh.getLastRow();
-    const lastCol = Math.max(1, sh.getLastColumn());
-    if (lastRow > 1) {
-      const removed = lastRow - 1;
-      sh.getRange(2, 1, removed, lastCol).clearContent();
-      clearedSummary.push(name + ': -' + removed + ' baris');
-    } else {
-      clearedSummary.push(name + ': sudah kosong');
-    }
-  });
-
-  // Bersihkan sheet Users, sisakan HANYA role === 'COMMITTEE'
-  let keptCommittees = 0;
-  let removedUsers = 0;
-  const usersSheet = ss.getSheetByName(CONFIG.SHEETS.USERS);
-  if (usersSheet && usersSheet.getLastRow() > 1) {
-    const values = usersSheet.getDataRange().getValues();
-    const headers = values[0];
-    const roleIdx = headers.indexOf('role');
-    const keptRows = [headers];
-    for (let i = 1; i < values.length; i++) {
-      const roleVal = roleIdx >= 0 ? String(values[i][roleIdx] || '').trim().toUpperCase() : '';
-      if (roleVal === 'COMMITTEE') {
-        keptRows.push(values[i]);
-        keptCommittees += 1;
-      } else {
-        removedUsers += 1;
-      }
-    }
-    usersSheet.clearContents();
-    usersSheet.getRange(1, 1, keptRows.length, headers.length).setValues(keptRows);
-  }
-
-  invalidateSheetReadCache_();
-
-  const summary = {
-    ok: true,
-    keptCommitteeAccounts: keptCommittees,
-    removedNonCommitteeUsers: removedUsers,
-    clearedSheets: clearedSummary
+function setupFonnteWaGateway(apiToken) {
+  const token = String(apiToken || '').trim();
+  const props = PropertiesService.getScriptProperties();
+  const nextProps = {
+    WA_GATEWAY_PROVIDER: 'fonnte',
+    WA_GATEWAY_URL: 'https://api.fonnte.com/send',
+    WA_GATEWAY_ENABLED: 'true',
+    WA_WEEKLY_HOUR_WIB: '8',
+    WA_SCHEDULE: 'monthly_day_1_0800'
   };
-  Logger.log(JSON.stringify(summary, null, 2));
-  return summary;
+  if (token) {
+    nextProps.WA_GATEWAY_TOKEN = token;
+  }
+  props.setProperties(nextProps);
+  Logger.log('Konfigurasi Fonnte WA Gateway berhasil disimpan ke Script Properties.');
+  return handleGetWaGatewayStatus_();
 }

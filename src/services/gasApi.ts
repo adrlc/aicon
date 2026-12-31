@@ -12,6 +12,12 @@ import type {
 } from '../types/circle';
 import type { RisalahWorkflowState } from '../types/risalahDomain';
 import type { HcQccSettings } from '../types/hcSettings';
+import {
+  CACHE_KEYS,
+  CACHE_TTL,
+  getOrFetchCached,
+  invalidateCache
+} from './dataCache';
 
 const GAS_URL_OVERRIDE_KEY = 'aicon_gas_api_url_override';
 
@@ -230,30 +236,6 @@ export function gasChangePassword(params: {
   return callGasAction<{ message: string }>('auth.changePassword', params);
 }
 
-export function gasRequestPasswordResetOtp(params: {
-  username: string;
-  role?: string;
-  phone: string;
-}): Promise<
-  GasResponse<{
-    maskedPhone: string;
-    expiresInSeconds: number;
-    username: string;
-    role: string;
-  }> & { noPhone?: boolean; phoneMismatch?: boolean; gatewayUnavailable?: boolean }
-> {
-  return callGasAction('auth.requestPasswordResetOtp', params);
-}
-
-export function gasConfirmPasswordResetOtp(params: {
-  username: string;
-  role?: string;
-  otp: string;
-  newPassword: string;
-}): Promise<GasResponse<{ updated: boolean; username: string; message: string }>> {
-  return callGasAction('auth.confirmPasswordResetOtp', params);
-}
-
 const HEADER_NOISE_VALUES = new Set([
   '',
   '-',
@@ -302,6 +284,7 @@ function sanitizeOrganization(org: OrganizationStructure[]): OrganizationStructu
 export async function gasGetEmployees(params?: {
   departemen?: string;
   limit?: number;
+  forceRefresh?: boolean;
 }): Promise<GasResponse<{ source?: string; total?: number; employees: Employee[] }>> {
   const res = await callGasAction<{ source?: string; total?: number; employees: Employee[] }>(
     'master.getEmployees',
@@ -317,6 +300,24 @@ export async function gasGetEmployees(params?: {
     };
   }
   return res;
+}
+
+/**
+ * Fetch-once cached loader for the full Personal Profile employee directory (TTL 15 min).
+ * All department, search, and role filtering is performed 100% client-side on the cached list.
+ */
+export function getEmployeeDirectoryCached(options?: {
+  forceRefresh?: boolean;
+}): Promise<GasResponse<{ source?: string; total?: number; employees: Employee[] }>> {
+  return getOrFetchCached(
+    CACHE_KEYS.EMPLOYEES_DIRECTORY,
+    () => gasGetEmployees({ limit: 0, forceRefresh: Boolean(options?.forceRefresh) }),
+    {
+      ttlMs: CACHE_TTL.EMPLOYEES,
+      forceRefresh: Boolean(options?.forceRefresh),
+      shouldCache: (res) => Boolean(res.ok && res.data && Array.isArray(res.data.employees) && res.data.employees.length > 0)
+    }
+  );
 }
 
 export async function gasSearchEmployees(params: {
@@ -342,29 +343,37 @@ export async function gasSearchEmployees(params: {
   return res;
 }
 
-export async function gasGetOrganization(): Promise<
-  GasResponse<{ source?: string; organization: OrganizationStructure[] }>
-> {
-  const res = await callGasAction<{ source?: string; organization: OrganizationStructure[] }>(
-    'master.getOrganization'
-  );
-  if (res.ok && res.data?.organization) {
-    return {
-      ...res,
-      data: {
-        ...res.data,
-        organization: sanitizeOrganization(res.data.organization)
+export function gasGetOrganization(options?: {
+  forceRefresh?: boolean;
+}): Promise<GasResponse<{ source?: string; organization: OrganizationStructure[] }>> {
+  return getOrFetchCached(
+    CACHE_KEYS.ORG_HIERARCHY,
+    async () => {
+      const res = await callGasAction<{ source?: string; organization: OrganizationStructure[] }>(
+        'master.getOrganization',
+        options?.forceRefresh ? { forceRefresh: true } : {}
+      );
+      if (res.ok && res.data?.organization) {
+        return {
+          ...res,
+          data: {
+            ...res.data,
+            organization: sanitizeOrganization(res.data.organization)
+          }
+        };
       }
-    };
-  }
-  return res;
+      return res;
+    },
+    {
+      ttlMs: CACHE_TTL.EMPLOYEES,
+      forceRefresh: Boolean(options?.forceRefresh),
+      shouldCache: (res) =>
+        Boolean(res.ok && res.data && Array.isArray(res.data.organization) && res.data.organization.length > 0)
+    }
+  );
 }
 
-export function gasListRegisteredCircleNames(): Promise<GasResponse<{ names: string[] }>> {
-  return callGasAction('circle.listNames', {});
-}
-
-export function gasRegisterCircle(params: {
+export async function gasRegisterCircle(params: {
   circleName: string;
   periode?: 'Periode 1' | 'Periode 2' | string;
   username: string;
@@ -374,7 +383,6 @@ export function gasRegisterCircle(params: {
   departemen: string;
   leaderEmployeeId: string;
   facilitatorEmployeeId: string;
-  facilitatorName?: string;
   email?: string;
   contactPhone?: string;
   facilitatorPhone?: string;
@@ -387,18 +395,39 @@ export function gasRegisterCircle(params: {
   userId: string;
   username: string;
   facilitatorUsername?: string;
-  facilitatorWaSent?: boolean;
-  facilitatorWaProvider?: string;
-  facilitatorWaError?: string;
 }>> {
-  return callGasAction('circle.register', params);
+  const res = await callGasAction<{
+    circleId: string;
+    participationId: string;
+    projectId: string;
+    userId: string;
+    username: string;
+    facilitatorUsername?: string;
+  }>('circle.register', params);
+  if (res.ok) {
+    invalidateCache(CACHE_KEYS.DASHBOARD_CIRCLES_PREFIX);
+  }
+  return res;
 }
 
-export function gasGetWorkspace(targetId: string): Promise<GasResponse<GasWorkspaceResult>> {
-  return callGasAction<GasWorkspaceResult>('circle.getWorkspace', {
-    participationId: targetId,
-    circleId: targetId
-  });
+export function gasGetWorkspace(
+  targetId: string,
+  options?: { forceRefresh?: boolean }
+): Promise<GasResponse<GasWorkspaceResult>> {
+  const cacheKey = `${CACHE_KEYS.CIRCLE_WORKSPACE_PREFIX}${String(targetId || '').trim()}`;
+  return getOrFetchCached(
+    cacheKey,
+    () =>
+      callGasAction<GasWorkspaceResult>('circle.getWorkspace', {
+        participationId: targetId,
+        circleId: targetId
+      }),
+    {
+      ttlMs: CACHE_TTL.DASHBOARD,
+      forceRefresh: Boolean(options?.forceRefresh),
+      shouldCache: (res) => Boolean(res.ok && res.data)
+    }
+  );
 }
 
 export function gasUpdateProfile(params: {
@@ -752,6 +781,7 @@ export function deduplicateReviewerCircles(
 export async function gasGetReviewerCircles(params: {
   employeeId: string;
   role: 'FACILITATOR' | 'COMMITTEE';
+  forceRefresh?: boolean;
 }): Promise<
   GasResponse<{
     role: string;
@@ -760,29 +790,45 @@ export async function gasGetReviewerCircles(params: {
     circles: GasReviewerCircleItem[];
   }>
 > {
-  const res = await callGasAction<{
-    role: string;
-    employeeId: string;
-    assignedPicUnit?: string;
-    circles: GasReviewerCircleItem[];
-  }>('reviewer.getCircles', params);
+  const cacheKey = `${CACHE_KEYS.DASHBOARD_CIRCLES_PREFIX}${params.role}_${String(
+    params.employeeId || 'ALL'
+  ).trim()}`;
+  return getOrFetchCached(
+    cacheKey,
+    async () => {
+      const res = await callGasAction<{
+        role: string;
+        employeeId: string;
+        assignedPicUnit?: string;
+        circles: GasReviewerCircleItem[];
+      }>('reviewer.getCircles', {
+        employeeId: params.employeeId,
+        role: params.role
+      });
 
-  if (res.ok && res.data) {
-    return {
-      ...res,
-      data: {
-        ...res.data,
-        circles: Array.isArray(res.data.circles)
-          ? deduplicateReviewerCircles(res.data.circles)
-          : []
+      if (res.ok && res.data) {
+        return {
+          ...res,
+          data: {
+            ...res.data,
+            circles: Array.isArray(res.data.circles)
+              ? deduplicateReviewerCircles(res.data.circles)
+              : []
+          }
+        };
       }
-    };
-  }
 
-  return res;
+      return res;
+    },
+    {
+      ttlMs: CACHE_TTL.DASHBOARD,
+      forceRefresh: Boolean(params.forceRefresh),
+      shouldCache: (res) => Boolean(res.ok && res.data)
+    }
+  );
 }
 
-export function gasSubmitReviewerDecision(params: {
+export async function gasSubmitReviewerDecision(params: {
   participationId: string;
   role: 'FACILITATOR' | 'COMMITTEE';
   decision: 'LULUS_REVIEW' | 'PERLU_REVISI' | 'APPROVED';
@@ -791,7 +837,15 @@ export function gasSubmitReviewerDecision(params: {
   actorName: string;
   stepLabel?: string;
 }): Promise<GasResponse<{ record: GasReviewRecord; cascadedRecords?: GasReviewRecord[] }>> {
-  return callGasAction('reviewer.submitDecision', params);
+  const res = await callGasAction<{ record: GasReviewRecord; cascadedRecords?: GasReviewRecord[] }>(
+    'reviewer.submitDecision',
+    params
+  );
+  if (res.ok) {
+    invalidateCache(CACHE_KEYS.DASHBOARD_CIRCLES_PREFIX);
+    invalidateCache(`${CACHE_KEYS.CIRCLE_WORKSPACE_PREFIX}${params.participationId}`);
+  }
+  return res;
 }
 
 export function gasGetCommitteeSettings(): Promise<
@@ -816,6 +870,8 @@ export type MetaWaMessageMode = 'template' | 'text';
 
 export interface GasWaGatewayStatus {
   configured: boolean;
+  isWaGatewayEnabled?: boolean;
+  schedule?: string;
   provider: WaGatewayProvider;
   url: string;
   hasToken: boolean;
@@ -852,14 +908,14 @@ export function gasGetWaGatewayStatus(): Promise<GasResponse<GasWaGatewayStatus>
 }
 
 export function gasSaveWaGatewayConfig(params: {
-  provider?: WaGatewayProvider;
-  url?: string;
+  provider: WaGatewayProvider;
+  url: string;
   token?: string;
   clearToken?: boolean;
+  isWaGatewayEnabled?: boolean;
   enableWeeklyTrigger?: boolean;
+  schedule?: 'monthly_day_1_0800';
   sendHourWib?: number;
-  scheduleOnly?: boolean;
-  gatewayOnly?: boolean;
   metaPhoneNumberId?: string;
   metaApiVersion?: string;
   metaMessageMode?: MetaWaMessageMode;

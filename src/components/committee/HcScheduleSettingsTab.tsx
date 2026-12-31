@@ -2,17 +2,19 @@
 // Exclusive Read & Write settings workspace for Committee HC (Pusat):
 // 1. Jadwal Pendampingan 1 (Step 1–4 Approved) & Pendampingan 2 (Step 5–8 Approved) per Periode 1 & Periode 2
 //    with live 3-status impact preview (Selesai / On Track / Terlambat)
-// 2. Notifikasi WA Mingguan ke PIC Komite Unit Usaha (1-klik wa.me + siap trigger otomatis Senin 08:00 WIB di GAS)
+// 2. Notifikasi WA Bulanan ke PIC Komite Unit Usaha (1-klik wa.me + trigger otomatis Tanggal 1, 08:00 WIB di GAS)
 // 3. Global QCC Main Event Schedule (5 Convention Milestones)
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowRight,
   Bell,
   Calendar,
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
   ExternalLink,
   Eye,
@@ -30,7 +32,6 @@ import {
   gasGetWaGatewayStatus,
   gasSaveWaGatewayConfig,
   gasSendWaDirect,
-  gasSendWeeklyWaDigestNow,
   isGasBackendConfigured,
   sendWaViaLocalProxy,
   type GasReviewerCircleItem,
@@ -39,16 +40,20 @@ import {
   type WaGatewayProvider
 } from '../../services/gasApi';
 import {
-  DEFAULT_HC_QCC_SETTINGS,
+  DEFAULT_PENDAMPINGAN_SCHEDULES,
+  TIMELINE_STATUS_STYLES,
+  resolveStageTimeStatus,
   type HcQccSettings,
-  type MainEventMilestone,
   type PeriodPendampinganSchedule,
   type UnitPicWaContact
 } from '../../types/hcSettings';
 import {
-  saveHcQccSettings,
+  saveHcPeriodSchedulePartial,
+  saveHcUnitPicContactsPartial,
+  saveHcWaSettingsPartial,
   type SettingsPersistenceTarget
 } from '../../services/hcSettingsService';
+import { useToast } from '../../context/ToastContext';
 import {
   buildUnitWeeklyMetaTemplateParams,
   buildUnitWeeklyWaDigestText,
@@ -82,6 +87,36 @@ function summarizeHealth(circles: GasReviewerCircleItem[], settings: HcQccSettin
   return { selesai, onTrack, terlambat, total: circles.length };
 }
 
+const SHORT_MONTHS_ID = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+] as const;
+
+function formatShortDayMonth(iso?: string | null): string {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso.trim())) return '-';
+  const [, mStr, dStr] = iso.trim().split('-');
+  const mIdx = Number(mStr) - 1;
+  const day = Number(dStr);
+  if (mIdx < 0 || mIdx > 11 || !Number.isFinite(day)) return iso;
+  return `${day} ${SHORT_MONTHS_ID[mIdx]}`;
+}
+
+function formatShortRangeWithDays(startIso?: string | null, endIso?: string | null): string {
+  if (!startIso || !/^\d{4}-\d{2}-\d{2}$/.test(startIso.trim())) return 'Belum diatur';
+  const effectiveEnd =
+    endIso && /^\d{4}-\d{2}-\d{2}$/.test(endIso.trim()) ? endIso.trim() : startIso.trim();
+  const sDate = new Date(`${startIso.trim()}T00:00:00`);
+  const eDate = new Date(`${effectiveEnd}T00:00:00`);
+  const diffDays =
+    Number.isNaN(sDate.getTime()) || Number.isNaN(eDate.getTime())
+      ? 1
+      : Math.max(1, Math.round((eDate.getTime() - sDate.getTime()) / (24 * 60 * 60 * 1000)));
+  if (startIso.trim() === effectiveEnd) {
+    return `${formatShortDayMonth(startIso)} • 1 hari`;
+  }
+  return `${formatShortDayMonth(startIso)} - ${formatShortDayMonth(effectiveEnd)} • ${diffDays} hari`;
+}
+
 export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
   settings,
   circles,
@@ -91,13 +126,19 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
   onSettingsSaved,
   onGatewayStatusChange
 }) => {
+  const { showToast } = useToast();
+  const [activeSettingsTab, setActiveSettingsTab] = useState<'schedule' | 'wa'>('schedule');
+  const [activePeriod, setActivePeriod] = useState<'periode1' | 'periode2'>('periode1');
   const [draft, setDraft] = useState<HcQccSettings>(settings);
   const [saving, setSaving] = useState(false);
+  const [savingContacts, setSavingContacts] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [validationError, setValidationError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'warning'; text: string } | null>(
-    null
-  );
+  const setValidationError = (msg: string | null) => {
+    if (msg) showToast(msg, 'error');
+  };
+  const setFeedback = (fb: { type: 'success' | 'warning'; text: string } | null) => {
+    if (fb) showToast(fb.text, fb.type);
+  };
   const [previewUnit, setPreviewUnit] = useState<string | null>(null);
   const [copiedUnit, setCopiedUnit] = useState<string | null>(null);
 
@@ -105,14 +146,18 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
   const [gwStatus, setGwStatus] = useState<GasWaGatewayStatus | null>(null);
   const [gwLoading, setGwLoading] = useState(false);
   const [gwSaving, setGwSaving] = useState(false);
-  const [scheduleSaving, setScheduleSaving] = useState(false);
-  const [toggleSendWaSaving, setToggleSendWaSaving] = useState(false);
   const [gwNotDeployed, setGwNotDeployed] = useState(false);
-  const [gwProvider, setGwProvider] = useState<WaGatewayProvider>('fonnte');
-  const [gwUrl, setGwUrl] = useState('https://api.fonnte.com/send');
+  const [gwProvider, setGwProvider] = useState<WaGatewayProvider>(
+    settings.weeklyWa?.provider || 'fonnte'
+  );
+  const [gwUrl, setGwUrl] = useState(
+    settings.weeklyWa?.endpointUrl || 'https://api.fonnte.com/send'
+  );
   const [gwTokenInput, setGwTokenInput] = useState('');
   const [showToken, setShowToken] = useState(false);
-  const [gwTriggerEnabled, setGwTriggerEnabled] = useState(true);
+  const [gwEnabledDraft, setGwEnabledDraft] = useState<boolean>(
+    settings.weeklyWa?.enabled ?? true
+  );
   // Meta WhatsApp Cloud API specific fields
   const [metaPhoneNumberId, setMetaPhoneNumberId] = useState('');
   const [metaApiVersion, setMetaApiVersion] = useState('v21.0');
@@ -123,17 +168,21 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
   const [copiedMetaTemplate, setCopiedMetaTemplate] = useState(false);
 
   const [sendingUnit, setSendingUnit] = useState<string | null>(null);
-  const [waScheduleFeedback, setWaScheduleFeedback] = useState<{
-    type: 'success' | 'error' | 'warning';
-    text: string;
-  } | null>(null);
-  const [waActionFeedback, setWaActionFeedback] = useState<{
-    type: 'success' | 'error' | 'warning';
-    text: string;
-  } | null>(null);
+  const setWaActionFeedback = (
+    fb: { type: 'success' | 'error' | 'warning'; text: string } | null
+  ) => {
+    if (fb) showToast(fb.text, fb.type);
+  };
 
   useEffect(() => {
     setDraft(settings);
+    setGwEnabledDraft(settings.weeklyWa?.enabled ?? true);
+    if (settings.weeklyWa?.provider) {
+      setGwProvider(settings.weeklyWa.provider);
+    }
+    if (settings.weeklyWa?.endpointUrl) {
+      setGwUrl(settings.weeklyWa.endpointUrl);
+    }
   }, [settings]);
 
   useEffect(() => {
@@ -145,14 +194,18 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
         if (!active) return;
         if (res.ok && res.data) {
           setGwStatus(res.data);
-          setGwProvider(res.data.provider || 'fonnte');
-          setGwUrl(res.data.url || (res.data.provider === 'fonnte' ? 'https://api.fonnte.com/send' : ''));
+          if (res.data.provider) setGwProvider(res.data.provider);
+          if (res.data.url) {
+            setGwUrl(res.data.url);
+          }
           if (res.data.metaPhoneNumberId) setMetaPhoneNumberId(res.data.metaPhoneNumberId);
           if (res.data.metaApiVersion) setMetaApiVersion(res.data.metaApiVersion);
           if (res.data.metaMessageMode) setMetaMessageMode(res.data.metaMessageMode);
           if (res.data.metaTemplateName) setMetaTemplateName(res.data.metaTemplateName);
           if (res.data.metaTemplateLang) setMetaTemplateLang(res.data.metaTemplateLang);
-          setGwTriggerEnabled(Boolean(res.data.triggerActive || res.data.configured));
+          if (typeof res.data.isWaGatewayEnabled === 'boolean') {
+            setGwEnabledDraft(res.data.isWaGatewayEnabled);
+          }
           setGwNotDeployed(false);
           onGatewayStatusChange?.(res.data);
         } else if ((res.error || '').toLowerCase().includes('unknown action')) {
@@ -167,11 +220,15 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
     };
   }, [onGatewayStatusChange]);
 
+  const isWaGatewayActiveSaved = settings.weeklyWa?.enabled ?? true;
+  const hasUnsavedWaToggle = gwEnabledDraft !== isWaGatewayActiveSaved;
+
   const canDirectSend = Boolean(
-    (gwStatus?.configured && !gwNotDeployed && gwStatus.provider === gwProvider) ||
-      (gwProvider === 'meta_cloud'
-        ? gwTokenInput.trim() && metaPhoneNumberId.trim()
-        : gwTokenInput.trim())
+    isWaGatewayActiveSaved &&
+      ((gwStatus?.configured && !gwNotDeployed && gwStatus.provider === gwProvider) ||
+        (gwProvider === 'meta_cloud'
+          ? gwTokenInput.trim() && metaPhoneNumberId.trim()
+          : gwTokenInput.trim()))
   );
 
   const metaTemplateBodySample = useMemo(
@@ -231,24 +288,19 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
     setFeedback(null);
   };
 
-  const isDirty = useMemo(() => {
+  const isActivePeriodDirty = useMemo(() => {
     return (
-      JSON.stringify({
-        pendampinganSchedules: draft.pendampinganSchedules,
-        unitPicContacts: draft.unitPicContacts,
-        weeklyWa: draft.weeklyWa,
-        mainEvents: draft.mainEvents
-      }) !==
-      JSON.stringify({
-        pendampinganSchedules: settings.pendampinganSchedules,
-        unitPicContacts: settings.unitPicContacts,
-        weeklyWa: settings.weeklyWa,
-        mainEvents: settings.mainEvents
-      })
+      JSON.stringify(draft.pendampinganSchedules[activePeriod]) !==
+      JSON.stringify(settings.pendampinganSchedules[activePeriod])
     );
-  }, [draft, settings]);
+  }, [activePeriod, draft.pendampinganSchedules, settings.pendampinganSchedules]);
 
-  const currentStats = useMemo(() => summarizeHealth(circles, settings), [circles, settings]);
+  const isContactsDirty = useMemo(() => {
+    return (
+      JSON.stringify(draft.unitPicContacts) !== JSON.stringify(settings.unitPicContacts)
+    );
+  }, [draft.unitPicContacts, settings.unitPicContacts]);
+
   const previewStats = useMemo(() => summarizeHealth(circles, draft), [circles, draft]);
 
   const circlesByUnit = useMemo(() => {
@@ -310,103 +362,52 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
     setFeedback(null);
   };
 
-  const handleApplyAwardingToBothPeriods = (sourcePeriodKey: 'periode1' | 'periode2') => {
-    setDraft(prev => {
-      const sourceAwarding = {
-        ...prev.pendampinganSchedules[sourcePeriodKey].penganugerahan,
-        isCombinedPeriods: true
-      };
-      return {
-        ...prev,
-        pendampinganSchedules: {
-          periode1: {
-            ...prev.pendampinganSchedules.periode1,
-            penganugerahan: { ...sourceAwarding }
-          },
-          periode2: {
-            ...prev.pendampinganSchedules.periode2,
-            penganugerahan: { ...sourceAwarding }
-          }
-        }
-      };
-    });
-    setValidationError(null);
-    setFeedback({
-      type: 'success',
-      text: 'Jadwal Penganugerahan (Awarding) telah disalin ke Periode 1 & Periode 2. Klik "Simpan Jadwal & Notif WA" untuk menyimpan.'
-    });
-  };
-
-  const updateMainEventField = (
-    key: MainEventMilestone['key'],
-    field: 'startDate' | 'endDate' | 'note',
-    value: string
-  ) => {
-    setDraft(prev => ({
-      ...prev,
-      mainEvents: prev.mainEvents.map(ev => (ev.key === key ? { ...ev, [field]: value } : ev))
-    }));
-    setValidationError(null);
-    setFeedback(null);
-  };
-
-  const validateDraft = (candidate: HcQccSettings): string | null => {
-    const periods: PeriodPendampinganSchedule[] = [
-      candidate.pendampinganSchedules.periode1,
-      candidate.pendampinganSchedules.periode2
-    ];
-    for (const p of periods) {
-      if (p.registrasi?.startDate && p.registrasi?.endDate && p.registrasi.endDate < p.registrasi.startDate) {
-        return `Tanggal selesai Sesi Registrasi (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
-      }
-      if (p.risalah8Step?.startDate && p.risalah8Step?.endDate && p.risalah8Step.endDate < p.risalah8Step.startDate) {
-        return `Tanggal selesai Risalah 8-Step (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
-      }
-      if (!p.pendampingan1.startDate || !p.pendampingan1.endDate) {
-        return `Tanggal mulai dan akhir Pendampingan 1 (${p.periode}) wajib diisi.`;
-      }
-      if (p.pendampingan1.endDate < p.pendampingan1.startDate) {
-        return `Tanggal selesai Pendampingan 1 (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
-      }
-      if (!p.pendampingan2.startDate || !p.pendampingan2.endDate) {
-        return `Tanggal mulai dan akhir Pendampingan 2 (${p.periode}) wajib diisi.`;
-      }
-      if (p.pendampingan2.endDate < p.pendampingan2.startDate) {
-        return `Tanggal selesai Pendampingan 2 (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
-      }
-      if (!p.penyisihan?.startDate || !p.penyisihan?.endDate) {
-        return `Tanggal mulai dan akhir Penyisihan (${p.periode}) wajib diisi.`;
-      }
-      if (p.penyisihan.endDate < p.penyisihan.startDate) {
-        return `Tanggal selesai Penyisihan (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
-      }
-      if (!p.final?.startDate || !p.final?.endDate) {
-        return `Tanggal mulai dan akhir Presentasi Final (${p.periode}) wajib diisi.`;
-      }
-      if (p.final.endDate < p.final.startDate) {
-        return `Tanggal selesai Presentasi Final (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
-      }
-      if (p.penganugerahan?.mode === 'SCHEDULED') {
-        if (!p.penganugerahan.startDate) {
-          return `Tanggal mulai Penganugerahan (${p.periode}) wajib diisi pada mode "Tetapkan Tanggal", atau pilih mode TBA.`;
-        }
-        const effectiveEnd = p.penganugerahan.endDate || p.penganugerahan.startDate;
-        if (effectiveEnd < p.penganugerahan.startDate) {
-          return `Tanggal selesai Penganugerahan (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
-        }
-      }
+  const validatePeriodSchedule = (p: PeriodPendampinganSchedule): string | null => {
+    if (p.registrasi?.startDate && p.registrasi?.endDate && p.registrasi.endDate < p.registrasi.startDate) {
+      return `Tanggal selesai Sesi Registrasi (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
     }
-
-    for (const ev of candidate.mainEvents) {
-      if (ev.startDate && ev.endDate && ev.endDate < ev.startDate) {
-        return `Tanggal selesai tahap "${ev.label}" tidak boleh lebih awal dari tanggal mulainya.`;
+    if (p.risalah8Step?.startDate && p.risalah8Step?.endDate && p.risalah8Step.endDate < p.risalah8Step.startDate) {
+      return `Tanggal selesai Risalah 8-Step (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
+    }
+    if (!p.pendampingan1.startDate || !p.pendampingan1.endDate) {
+      return `Tanggal mulai dan akhir Pendampingan 1 (${p.periode}) wajib diisi.`;
+    }
+    if (p.pendampingan1.endDate < p.pendampingan1.startDate) {
+      return `Tanggal selesai Pendampingan 1 (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
+    }
+    if (!p.pendampingan2.startDate || !p.pendampingan2.endDate) {
+      return `Tanggal mulai dan akhir Pendampingan 2 (${p.periode}) wajib diisi.`;
+    }
+    if (p.pendampingan2.endDate < p.pendampingan2.startDate) {
+      return `Tanggal selesai Pendampingan 2 (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
+    }
+    if (!p.penyisihan?.startDate || !p.penyisihan?.endDate) {
+      return `Tanggal mulai dan akhir Penyisihan (${p.periode}) wajib diisi.`;
+    }
+    if (p.penyisihan.endDate < p.penyisihan.startDate) {
+      return `Tanggal selesai Penyisihan (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
+    }
+    if (!p.final?.startDate || !p.final?.endDate) {
+      return `Tanggal mulai dan akhir Presentasi Final (${p.periode}) wajib diisi.`;
+    }
+    if (p.final.endDate < p.final.startDate) {
+      return `Tanggal selesai Presentasi Final (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
+    }
+    if (p.penganugerahan?.mode === 'SCHEDULED') {
+      if (!p.penganugerahan.startDate) {
+        return `Tanggal mulai Penganugerahan (${p.periode}) wajib diisi pada mode "Tetapkan Tanggal", atau pilih mode TBA.`;
+      }
+      const effectiveEnd = p.penganugerahan.endDate || p.penganugerahan.startDate;
+      if (effectiveEnd < p.penganugerahan.startDate) {
+        return `Tanggal selesai Penganugerahan (${p.periode}) tidak boleh lebih awal dari tanggal mulai.`;
       }
     }
     return null;
   };
 
-  const handleSave = async () => {
-    const err = validateDraft(draft);
+  const handleSaveActivePeriod = async () => {
+    const periodSched = draft.pendampinganSchedules[activePeriod];
+    const err = validatePeriodSchedule(periodSched);
     if (err) {
       setValidationError(err);
       return;
@@ -416,35 +417,57 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
     setValidationError(null);
     setFeedback(null);
 
-    const res = await saveHcQccSettings(draft, actorName);
+    const res = await saveHcPeriodSchedulePartial(activePeriod, periodSched, actorName);
     setSaving(false);
+
+    const periodLabel = activePeriod === 'periode1' ? 'Periode 1' : 'Periode 2';
+    const combinedNote = periodSched.penganugerahan?.isCombinedPeriods
+      ? ' (Penganugerahan gabungan ikut tersinkron ke Periode 1 & 2).'
+      : '.';
 
     if (res.warning) {
       setFeedback({ type: 'warning', text: res.warning });
       onSettingsSaved(res.settings, res.warning);
     } else {
-      const targetLabel =
-        res.persistedTo === 'supabase'
-          ? 'Database Supabase'
-          : res.persistedTo === 'gas'
-          ? 'Google Sheets (Apps Script)'
-          : 'Penyimpanan Lokal Browser';
-      const msg = `Jadwal Pendampingan & Kontak WA PIC Unit berhasil disimpan ke ${targetLabel}.`;
+      const msg = `Jadwal ${periodLabel} berhasil disimpan${combinedNote}`;
       setFeedback({ type: 'success', text: msg });
       onSettingsSaved(res.settings, msg);
     }
   };
 
-  const handleResetToDefault = async () => {
+  const handleResetActivePeriodToDefault = async () => {
     setConfirmReset(false);
     setSaving(true);
     setValidationError(null);
-    const res = await saveHcQccSettings(DEFAULT_HC_QCC_SETTINGS, actorName);
-    setDraft(res.settings);
+    setFeedback(null);
+
+    const defaultPeriodSched = DEFAULT_PENDAMPINGAN_SCHEDULES[activePeriod];
+    const res = await saveHcPeriodSchedulePartial(activePeriod, defaultPeriodSched, actorName);
+    setDraft(prev => ({
+      ...prev,
+      pendampinganSchedules: res.settings.pendampinganSchedules
+    }));
     setSaving(false);
-    const msg = 'Pengaturan jadwal telah dikembalikan ke default AICON 2027.';
+
+    const periodLabel = activePeriod === 'periode1' ? 'Periode 1' : 'Periode 2';
+    const msg = `Jadwal ${periodLabel} telah dikembalikan ke default AICON 2027 (pengaturan WA tidak berubah).`;
     setFeedback({ type: 'success', text: msg });
     onSettingsSaved(res.settings, msg);
+  };
+
+  const handleSaveUnitContacts = async () => {
+    setSavingContacts(true);
+    setWaActionFeedback(null);
+    try {
+      const res = await saveHcUnitPicContactsPartial(draft.unitPicContacts, actorName);
+      onSettingsSaved(res.settings, 'Daftar kontak WA PIC Unit berhasil disimpan.');
+      setWaActionFeedback({
+        type: 'success',
+        text: 'Daftar kontak WA PIC Unit berhasil disimpan.'
+      });
+    } finally {
+      setSavingContacts(false);
+    }
   };
 
   const handleSendUnitWa = (unit: string) => {
@@ -497,96 +520,6 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
     }
   };
 
-  const handleSaveScheduleOnly = async () => {
-    setScheduleSaving(true);
-    setWaScheduleFeedback(null);
-    try {
-      const savedSettings = await saveHcQccSettings(draft, actorName);
-      onSettingsSaved(savedSettings.settings, 'Jadwal pengiriman berhasil disimpan.');
-
-      const hourStr = String(draft.weeklyWa.sendHourWib).padStart(2, '0');
-      if (!isGasBackendConfigured()) {
-        setWaScheduleFeedback({
-          type: 'success',
-          text: `Jadwal pengiriman berhasil disimpan (Setiap tanggal 1, ${hourStr}:00 WIB).`
-        });
-        return;
-      }
-
-      const res = await gasSaveWaGatewayConfig({
-        scheduleOnly: true,
-        enableWeeklyTrigger: gwTriggerEnabled,
-        sendHourWib: draft.weeklyWa.sendHourWib,
-        actorName
-      });
-
-      if (!res.ok) {
-        if ((res.error || '').toLowerCase().includes('unknown action')) {
-          setGwNotDeployed(true);
-          setWaScheduleFeedback({
-            type: 'warning',
-            text: `Jadwal pengiriman lokal berhasil disimpan (Tanggal 1, ${hourStr}:00 WIB). Deploy ulang gas/Code.gs agar trigger otomatis aktif di server.`
-          });
-          return;
-        }
-        setWaScheduleFeedback({
-          type: 'error',
-          text: res.error || 'Gagal menyimpan jadwal pengiriman bulanan.'
-        });
-        return;
-      }
-
-      if (res.data) {
-        setGwStatus(res.data);
-        setGwNotDeployed(false);
-        onGatewayStatusChange?.(res.data);
-        setWaScheduleFeedback(
-          res.data.warning
-            ? { type: 'warning', text: res.data.warning }
-            : {
-                type: 'success',
-                text: `Jadwal pengiriman berhasil disimpan (Setiap tanggal 1, ${hourStr}:00 WIB).`
-              }
-        );
-      } else {
-        setWaScheduleFeedback({
-          type: 'success',
-          text: 'Jadwal pengiriman berhasil disimpan.'
-        });
-      }
-    } finally {
-      setScheduleSaving(false);
-    }
-  };
-
-  const handleToggleSendWaEnabled = async () => {
-    const nextEnabled = !draft.weeklyWa.enabled;
-    const nextDraft: HcQccSettings = {
-      ...draft,
-      weeklyWa: { ...draft.weeklyWa, enabled: nextEnabled }
-    };
-    setToggleSendWaSaving(true);
-    setWaActionFeedback(null);
-    try {
-      setDraft(nextDraft);
-      const savedSettings = await saveHcQccSettings(nextDraft, actorName);
-      onSettingsSaved(
-        savedSettings.settings,
-        nextEnabled
-          ? 'Fitur Send WA berhasil diaktifkan.'
-          : 'Fitur Send WA berhasil dinonaktifkan.'
-      );
-      setWaActionFeedback({
-        type: nextEnabled ? 'success' : 'warning',
-        text: nextEnabled
-          ? 'Fitur Send WA kini aktif.'
-          : 'Fitur Send WA kini dinonaktifkan.'
-      });
-    } finally {
-      setToggleSendWaSaving(false);
-    }
-  };
-
   const handleSaveGatewayConfig = async () => {
     const cleanPhoneId = metaPhoneNumberId.replace(/[^\d]/g, '').trim();
     const resolvedMetaUrl = cleanPhoneId
@@ -616,26 +549,46 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
     setWaActionFeedback(null);
 
     try {
+      // Partial save strictly for WA Gateway config — never overwrites Periode 1/2 or Penganugerahan schedules
+      const partialRes = await saveHcWaSettingsPartial(
+        {
+          enabled: gwEnabledDraft,
+          schedule: 'monthly_day_1_0800',
+          sendHourWib: 8,
+          provider: gwProvider,
+          endpointUrl: trimmedUrl
+        },
+        actorName
+      );
+
+      // Update local draft's weeklyWa slice without clobbering any unsaved schedule edits
+      setDraft(prev => ({
+        ...prev,
+        weeklyWa: partialRes.settings.weeklyWa
+      }));
+
       if (!isGasBackendConfigured()) {
-        if (!gwTokenInput.trim()) {
-          setWaActionFeedback({
-            type: 'warning',
-            text: 'Tempel API Token terlebih dahulu untuk uji kirim langsung.'
-          });
-          return;
-        }
+        const msg = gwEnabledDraft
+          ? gwTokenInput.trim()
+            ? 'Pengaturan WA berhasil disimpan. WA Gateway Aktif untuk pengiriman otomatis bulanan.'
+            : 'Pengaturan WA berhasil disimpan (Aktif — API Token belum diisi).'
+          : 'Pengaturan WA berhasil disimpan. WA Gateway Nonaktif.';
         setWaActionFeedback({
-          type: 'success',
-          text: 'Pengaturan WhatsApp berhasil disimpan.'
+          type: gwEnabledDraft && !gwTokenInput.trim() ? 'warning' : 'success',
+          text: msg
         });
+        onSettingsSaved(partialRes.settings, 'Pengaturan WA berhasil disimpan.');
         return;
       }
 
       const res = await gasSaveWaGatewayConfig({
-        gatewayOnly: true,
         provider: gwProvider,
         url: trimmedUrl,
         ...(gwTokenInput.trim() ? { token: gwTokenInput.trim() } : {}),
+        isWaGatewayEnabled: gwEnabledDraft,
+        enableWeeklyTrigger: gwEnabledDraft,
+        schedule: 'monthly_day_1_0800',
+        sendHourWib: 8,
         ...(gwProvider === 'meta_cloud'
           ? {
               metaPhoneNumberId: cleanPhoneId,
@@ -653,30 +606,54 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
       if (!res.ok) {
         if ((res.error || '').toLowerCase().includes('unknown action')) {
           setGwNotDeployed(true);
+          onSettingsSaved(partialRes.settings, 'Pengaturan WA berhasil disimpan.');
           setWaActionFeedback({
             type: 'warning',
-            text: 'Backend Apps Script belum di-update ke versi terbaru. Copy-paste gas/Code.gs ke Apps Script lalu Deploy → New version.'
+            text: gwEnabledDraft
+              ? 'Pengaturan WA berhasil disimpan di lokal. Deploy versi terbaru gas/Code.gs ke Apps Script agar jadwal otomatis bulanan (Tanggal 1, 08:00 WIB) aktif di server.'
+              : 'Pengaturan WA berhasil disimpan. WA Gateway Nonaktif.'
           });
           return;
         }
+        onSettingsSaved(partialRes.settings, 'Pengaturan WA berhasil disimpan secara lokal.');
         setWaActionFeedback({
           type: 'error',
-          text: res.error || 'Gagal menyimpan pengaturan WhatsApp.'
+          text: res.error || 'Gagal menyimpan konfigurasi WA Gateway ke server.'
         });
         return;
       }
 
       if (res.data) {
-        setGwStatus(res.data);
+        const nextStatus: GasWaGatewayStatus = {
+          ...res.data,
+          isWaGatewayEnabled: gwEnabledDraft,
+          schedule: 'monthly_day_1_0800'
+        };
+        setGwStatus(nextStatus);
         setGwNotDeployed(false);
         setGwTokenInput('');
-        onGatewayStatusChange?.(res.data);
-        setWaActionFeedback({
-          type: res.data.configured ? 'success' : 'warning',
-          text: res.data.configured
-            ? 'Pengaturan WhatsApp berhasil disimpan.'
-            : 'Pengaturan WhatsApp tersimpan, tetapi API Token belum diisi.'
-        });
+        onGatewayStatusChange?.(nextStatus);
+        onSettingsSaved(partialRes.settings, 'Pengaturan WA berhasil disimpan.');
+
+        if (!gwEnabledDraft) {
+          setWaActionFeedback({
+            type: 'success',
+            text: 'Pengaturan WA berhasil disimpan. WA Gateway kini Nonaktif dan pengiriman otomatis bulanan dihentikan.'
+          });
+        } else if (res.data.warning) {
+          setWaActionFeedback({ type: 'warning', text: res.data.warning });
+        } else {
+          const provLabel =
+            res.data.provider === 'meta_cloud'
+              ? 'META CLOUD API'
+              : res.data.provider.toUpperCase();
+          setWaActionFeedback({
+            type: res.data.configured ? 'success' : 'warning',
+            text: res.data.configured
+              ? `Pengaturan WA berhasil disimpan. WA Gateway ${provLabel} aktif untuk jadwal otomatis 1 bulan sekali (Tanggal 1, 08:00 WIB).`
+              : 'Pengaturan WA berhasil disimpan (Aktif — API Token belum diisi).'
+          });
+        }
       }
     } finally {
       setGwSaving(false);
@@ -784,660 +761,682 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
     }
   };
 
-  const renderPeriodCard = (
-    periodKey: 'periode1' | 'periode2',
-    label: string,
-    subtitle: string
-  ) => {
-    const sched = draft.pendampinganSchedules[periodKey];
-    return (
-      <div className="rounded-2xl border border-[#E8E1EF] bg-[#F8F5FD] p-4 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h4 className="text-sm font-extrabold text-[#32114E]">{label}</h4>
-            <p className="text-[11px] text-[#756B7D]">{subtitle}</p>
-          </div>
-          <span className="rounded-full bg-white border border-[#DDC9EB] px-2.5 py-0.5 text-[10.5px] font-bold text-[#4B1C75]">
-            Berbasis Approved
-          </span>
-        </div>
-
-        <div className="space-y-3">
-          {/* Sesi Registrasi & Risalah 8-Step */}
-          <div className="rounded-xl border border-[#E8E1EF] bg-white p-3.5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-[#241B2B]">
-                Sesi Registrasi &amp; Risalah 8-Step
-              </span>
-              <span className="text-[10.5px] font-bold text-[#4B1C75] bg-[#F1EAF8] px-2 py-0.5 rounded-full">
-                Tahap Persiapan
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-semibold text-[#756B7D]">
-                  Mulai Registrasi
-                </span>
-                <input
-                  type="date"
-                  value={sched.registrasi?.startDate || ''}
-                  onChange={e =>
-                    updatePendampinganField(periodKey, 'registrasi', 'startDate', e.target.value)
-                  }
-                  className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-semibold text-[#756B7D]">
-                  Akhir Registrasi
-                </span>
-                <input
-                  type="date"
-                  value={sched.registrasi?.endDate || ''}
-                  onChange={e =>
-                    updatePendampinganField(periodKey, 'registrasi', 'endDate', e.target.value)
-                  }
-                  className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-semibold text-[#756B7D]">
-                  Mulai Risalah 8-Step
-                </span>
-                <input
-                  type="date"
-                  value={sched.risalah8Step?.startDate || ''}
-                  onChange={e =>
-                    updatePendampinganField(periodKey, 'risalah8Step', 'startDate', e.target.value)
-                  }
-                  className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-semibold text-[#756B7D]">
-                  Akhir Risalah 8-Step
-                </span>
-                <input
-                  type="date"
-                  value={sched.risalah8Step?.endDate || ''}
-                  onChange={e =>
-                    updatePendampinganField(periodKey, 'risalah8Step', 'endDate', e.target.value)
-                  }
-                  className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
-                />
-              </label>
-            </div>
-          </div>
-
-          {/* Pendampingan 1 */}
-          <div className="rounded-xl border border-[#E8E1EF] bg-white p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-[#241B2B]">
-                Pendampingan 1
-              </span>
-              <span className="text-[10.5px] font-bold text-[#4B1C75] bg-[#F1EAF8] px-2 py-0.5 rounded-full">
-                Wajib Step 1–4 Approved
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-semibold text-[#756B7D]">Tanggal Mulai</span>
-                <input
-                  type="date"
-                  value={sched.pendampingan1.startDate}
-                  onChange={e =>
-                    updatePendampinganField(periodKey, 'pendampingan1', 'startDate', e.target.value)
-                  }
-                  className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-semibold text-[#756B7D]">
-                  Batas Akhir (Tenggat Step 4)
-                </span>
-                <input
-                  type="date"
-                  value={sched.pendampingan1.endDate}
-                  onChange={e =>
-                    updatePendampinganField(periodKey, 'pendampingan1', 'endDate', e.target.value)
-                  }
-                  className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
-                />
-              </label>
-            </div>
-          </div>
-
-          {/* Pendampingan 2 */}
-          <div className="rounded-xl border border-[#E8E1EF] bg-white p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-[#241B2B]">
-                Pendampingan 2
-              </span>
-              <span className="text-[10.5px] font-bold text-[#15803D] bg-[#E8F8F0] px-2 py-0.5 rounded-full">
-                Wajib Step 5–8 Approved
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-semibold text-[#756B7D]">Tanggal Mulai</span>
-                <input
-                  type="date"
-                  value={sched.pendampingan2.startDate}
-                  onChange={e =>
-                    updatePendampinganField(periodKey, 'pendampingan2', 'startDate', e.target.value)
-                  }
-                  className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-semibold text-[#756B7D]">
-                  Batas Akhir (Tenggat Step 8)
-                </span>
-                <input
-                  type="date"
-                  value={sched.pendampingan2.endDate}
-                  onChange={e =>
-                    updatePendampinganField(periodKey, 'pendampingan2', 'endDate', e.target.value)
-                  }
-                  className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
-                />
-              </label>
-            </div>
-          </div>
-
-          {/* Penyisihan (Masa Penjurian — Lock Submit & Approve) */}
-          <div className="rounded-xl border border-[#FECDD3] bg-[#FFF5F7] p-3.5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-[#9F1239]">
-                Penyisihan (Masa Penjurian)
-              </span>
-              <span className="text-[10.5px] font-bold text-[#BE123C] bg-white border border-[#FECDD3] px-2 py-0.5 rounded-full">
-                Kunci Submit &amp; Approve
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-semibold text-[#9F1239]/80">
-                  Tanggal Mulai (Mulai Dikunci)
-                </span>
-                <input
-                  type="date"
-                  value={sched.penyisihan.startDate}
-                  onChange={e =>
-                    updatePendampinganField(periodKey, 'penyisihan', 'startDate', e.target.value)
-                  }
-                  className="w-full h-9 rounded-lg border border-[#FECDD3] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#BE123C] focus:ring-2 focus:ring-[#BE123C]/20"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-semibold text-[#9F1239]/80">
-                  Tanggal Selesai Penyisihan
-                </span>
-                <input
-                  type="date"
-                  value={sched.penyisihan.endDate}
-                  onChange={e =>
-                    updatePendampinganField(periodKey, 'penyisihan', 'endDate', e.target.value)
-                  }
-                  className="w-full h-9 rounded-lg border border-[#FECDD3] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#BE123C] focus:ring-2 focus:ring-[#BE123C]/20"
-                />
-              </label>
-            </div>
-            <p className="text-[10.5px] text-[#9F1239]/85 leading-relaxed">
-              Mulai tanggal ini, Circle tidak dapat lagi Submit/Ganti Risalah dan Fasilitator tidak dapat Approve/Revisi karena sudah masuk masa penjurian.
-            </p>
-          </div>
-
-          {/* Presentasi Final (Penjurian Final Makalah) */}
-          <div className="rounded-xl border border-[#DDD6FE] bg-[#F5F3FF]/60 p-3.5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-[#4C1D95]">
-                Presentasi Final
-              </span>
-              <span className="text-[10.5px] font-bold text-[#5B21B6] bg-white border border-[#DDD6FE] px-2 py-0.5 rounded-full">
-                Penjurian Final Makalah
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-semibold text-[#4C1D95]/80">
-                  Tanggal Mulai Presentasi Final
-                </span>
-                <input
-                  type="date"
-                  value={sched.final.startDate}
-                  onChange={e =>
-                    updatePendampinganField(periodKey, 'final', 'startDate', e.target.value)
-                  }
-                  className="w-full h-9 rounded-lg border border-[#DDD6FE] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-semibold text-[#4C1D95]/80">
-                  Tanggal Selesai Presentasi Final
-                </span>
-                <input
-                  type="date"
-                  value={sched.final.endDate}
-                  onChange={e =>
-                    updatePendampinganField(periodKey, 'final', 'endDate', e.target.value)
-                  }
-                  className="w-full h-9 rounded-lg border border-[#DDD6FE] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20"
-                />
-              </label>
-            </div>
-            <label className="block space-y-1">
-              <span className="text-[10.5px] font-semibold text-[#4C1D95]/80">
-                Keterangan Singkat Presentasi Final
-              </span>
-              <input
-                type="text"
-                value={sched.final.note || ''}
-                onChange={e =>
-                  updatePendampinganField(periodKey, 'final', 'note', e.target.value)
-                }
-                placeholder="Penjurian final makalah & presentasi. Penganugerahan dilaksanakan di lain waktu."
-                className="w-full h-9 rounded-lg border border-[#DDD6FE] bg-white px-2.5 text-xs text-[#241B2B] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20"
-              />
-            </label>
-          </div>
-
-          {/* Penganugerahan (Awarding — Terpisah dari Presentasi Final, mendukung mode TBA) */}
-          <div
-            id={periodKey === 'periode1' ? 'awarding-schedule-section' : undefined}
-            className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3.5 space-y-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-[#92400E]">
-                Penganugerahan (Awarding)
-              </span>
-              <span className="text-[10.5px] font-bold text-[#B45309] bg-white border border-[#FDE68A] px-2 py-0.5 rounded-full">
-                Piala, Sertifikat &amp; Hadiah
-              </span>
-            </div>
-
-            {/* Mode Jadwal Radio / Toggle */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  updateAwardingField(periodKey, {
-                    mode: 'SCHEDULED',
-                    startDate: sched.penganugerahan.startDate || '2027-09-10',
-                    endDate:
-                      sched.penganugerahan.endDate ||
-                      sched.penganugerahan.startDate ||
-                      '2027-09-10'
-                  })
-                }
-                className={`rounded-lg border px-3 py-2 text-left text-[11px] font-bold transition-colors cursor-pointer ${
-                  sched.penganugerahan.mode === 'SCHEDULED'
-                    ? 'border-[#D97706] bg-[#FEF3C7] text-[#78350F]'
-                    : 'border-[#FDE68A] bg-white text-[#92400E]/80 hover:bg-[#FEF3C7]/40'
-                }`}
-              >
-                Tetapkan Tanggal
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  updateAwardingField(periodKey, {
-                    mode: 'TBA'
-                  })
-                }
-                className={`rounded-lg border px-3 py-2 text-left text-[11px] font-bold transition-colors cursor-pointer ${
-                  sched.penganugerahan.mode === 'TBA'
-                    ? 'border-[#D97706] bg-[#FEF3C7] text-[#78350F]'
-                    : 'border-[#FDE68A] bg-white text-[#92400E]/80 hover:bg-[#FEF3C7]/40'
-                }`}
-              >
-                Dilaksanakan di Lain Waktu (TBA)
-              </button>
-            </div>
-
-            {sched.penganugerahan.mode === 'SCHEDULED' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <label className="block space-y-1">
-                  <span className="text-[10.5px] font-semibold text-[#92400E]/80">
-                    Tanggal Mulai Awarding
-                  </span>
-                  <input
-                    type="date"
-                    value={sched.penganugerahan.startDate}
-                    onChange={e =>
-                      updateAwardingField(periodKey, { startDate: e.target.value })
-                    }
-                    className="w-full h-9 rounded-lg border border-[#FDE68A] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#D97706] focus:ring-2 focus:ring-[#D97706]/20"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[10.5px] font-semibold text-[#92400E]/80">
-                    Tanggal Selesai (boleh sama = 1 hari)
-                  </span>
-                  <input
-                    type="date"
-                    value={sched.penganugerahan.endDate}
-                    onChange={e =>
-                      updateAwardingField(periodKey, { endDate: e.target.value })
-                    }
-                    className="w-full h-9 rounded-lg border border-[#FDE68A] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#D97706] focus:ring-2 focus:ring-[#D97706]/20"
-                  />
-                </label>
-              </div>
-            ) : (
-              <div className="rounded-lg border border-dashed border-[#FCD34D] bg-white/80 px-3 py-2 text-[11px] text-[#92400E]">
-                Mode <strong>TBA / Di Lain Waktu</strong> aktif: tanggal tidak wajib diisi. Semua role akan melihat label <strong>Jadwal Menyusul (Dilaksanakan di Lain Waktu)</strong>.
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-semibold text-[#92400E]/80">
-                  Waktu Acara (opsional)
-                </span>
-                <input
-                  type="text"
-                  value={sched.penganugerahan.timeLabel || ''}
-                  onChange={e =>
-                    updateAwardingField(periodKey, { timeLabel: e.target.value })
-                  }
-                  placeholder="08.00 – 12.20 WIB"
-                  className="w-full h-9 rounded-lg border border-[#FDE68A] bg-white px-2.5 text-xs text-[#241B2B] focus:outline-none focus:border-[#D97706] focus:ring-2 focus:ring-[#D97706]/20"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-semibold text-[#92400E]/80">
-                  Lokasi / Tempat (opsional)
-                </span>
-                <input
-                  type="text"
-                  value={sched.penganugerahan.location || ''}
-                  onChange={e =>
-                    updateAwardingField(periodKey, { location: e.target.value })
-                  }
-                  placeholder="Puncak Konvensi AICON 2027"
-                  className="w-full h-9 rounded-lg border border-[#FDE68A] bg-white px-2.5 text-xs text-[#241B2B] focus:outline-none focus:border-[#D97706] focus:ring-2 focus:ring-[#D97706]/20"
-                />
-              </label>
-            </div>
-
-            <label className="block space-y-1">
-              <span className="text-[10.5px] font-semibold text-[#92400E]/80">
-                Catatan / Informasi Penganugerahan
-              </span>
-              <textarea
-                rows={2}
-                value={sched.penganugerahan.note || ''}
-                onChange={e =>
-                  updateAwardingField(periodKey, { note: e.target.value })
-                }
-                placeholder="Penganugerahan gabungan Periode 1 & Periode 2 — piala, sertifikat, dan uang pembinaan."
-                className="w-full rounded-lg border border-[#FDE68A] bg-white px-2.5 py-2 text-xs text-[#241B2B] focus:outline-none focus:border-[#D97706] focus:ring-2 focus:ring-[#D97706]/20"
-              />
-            </label>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#FDE68A]/80">
-              <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-[#78350F] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(sched.penganugerahan.isCombinedPeriods)}
-                  onChange={e =>
-                    updateAwardingField(periodKey, { isCombinedPeriods: e.target.checked })
-                  }
-                  className="rounded border-[#D97706] text-[#D97706] focus:ring-[#D97706]"
-                />
-                <span>Acara puncak gabungan Periode 1 &amp; Periode 2</span>
-              </label>
-
-              <button
-                type="button"
-                onClick={() => handleApplyAwardingToBothPeriods(periodKey)}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#F59E0B] bg-white hover:bg-[#FEF3C7] px-2.5 py-1 text-[10.5px] font-bold text-[#92400E] transition-colors cursor-pointer"
-              >
-                <span>Terapkan ke Periode 1 &amp; Periode 2</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
+  const activeSched = draft.pendampinganSchedules[activePeriod];
+  const activePeriodNumber = activePeriod === 'periode1' ? '1' : '2';
+  const timelineNodes = useMemo(() => {
+    const p = activeSched;
+    const awardingPill =
+      p.penganugerahan.mode === 'TBA'
+        ? 'TBA • Di Lain Waktu'
+        : formatShortRangeWithDays(
+            p.penganugerahan.startDate,
+            p.penganugerahan.endDate || p.penganugerahan.startDate
+          );
+    return [
+      {
+        num: '01',
+        title: 'Registrasi & Risalah',
+        pill: formatShortRangeWithDays(p.registrasi?.startDate, p.registrasi?.endDate),
+        status: resolveStageTimeStatus(p.registrasi?.startDate, p.registrasi?.endDate)
+      },
+      {
+        num: '02',
+        title: 'Pendampingan 1',
+        pill: formatShortRangeWithDays(p.pendampingan1?.startDate, p.pendampingan1?.endDate),
+        status: resolveStageTimeStatus(p.pendampingan1?.startDate, p.pendampingan1?.endDate)
+      },
+      {
+        num: '03',
+        title: 'Pendampingan 2',
+        pill: formatShortRangeWithDays(p.pendampingan2?.startDate, p.pendampingan2?.endDate),
+        status: resolveStageTimeStatus(p.pendampingan2?.startDate, p.pendampingan2?.endDate)
+      },
+      {
+        num: '04',
+        title: 'Penyisihan',
+        pill: formatShortRangeWithDays(p.penyisihan?.startDate, p.penyisihan?.endDate),
+        status: resolveStageTimeStatus(p.penyisihan?.startDate, p.penyisihan?.endDate)
+      },
+      {
+        num: '05',
+        title: 'Presentasi Final',
+        pill: formatShortRangeWithDays(p.final?.startDate, p.final?.endDate),
+        status: resolveStageTimeStatus(p.final?.startDate, p.final?.endDate)
+      },
+      {
+        num: '06',
+        title: 'Konvensi & Penghargaan / Awarding',
+        pill: awardingPill,
+        status:
+          p.penganugerahan.mode === 'TBA'
+            ? ('UPCOMING' as const)
+            : resolveStageTimeStatus(
+                p.penganugerahan.startDate,
+                p.penganugerahan.endDate || p.penganugerahan.startDate
+              )
+      }
+    ];
+  }, [activeSched]);
 
   return (
-    <div className="space-y-5">
-      {/* Header Banner */}
-      <section className="rounded-2xl bg-gradient-to-r from-[#32114E] via-[#4B1C75] to-[#3D155F] p-5 sm:p-6 text-white shadow-md shadow-[#4B1C75]/15 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1.5 max-w-2xl">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/25 px-2.5 py-0.5 text-[10.5px] font-bold">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Eksklusif Committee HC (Pusat)</span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">
-            Pengaturan Jadwal Pendampingan &amp; Notifikasi WA
-          </h2>
-          <p className="text-xs sm:text-[13px] text-white/85 leading-relaxed">
-            Atur batas waktu Pendampingan 1 (Step 1–4 Approved) dan Pendampingan 2 (Step 5–8 Approved)
-            untuk masing-masing Periode, serta kontak WhatsApp PIC Komite Unit Usaha untuk laporan bulanan.
-          </p>
-        </div>
-
-        <div className="rounded-xl bg-white/10 border border-white/20 px-3.5 py-2.5 text-[11px] space-y-1 min-w-[210px]">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-white/70">Sumber Simpan</span>
-            <strong className="font-bold uppercase text-white">{persistenceSource}</strong>
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-white/70">Update Terakhir</span>
-            <strong className="font-bold text-white">{formatIsoDateId(settings.updatedAt)}</strong>
-          </div>
-        </div>
-      </section>
-
-      {validationError && (
-        <div className="rounded-xl border border-[#FECDD3] bg-[#FDECEF] px-4 py-3 text-xs font-bold text-[#BE123C] flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{validationError}</span>
-        </div>
-      )}
-
-      {feedback && (
-        <div
-          className={`rounded-xl border px-4 py-3 text-xs font-bold flex items-center gap-2 ${
-            feedback.type === 'success'
-              ? 'border-[#BBF7D0] bg-[#E8F8F0] text-[#15803D]'
-              : 'border-[#FDE68A] bg-[#FEF5E7] text-[#B45309]'
+    <div className="space-y-4">
+      {/* Top 2-Tab Navigation Bar */}
+      <div
+        role="tablist"
+        aria-label="Tab Pengaturan Jadwal dan Notifikasi WA"
+        className="flex flex-wrap items-center gap-2"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSettingsTab === 'schedule'}
+          onClick={() => setActiveSettingsTab('schedule')}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
+            activeSettingsTab === 'schedule'
+              ? 'bg-[#4A1D7E] text-white shadow-xs'
+              : 'bg-slate-100 hover:bg-purple-50 text-slate-600 hover:text-[#4A1D7E]'
           }`}
         >
-          {feedback.type === 'success' ? (
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-          ) : (
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-          )}
-          <span>{feedback.text}</span>
-        </div>
+          <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Jadwal Timeline Program</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSettingsTab === 'wa'}
+          onClick={() => setActiveSettingsTab('wa')}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
+            activeSettingsTab === 'wa'
+              ? 'bg-[#4A1D7E] text-white shadow-xs'
+              : 'bg-slate-100 hover:bg-purple-50 text-slate-600 hover:text-[#4A1D7E]'
+          }`}
+        >
+          <Bell className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Notifikasi WA Bulanan</span>
+        </button>
+      </div>
+
+      {/* ================= TAB 1: JADWAL TIMELINE PROGRAM ================= */}
+      {activeSettingsTab === 'schedule' && (
+        <section className="bg-white rounded-2xl border border-purple-100 shadow-sm overflow-hidden">
+          <div className="p-4 sm:p-5 space-y-5">
+            {/* A. Baris Kontrol Atas (Tanpa Tombol Simpan/Reset di Sini) */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                {/* Segmented Switcher Periode 1 | Periode 2 */}
+                <div
+                  role="tablist"
+                  aria-label="Pilih Periode Jadwal"
+                  className="inline-flex items-center p-1 rounded-full bg-purple-50 border border-purple-100"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activePeriod === 'periode1'}
+                    onClick={() => {
+                      setActivePeriod('periode1');
+                      setConfirmReset(false);
+                      setValidationError(null);
+                      setFeedback(null);
+                    }}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                      activePeriod === 'periode1'
+                        ? 'bg-[#4A1D7E] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-[#4A1D7E]'
+                    }`}
+                  >
+                    Periode 1 (Jan - Jun)
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activePeriod === 'periode2'}
+                    onClick={() => {
+                      setActivePeriod('periode2');
+                      setConfirmReset(false);
+                      setValidationError(null);
+                      setFeedback(null);
+                    }}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                      activePeriod === 'periode2'
+                        ? 'bg-[#4A1D7E] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-[#4A1D7E]'
+                    }`}
+                  >
+                    Periode 2 (Jul - Des)
+                  </button>
+                </div>
+
+                {/* Compact HC Info Box */}
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-1.5 text-[11px] leading-snug">
+                  <div className="flex items-center gap-1.5 font-bold text-[#241B2B]">
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#4A1D7E] shrink-0" aria-hidden="true" />
+                    <span>Eksklusif Committee HC (Pusat)</span>
+                  </div>
+                  <div className="text-[10.5px] text-slate-500 mt-0.5 tabular-nums">
+                    Update Terakhir: {formatIsoDateId(settings.updatedAt)} • Sumber:{' '}
+                    <span className="uppercase font-semibold text-slate-700">{persistenceSource}</span> • Total{' '}
+                    {circles.length} Circle
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* B. Strip Live Preview Timeline Horizontal 6 Tahap (Status-Based: Shade Abu & Ungu Ube) */}
+            <div className="space-y-2">
+              <div className="overflow-x-auto pb-1">
+                <div className="min-w-[820px] flex items-center justify-between gap-2 py-1">
+                  {timelineNodes.map((node, idx) => {
+                    const st = TIMELINE_STATUS_STYLES[node.status];
+                    return (
+                      <React.Fragment key={node.num}>
+                        <div className="flex flex-col items-start gap-1.5 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center justify-center h-5 min-w-[24px] px-1.5 rounded-full text-[10.5px] tabular-nums transition-colors ${st.circleCls}`}
+                            >
+                              {node.num}
+                            </span>
+                            <span className={`text-xs whitespace-nowrap ${st.titleCls}`}>
+                              {node.title}
+                            </span>
+                          </div>
+                          <span
+                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10.5px] whitespace-nowrap tabular-nums transition-colors ${st.pillCls}`}
+                          >
+                            {node.pill}
+                          </span>
+                        </div>
+                        {idx < timelineNodes.length - 1 && (
+                          <ArrowRight
+                            className="h-3.5 w-3.5 text-slate-300 shrink-0 mt-1"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Compact Mini Impact Strip (Monochrome Neutral/Purple) */}
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600 pt-1">
+                <span className="font-semibold text-slate-500">
+                  Simulasi Dampak ({previewStats.total} Circle):
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-700 tabular-nums">
+                  Selesai <strong className="text-[#4A1D7E]">{previewStats.selesai}</strong>
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 border border-purple-100 px-2.5 py-0.5 font-semibold text-purple-700 tabular-nums">
+                  On Track <strong>{previewStats.onTrack}</strong>
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-700 tabular-nums">
+                  Terlambat <strong className="text-slate-900">{previewStats.terlambat}</strong>
+                </span>
+              </div>
+            </div>
+
+            {/* C. Grid Form 6 Card Kronologis (2 Kolom × 3 Baris di Desktop, 1 Kolom di Mobile) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {/* 01. Sesi Registrasi & Risalah 8-Step */}
+              <div className="rounded-xl border border-slate-200/80 bg-white p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs sm:text-[13px] font-extrabold text-[#241B2B]">
+                    01. Sesi Registrasi &amp; Risalah 8-Step
+                  </h4>
+                  <span className="rounded-full bg-[#F1EEF6] text-[#5B3E82] border border-[#E4DAF0] px-2.5 py-0.5 text-[10.5px] font-medium">
+                    Tahap Persiapan
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-slate-600">Mulai Registrasi</span>
+                    <input
+                      type="date"
+                      value={activeSched.registrasi?.startDate || ''}
+                      onChange={e =>
+                        updatePendampinganField(activePeriod, 'registrasi', 'startDate', e.target.value)
+                      }
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-slate-600">Akhir Registrasi</span>
+                    <input
+                      type="date"
+                      value={activeSched.registrasi?.endDate || ''}
+                      onChange={e =>
+                        updatePendampinganField(activePeriod, 'registrasi', 'endDate', e.target.value)
+                      }
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-slate-600">Mulai Risalah</span>
+                    <input
+                      type="date"
+                      value={activeSched.risalah8Step?.startDate || ''}
+                      onChange={e =>
+                        updatePendampinganField(activePeriod, 'risalah8Step', 'startDate', e.target.value)
+                      }
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-slate-600">Akhir Risalah</span>
+                    <input
+                      type="date"
+                      value={activeSched.risalah8Step?.endDate || ''}
+                      onChange={e =>
+                        updatePendampinganField(activePeriod, 'risalah8Step', 'endDate', e.target.value)
+                      }
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* 02. Pendampingan 1 */}
+              <div className="rounded-xl border border-slate-200/80 bg-white p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs sm:text-[13px] font-extrabold text-[#241B2B]">
+                    02. Pendampingan 1
+                  </h4>
+                  <span className="rounded-full bg-[#EBE4F3] text-[#4B2E72] border border-[#D6C9E8] px-2.5 py-0.5 text-[10.5px] font-semibold">
+                    Wajib Step 1-4 Approved
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-slate-600">Tanggal Mulai</span>
+                    <input
+                      type="date"
+                      value={activeSched.pendampingan1.startDate}
+                      onChange={e =>
+                        updatePendampinganField(activePeriod, 'pendampingan1', 'startDate', e.target.value)
+                      }
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-slate-600">
+                      Batas Akhir (Tenggat Step 4)
+                    </span>
+                    <input
+                      type="date"
+                      value={activeSched.pendampingan1.endDate}
+                      onChange={e =>
+                        updatePendampinganField(activePeriod, 'pendampingan1', 'endDate', e.target.value)
+                      }
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                    />
+                  </label>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Circle harus disetujui Step 1-4 sebelum tenggat.
+                </p>
+              </div>
+
+              {/* 03. Pendampingan 2 */}
+              <div className="rounded-xl border border-slate-200/80 bg-white p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs sm:text-[13px] font-extrabold text-[#241B2B]">
+                    03. Pendampingan 2
+                  </h4>
+                  <span className="rounded-full bg-[#F1EEF6] text-[#5B3E82] border border-[#E4DAF0] px-2.5 py-0.5 text-[10.5px] font-medium">
+                    Wajib Step 5-8 Approved
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-slate-600">Tanggal Mulai</span>
+                    <input
+                      type="date"
+                      value={activeSched.pendampingan2.startDate}
+                      onChange={e =>
+                        updatePendampinganField(activePeriod, 'pendampingan2', 'startDate', e.target.value)
+                      }
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-slate-600">
+                      Batas Akhir (Tenggat Step 8)
+                    </span>
+                    <input
+                      type="date"
+                      value={activeSched.pendampingan2.endDate}
+                      onChange={e =>
+                        updatePendampinganField(activePeriod, 'pendampingan2', 'endDate', e.target.value)
+                      }
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                    />
+                  </label>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Circle harus disetujui Step 5-8 sebelum tenggat.
+                </p>
+              </div>
+
+              {/* 04. Penyisihan (Masa Penjurian) */}
+              <div className="rounded-xl border border-slate-200/80 bg-white p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs sm:text-[13px] font-extrabold text-[#241B2B]">
+                    04. Penyisihan (Masa Penjurian)
+                  </h4>
+                  <span className="rounded-full bg-[#F1EEF6] text-[#5B3E82] border border-[#E4DAF0] px-2.5 py-0.5 text-[10.5px] font-medium">
+                    Kunci Submit &amp; Approve
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-slate-600">Mulai Dikunci</span>
+                    <input
+                      type="date"
+                      value={activeSched.penyisihan.startDate}
+                      onChange={e =>
+                        updatePendampinganField(activePeriod, 'penyisihan', 'startDate', e.target.value)
+                      }
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-slate-600">Selesai Penyisihan</span>
+                    <input
+                      type="date"
+                      value={activeSched.penyisihan.endDate}
+                      onChange={e =>
+                        updatePendampinganField(activePeriod, 'penyisihan', 'endDate', e.target.value)
+                      }
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                    />
+                  </label>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Circle dikunci dari submit/ganti Risalah selama penjurian.
+                </p>
+              </div>
+
+              {/* 05. Presentasi Final */}
+              <div className="rounded-xl border border-slate-200/80 bg-white p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs sm:text-[13px] font-extrabold text-[#241B2B]">
+                    05. Presentasi Final
+                  </h4>
+                  <span className="rounded-full bg-[#F1EEF6] text-[#5B3E82] border border-[#E4DAF0] px-2.5 py-0.5 text-[10.5px] font-medium">
+                    Penjurian Final Makalah
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-slate-600">Tanggal Mulai</span>
+                    <input
+                      type="date"
+                      value={activeSched.final.startDate}
+                      onChange={e =>
+                        updatePendampinganField(activePeriod, 'final', 'startDate', e.target.value)
+                      }
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-slate-600">Tanggal Selesai</span>
+                    <input
+                      type="date"
+                      value={activeSched.final.endDate}
+                      onChange={e =>
+                        updatePendampinganField(activePeriod, 'final', 'endDate', e.target.value)
+                      }
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                    />
+                  </label>
+                </div>
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-medium text-slate-600">Keterangan</span>
+                  <textarea
+                    rows={2}
+                    value={activeSched.final.note || ''}
+                    onChange={e =>
+                      updatePendampinganField(activePeriod, 'final', 'note', e.target.value)
+                    }
+                    placeholder="Penjurian final makalah & presentasi QCC."
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-[#241B2B] leading-relaxed focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                  />
+                </label>
+              </div>
+
+              {/* 06. Penganugerahan (Awarding) — Seragam Ungu + Putih + Abu Netral */}
+              <div
+                id="awarding-schedule-section"
+                className="rounded-xl border border-slate-200/80 bg-white p-4 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs sm:text-[13px] font-extrabold text-[#241B2B]">
+                    06. Konvensi &amp; Penghargaan / Awarding
+                  </h4>
+                  <span className="rounded-full bg-[#F1EEF6] text-[#5B3E82] border border-[#E4DAF0] px-2.5 py-0.5 text-[10.5px] font-medium">
+                    Piala, Sertifikat &amp; Hadiah
+                  </span>
+                </div>
+
+                {/* Mode: 2 inline radio buttons */}
+                <div className="space-y-1.5">
+                  <span className="block text-[11px] font-medium text-slate-600">Mode</span>
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#241B2B] cursor-pointer">
+                      <input
+                        type="radio"
+                        name={`awarding-mode-${activePeriod}`}
+                        checked={activeSched.penganugerahan.mode === 'SCHEDULED'}
+                        onChange={() =>
+                          updateAwardingField(activePeriod, {
+                            mode: 'SCHEDULED',
+                            startDate: activeSched.penganugerahan.startDate || '2027-09-10',
+                            endDate:
+                              activeSched.penganugerahan.endDate ||
+                              activeSched.penganugerahan.startDate ||
+                              '2027-09-10'
+                          })
+                        }
+                        className="accent-[#4A1D7E] h-4 w-4 cursor-pointer"
+                      />
+                      <span>Tetapkan Tanggal</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#241B2B] cursor-pointer">
+                      <input
+                        type="radio"
+                        name={`awarding-mode-${activePeriod}`}
+                        checked={activeSched.penganugerahan.mode === 'TBA'}
+                        onChange={() =>
+                          updateAwardingField(activePeriod, {
+                            mode: 'TBA'
+                          })
+                        }
+                        className="accent-[#4A1D7E] h-4 w-4 cursor-pointer"
+                      />
+                      <span>Dilaksanakan di Lain Waktu (TBA)</span>
+                    </label>
+                  </div>
+                </div>
+
+                {activeSched.penganugerahan.mode === 'SCHEDULED' ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-medium text-slate-600">
+                        Tanggal Mulai Awarding
+                      </span>
+                      <input
+                        type="date"
+                        value={activeSched.penganugerahan.startDate}
+                        onChange={e =>
+                          updateAwardingField(activePeriod, { startDate: e.target.value })
+                        }
+                        className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-medium text-slate-600">
+                        Tanggal Selesai (boleh sama = 1 hari)
+                      </span>
+                      <input
+                        type="date"
+                        value={activeSched.penganugerahan.endDate}
+                        onChange={e =>
+                          updateAwardingField(activePeriod, { endDate: e.target.value })
+                        }
+                        className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                      />
+                    </label>
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-dashed border-purple-200 bg-purple-50/40 px-3 py-2 text-[11px] text-slate-600">
+                    Mode <strong className="text-[#4A1D7E]">TBA / Di Lain Waktu</strong> aktif: tanggal tidak wajib diisi.
+                  </div>
+                )}
+
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#241B2B] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(activeSched.penganugerahan.isCombinedPeriods)}
+                    onChange={e =>
+                      updateAwardingField(activePeriod, { isCombinedPeriods: e.target.checked })
+                    }
+                    className="accent-[#4A1D7E] h-4 w-4 rounded cursor-pointer"
+                  />
+                  <span>Acara puncak gabungan Periode 1 &amp; Periode 2</span>
+                </label>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-slate-600">
+                      Waktu Acara (opsional)
+                    </span>
+                    <input
+                      type="text"
+                      value={activeSched.penganugerahan.timeLabel || ''}
+                      onChange={e =>
+                        updateAwardingField(activePeriod, { timeLabel: e.target.value })
+                      }
+                      placeholder="08.00 – 12.20 WIB"
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-slate-600">
+                      Lokasi / Tempat (opsional)
+                    </span>
+                    <input
+                      type="text"
+                      value={activeSched.penganugerahan.location || ''}
+                      onChange={e =>
+                        updateAwardingField(activePeriod, { location: e.target.value })
+                      }
+                      placeholder="Puncak Konvensi AICON 2027"
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-[#241B2B] focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                    />
+                  </label>
+                </div>
+
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-medium text-slate-600">
+                    Catatan / Informasi Konvensi &amp; Penghargaan / Awarding
+                  </span>
+                  <textarea
+                    rows={3}
+                    value={activeSched.penganugerahan.note || ''}
+                    onChange={e =>
+                      updateAwardingField(activePeriod, { note: e.target.value })
+                    }
+                    placeholder="Penganugerahan gabungan Periode 1 & Periode 2 — piala, sertifikat, dan uang pembinaan."
+                    className="w-full min-h-[84px] rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-[#241B2B] leading-relaxed focus:outline-none focus:border-[#6D28D9] focus:ring-2 focus:ring-purple-200/60"
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {/* D. Static Footer Aksi Mandiri (Hanya 1 Kali di Bagian Bawah Card Tab Jadwal) */}
+          <div className="border-t border-slate-100 bg-slate-50/60 px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="text-xs font-medium text-slate-600">
+              {isActivePeriodDirty ? (
+                <span className="text-[#4A1D7E] font-bold">
+                  Ada perubahan jadwal Periode {activePeriodNumber} yang belum disimpan.
+                </span>
+              ) : (
+                <span>
+                  Semua pengaturan jadwal Periode {activePeriodNumber} sudah tersimpan.
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {confirmReset ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    className="h-9 px-3.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleResetActivePeriodToDefault()}
+                    disabled={saving}
+                    className="h-9 px-4 rounded-full bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                  >
+                    Konfirmasi Reset
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  disabled={saving}
+                  className="h-9 px-4 rounded-full border border-slate-200 bg-white hover:bg-purple-50 hover:border-purple-200 text-xs font-semibold text-slate-700 hover:text-[#4A1D7E] inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset Default</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void handleSaveActivePeriod()}
+                disabled={saving}
+                className="h-9 px-5 rounded-full bg-[#4A1D7E] hover:bg-[#3b1666] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+              >
+                {saving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {saving ? 'Menyimpan...' : `Simpan Jadwal Periode ${activePeriodNumber}`}
+                </span>
+              </button>
+            </div>
+          </div>
+        </section>
       )}
 
-      {/* Section 1: Jadwal Pendampingan (Periode 1 & Periode 2) */}
-      <section className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <Calendar className="h-5 w-5 text-[#4B1C75]" />
-            <div>
-              <h3 className="text-[15px] font-extrabold text-[#241B2B]">
-                Jadwal Pendampingan 1 &amp; 2 (Per Periode)
-              </h3>
-              <p className="text-[11.5px] text-[#756B7D]">
-                Selama masih dalam rentang tanggal, Circle tetap <strong>On Track</strong>. Melewati batas akhir tanpa target Step Approved otomatis menjadi <strong>Terlambat</strong>.
-              </p>
-            </div>
+      {/* ================= TAB 2: NOTIFIKASI WA BULANAN ================= */}
+      {activeSettingsTab === 'wa' && (
+      <section className="rounded-2xl border border-[#E8E1EF] bg-white p-4 sm:p-5 shadow-2xs space-y-4">
+        <div className="flex items-start gap-2.5">
+          <Bell className="h-5 w-5 text-[#4B1C75] shrink-0 mt-0.5" />
+          <div>
+            <h3 className="text-[15px] font-extrabold text-[#241B2B]">
+              Notifikasi WA Bulanan ke PIC Komite Unit Usaha
+            </h3>
+            <p className="text-[11.5px] text-[#756B7D]">
+              Dikirim setiap awal bulan (tanggal 1, pukul 08:00 WIB) ke penanggung jawab masing-masing unit.
+            </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {renderPeriodCard('periode1', 'Periode 1', 'Gelombang Pertama (Januari – Juni)')}
-          {renderPeriodCard('periode2', 'Periode 2', 'Gelombang Kedua (Juli – Desember)')}
-        </div>
-
-        {/* Live 3-Status Impact Preview */}
-        <div className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FC] p-4 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-extrabold text-[#32114E]">
-              Simulasi Dampak Status Progres (3 Status)
-            </span>
-            <span className="text-[11px] font-semibold text-[#756B7D] tabular-nums">
-              Total: {previewStats.total} Circle
-            </span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div className="rounded-lg border border-[#BBF7D0] bg-[#E8F8F0] px-3 py-2 flex items-center justify-between">
-              <span className="text-xs font-bold text-[#15803D]">Selesai (8/8)</span>
-              <span className="text-sm font-extrabold text-[#15803D] tabular-nums">
-                {previewStats.selesai}
-                {previewStats.selesai !== currentStats.selesai && (
-                  <span className="ml-1 text-[10.5px] font-semibold opacity-75">
-                    (sebelum: {currentStats.selesai})
-                  </span>
-                )}
-              </span>
-            </div>
-            <div className="rounded-lg border border-[#DDC9EB] bg-[#F1EAF8] px-3 py-2 flex items-center justify-between">
-              <span className="text-xs font-bold text-[#4B1C75]">On Track</span>
-              <span className="text-sm font-extrabold text-[#4B1C75] tabular-nums">
-                {previewStats.onTrack}
-                {previewStats.onTrack !== currentStats.onTrack && (
-                  <span className="ml-1 text-[10.5px] font-semibold opacity-75">
-                    (sebelum: {currentStats.onTrack})
-                  </span>
-                )}
-              </span>
-            </div>
-            <div className="rounded-lg border border-[#FECDD3] bg-[#FDECEF] px-3 py-2 flex items-center justify-between">
-              <span className="text-xs font-bold text-[#BE123C]">Terlambat</span>
-              <span className="text-sm font-extrabold text-[#BE123C] tabular-nums">
-                {previewStats.terlambat}
-                {previewStats.terlambat !== currentStats.terlambat && (
-                  <span className="ml-1 text-[10.5px] font-semibold opacity-75">
-                    (sebelum: {currentStats.terlambat})
-                  </span>
-                )}
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Section 2: Notifikasi WA Bulanan ke PIC Komite Unit Usaha */}
-      <section className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Bell className="h-5 w-5 text-[#4B1C75]" />
-            <div>
-              <h3 className="text-[15px] font-extrabold text-[#241B2B]">
-                Notifikasi WA Bulanan ke PIC Komite Unit Usaha
-              </h3>
-              <p className="text-[11.5px] text-[#756B7D]">
-                Dikirim setiap awal bulan (tanggal 1, pukul {String(draft.weeklyWa.sendHourWib).padStart(2, '0')}:00 WIB) ke penanggung jawab masing-masing unit.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* CARD A — Khusus Jadwal Pengiriman Bulanan */}
-        <div className="rounded-2xl border border-[#DDC9EB] bg-gradient-to-br from-[#F8F5FD] to-white p-4 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-2.5">
-            <div className="flex items-center gap-2.5">
-              <div className="h-9 w-9 rounded-xl bg-[#4B1C75] text-white flex items-center justify-center shrink-0">
-                <Calendar className="h-4 w-4" />
-              </div>
-              <div>
-                <div className="text-xs sm:text-[13px] font-extrabold text-[#32114E]">
-                  Jadwal Pengiriman Bulanan
-                </div>
-                <div className="text-[11px] text-[#756B7D]">
-                  Atur waktu pengiriman otomatis 1 bulan sekali (setiap tanggal 1).
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
-            <label className="block space-y-1">
-              <span className="text-[10.5px] font-bold text-[#4B1C75]">
-                Jam Kirim Otomatis (Tanggal 1, WIB)
-              </span>
-              <select
-                value={draft.weeklyWa.sendHourWib}
-                onChange={e => {
-                  const nextHour = Number(e.target.value);
-                  setDraft(prev => ({
-                    ...prev,
-                    weeklyWa: { ...prev.weeklyWa, sendHourWib: nextHour }
-                  }));
-                  setWaScheduleFeedback(null);
-                }}
-                className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
-              >
-                {Array.from({ length: 12 }, (_, idx) => idx + 6).map(h => (
-                  <option key={h} value={h}>
-                    Setiap tanggal 1, {String(h).padStart(2, '0')}:00 WIB
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="inline-flex items-center gap-2 h-9 px-3 rounded-lg border border-[#DDC9EB] bg-white text-xs font-semibold text-[#32114E] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={gwTriggerEnabled}
-                onChange={e => {
-                  setGwTriggerEnabled(e.target.checked);
-                  setWaScheduleFeedback(null);
-                }}
-                className="accent-[#8B3FC7] h-4 w-4"
-              />
-              <span>Aktifkan Trigger Otomatis Bulanan (Tanggal 1)</span>
-            </label>
-          </div>
-
-          {waScheduleFeedback && (
-            <div
-              className={`rounded-xl border px-3.5 py-2.5 text-xs font-bold flex items-center gap-2 ${
-                waScheduleFeedback.type === 'success'
-                  ? 'border-[#BBF7D0] bg-[#E8F8F0] text-[#15803D]'
-                  : waScheduleFeedback.type === 'error'
-                  ? 'border-[#FECDD3] bg-[#FDECEF] text-[#BE123C]'
-                  : 'border-[#FDE68A] bg-[#FEF5E7] text-[#B45309]'
-              }`}
-            >
-              {waScheduleFeedback.type === 'success' ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-              ) : waScheduleFeedback.type === 'error' ? (
-                <AlertCircle className="h-4 w-4 shrink-0" />
-              ) : (
-                <AlertTriangle className="h-4 w-4 shrink-0" />
-              )}
-              <span>{waScheduleFeedback.text}</span>
-            </div>
-          )}
-
-          <div className="flex items-center justify-end pt-2 border-t border-[#E8E1EF]">
-            <button
-              type="button"
-              onClick={() => void handleSaveScheduleOnly()}
-              disabled={scheduleSaving}
-              className="h-9 px-4 rounded-xl bg-[#4B1C75] hover:bg-[#32114E] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-            >
-              {scheduleSaving ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Save className="h-3.5 w-3.5" />
-              )}
-              <span>{scheduleSaving ? 'Menyimpan...' : 'Simpan Jadwal'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* CARD B — Khusus Pengaturan WhatsApp (Gateway & Pesan) */}
+        {/* WA Gateway Integration Panel (No WhatsApp Web Login Required) */}
         <div className="rounded-2xl border border-[#DDC9EB] bg-gradient-to-br from-[#F8F5FD] to-white p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">
@@ -1446,38 +1445,50 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
               </div>
               <div>
                 <div className="text-xs sm:text-[13px] font-extrabold text-[#32114E]">
-                  Pengaturan WhatsApp (Gateway &amp; Pesan)
+                  Koneksi WA Gateway Otomatis (Tanpa Login WhatsApp Web)
                 </div>
                 <div className="text-[11px] text-[#756B7D]">
                   {gwProvider === 'meta_cloud'
                     ? 'Resmi dari Meta (anti-banned, tanpa scan QR). Gunakan Phone Number ID & Access Token dari developers.facebook.com.'
-                    : 'Cukup scan QR 1x di dashboard provider, lalu tempel API Token di bawah agar pengiriman otomatis bulanan & pesan WA berjalan.'}
+                    : 'Cukup scan QR 1x di dashboard provider, lalu tempel API Token di bawah agar pengiriman laporan otomatis bulanan berjalan.'}
                 </div>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              {!draft.weeklyWa.enabled && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#FECDD3] bg-[#FDECEF] px-2.5 py-1 text-[10.5px] font-bold text-[#BE123C]">
-                  <AlertTriangle className="h-3 w-3" />
-                  <span>Send WA Nonaktif</span>
-                </span>
-              )}
               {gwLoading ? (
                 <span className="inline-flex items-center gap-1 rounded-full border border-[#DDC9EB] bg-white px-2.5 py-1 text-[10.5px] font-bold text-[#756B7D]">
                   <Loader2 className="h-3 w-3 animate-spin" />
                   <span>Memeriksa status...</span>
                 </span>
+              ) : !isWaGatewayActiveSaved ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#FECDD3] bg-[#FDECEF] px-2.5 py-1 text-[10.5px] font-extrabold text-[#BE123C]">
+                  <AlertCircle className="h-3 w-3" />
+                  <span>WA Gateway Nonaktif</span>
+                </span>
               ) : gwStatus?.configured && !gwNotDeployed ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#E8F8F0] px-2.5 py-1 text-[10.5px] font-extrabold text-[#15803D]">
-                  <CheckCircle2 className="h-3 w-3" />
-                  <span>
-                    Terhubung (
-                    {gwStatus.provider === 'meta_cloud'
-                      ? 'META CLOUD'
-                      : gwStatus.provider.toUpperCase()}
-                    )
+                <>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#E8F8F0] px-2.5 py-1 text-[10.5px] font-extrabold text-[#15803D]">
+                    <CheckCircle2 className="h-3 w-3" />
+                    <span>
+                      WA Gateway Aktif (
+                      {gwStatus.provider === 'meta_cloud'
+                        ? 'META CLOUD'
+                        : gwStatus.provider.toUpperCase()}
+                      )
+                    </span>
                   </span>
+                  {gwStatus.triggerActive && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#DDC9EB] bg-[#F1EAF8] px-2.5 py-1 text-[10.5px] font-bold text-[#4B1C75]">
+                      <Bell className="h-3 w-3" />
+                      <span>Auto Tanggal 1, 08:00 WIB</span>
+                    </span>
+                  )}
+                </>
+              ) : gwTokenInput.trim() ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#DDC9EB] bg-[#F1EAF8] px-2.5 py-1 text-[10.5px] font-extrabold text-[#4B1C75]">
+                  <Zap className="h-3 w-3" />
+                  <span>Siap Uji Langsung (Proxy Lokal)</span>
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full border border-[#FDE68A] bg-[#FEF5E7] px-2.5 py-1 text-[10.5px] font-bold text-[#B45309]">
@@ -1488,24 +1499,30 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <label className="block space-y-1">
-              <span className="text-[10.5px] font-bold text-[#4B1C75]">Provider Gateway</span>
-              <select
-                value={gwProvider}
-                onChange={e => handleProviderChange(e.target.value as WaGatewayProvider)}
-                className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-semibold text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
-              >
-                <option value="meta_cloud">Meta WhatsApp Cloud API (Resmi — Anti Banned)</option>
-                <option value="fonnte">Fonnte (Gratis 1.000 pesan/bln)</option>
-                <option value="wablas">Wablas</option>
-                <option value="webhook">Custom Webhook</option>
-              </select>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+            <label className="block space-y-1.5">
+              <span className="block text-[11px] font-bold text-[#4B1C75]">Provider Gateway</span>
+              <div className="relative">
+                <select
+                  value={gwProvider}
+                  onChange={e => handleProviderChange(e.target.value as WaGatewayProvider)}
+                  className="w-full h-10 appearance-none rounded-xl border border-[#DDC9EB] bg-white pl-3 pr-8 text-xs font-semibold text-[#241B2B] leading-none focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20 cursor-pointer"
+                >
+                  <option value="meta_cloud">Meta WhatsApp Cloud API (Resmi — Anti Banned)</option>
+                  <option value="fonnte">Fonnte (Gratis 1.000 pesan/bln)</option>
+                  <option value="wablas">Wablas</option>
+                  <option value="webhook">Custom Webhook</option>
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#5B5263]"
+                  aria-hidden="true"
+                />
+              </div>
             </label>
 
             {gwProvider === 'meta_cloud' ? (
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-bold text-[#4B1C75]">
+              <label className="block space-y-1.5">
+                <span className="block text-[11px] font-bold text-[#4B1C75]">
                   Phone Number ID (Meta)
                 </span>
                 <input
@@ -1516,12 +1533,12 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
                     setWaActionFeedback(null);
                   }}
                   placeholder="Contoh: 523418901234567"
-                  className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-mono text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
+                  className="w-full h-10 rounded-xl border border-[#DDC9EB] bg-white px-3 text-xs font-mono text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
                 />
               </label>
             ) : (
-              <label className="block space-y-1">
-                <span className="text-[10.5px] font-bold text-[#4B1C75]">Endpoint API</span>
+              <label className="block space-y-1.5">
+                <span className="block text-[11px] font-bold text-[#4B1C75]">Endpoint API</span>
                 <input
                   type="url"
                   value={gwUrl}
@@ -1530,13 +1547,13 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
                     setWaActionFeedback(null);
                   }}
                   placeholder="https://api.fonnte.com/send"
-                  className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white px-2.5 text-xs font-mono text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
+                  className="w-full h-10 rounded-xl border border-[#DDC9EB] bg-white px-3 text-xs font-mono text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
                 />
               </label>
             )}
 
-            <label className="block space-y-1">
-              <span className="text-[10.5px] font-bold text-[#4B1C75]">
+            <label className="block space-y-1.5">
+              <span className="block text-[11px] font-bold text-[#4B1C75]">
                 {gwProvider === 'meta_cloud'
                   ? 'Access Token (Meta)'
                   : `API Token Device ${gwProvider === 'fonnte' ? '(Fonnte)' : ''}`}
@@ -1557,19 +1574,32 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
                       : 'Tempel token dari menu Device'
                   }
                   autoComplete="off"
-                  className="w-full h-9 rounded-lg border border-[#DDC9EB] bg-white pl-2.5 pr-9 text-xs font-mono text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
+                  className="w-full h-10 rounded-xl border border-[#DDC9EB] bg-white pl-3 pr-9 text-xs font-mono text-[#241B2B] focus:outline-none focus:border-[#8B3FC7] focus:ring-2 focus:ring-[#8B3FC7]/20"
                 />
                 <button
                   type="button"
                   onClick={() => setShowToken(prev => !prev)}
                   title={showToken ? 'Sembunyikan token' : 'Tampilkan token'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#756B7D] hover:text-[#4B1C75] cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#756B7D] hover:text-[#4B1C75] cursor-pointer"
                 >
-                  {showToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
             </label>
 
+            <div className="block space-y-1.5">
+              <span className="block text-[11px] font-bold text-[#4B1C75]">
+                Jadwal Kirim Otomatis
+              </span>
+              <div
+                role="textbox"
+                aria-readonly="true"
+                aria-label="Jadwal Kirim Otomatis"
+                className="w-full h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 flex items-center cursor-default select-none truncate"
+              >
+                1 Bulan Sekali (Tanggal 1, 08:00 WIB)
+              </div>
+            </div>
           </div>
 
           {/* Meta Cloud API Template & Mode Settings */}
@@ -1645,7 +1675,7 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
                     }}
                     className="rounded-lg border border-[#DDC9EB] bg-[#F8F5FD] hover:bg-[#F1EAF8] px-2.5 py-1 text-[10.5px] font-bold text-[#4B1C75] cursor-pointer"
                   >
-                    Preset: AICON Mingguan (id)
+                    Preset: AICON Bulanan (id)
                   </button>
                 </div>
 
@@ -1702,64 +1732,73 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[#E8E1EF]">
-            <button
-              type="button"
-              onClick={() => void handleToggleSendWaEnabled()}
-              disabled={toggleSendWaSaving}
-              className={`h-9 px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 ${
-                draft.weeklyWa.enabled
-                  ? 'border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] text-[#BE123C]'
-                  : 'border-[#BBF7D0] bg-[#E8F8F0] hover:bg-[#D1FAE5] text-[#15803D]'
-              }`}
-            >
-              {toggleSendWaSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              <span>
-                {draft.weeklyWa.enabled
-                  ? 'Nonaktifkan Fitur Send WA'
-                  : 'Aktifkan Fitur Send WA'}
-              </span>
-            </button>
+          {/* Footer: Left Segmented Toggle (Aktif | Nonaktif) + Right Single Save Button */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-4 border-t border-slate-100">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs font-semibold text-slate-700">Status WA Gateway</span>
+              <div
+                role="radiogroup"
+                aria-label="Status WA Gateway"
+                className="inline-flex items-center p-1 rounded-full bg-purple-50 border border-purple-100"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={gwEnabledDraft}
+                  onClick={() => {
+                    setGwEnabledDraft(true);
+                    setWaActionFeedback(null);
+                  }}
+                  className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                    gwEnabledDraft
+                      ? 'bg-[#4A1D7E] text-white shadow-sm'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  Aktif
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!gwEnabledDraft}
+                  onClick={() => {
+                    setGwEnabledDraft(false);
+                    setWaActionFeedback(null);
+                  }}
+                  className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                    !gwEnabledDraft
+                      ? 'bg-rose-600 text-white shadow-sm'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  Nonaktif
+                </button>
+              </div>
+              {hasUnsavedWaToggle && (
+                <span className="text-[11px] font-semibold text-amber-700">
+                  Belum disimpan
+                </span>
+              )}
+            </div>
 
             <button
               type="button"
               onClick={() => void handleSaveGatewayConfig()}
               disabled={gwSaving}
-              className="h-9 px-4 rounded-xl bg-[#4B1C75] hover:bg-[#32114E] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#4A1D7E] hover:bg-[#3b1666] disabled:opacity-60 text-white px-5 py-2.5 text-xs font-bold shadow-xs transition-colors cursor-pointer"
             >
               {gwSaving ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Save className="h-3.5 w-3.5" />
               )}
-              <span>{gwSaving ? 'Menyimpan...' : 'Simpan WhatsApp'}</span>
+              <span>{gwSaving ? 'Menyimpan...' : 'Simpan'}</span>
             </button>
           </div>
 
           {gwNotDeployed && (
             <div className="rounded-lg border border-[#FDE68A] bg-[#FEF5E7] px-3 py-2 text-[11px] text-[#B45309] leading-relaxed">
-              <strong>Catatan Apps Script:</strong> Versi <code className="font-mono font-bold">gas/Code.gs</code> yang aktif di server Google belum memuat aksi WA Gateway terbaru. Salin isi <code className="font-mono font-bold">gas/Code.gs</code> ke Apps Script Editor → <strong>Deploy → Manage deployments → Edit → New version</strong> agar pengiriman otomatis bulanan berjalan 24/7.
-            </div>
-          )}
-
-          {waActionFeedback && (
-            <div
-              className={`rounded-xl border px-3.5 py-2.5 text-xs font-bold flex items-center gap-2 ${
-                waActionFeedback.type === 'success'
-                  ? 'border-[#BBF7D0] bg-[#E8F8F0] text-[#15803D]'
-                  : waActionFeedback.type === 'error'
-                  ? 'border-[#FECDD3] bg-[#FDECEF] text-[#BE123C]'
-                  : 'border-[#FDE68A] bg-[#FEF5E7] text-[#B45309]'
-              }`}
-            >
-              {waActionFeedback.type === 'success' ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-              ) : waActionFeedback.type === 'error' ? (
-                <AlertCircle className="h-4 w-4 shrink-0" />
-              ) : (
-                <AlertTriangle className="h-4 w-4 shrink-0" />
-              )}
-              <span>{waActionFeedback.text}</span>
+              <strong>Catatan Apps Script:</strong> Versi <code className="font-mono font-bold">gas/Code.gs</code> yang aktif di server Google belum memuat aksi WA Gateway terbaru. Setelah selesai uji, salin isi <code className="font-mono font-bold">gas/Code.gs</code> ke Apps Script Editor → <strong>Deploy → Manage deployments → Edit → New version</strong> agar pengiriman otomatis bulanan (Tanggal 1, 08:00 WIB) berjalan 24/7.
             </div>
           )}
         </div>
@@ -1899,7 +1938,7 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
                               <>
                                 <button
                                   type="button"
-                                  disabled={sendingUnit === unit || !draft.weeklyWa.enabled}
+                                  disabled={sendingUnit === unit}
                                   onClick={() => void handleDirectSendUnitWa(unit)}
                                   title={
                                     normalizedPhone
@@ -1984,7 +2023,7 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
                                   {canDirectSend && (
                                     <button
                                       type="button"
-                                      disabled={sendingUnit === unit || !draft.weeklyWa.enabled}
+                                      disabled={sendingUnit === unit}
                                       onClick={() => void handleDirectSendUnitWa(unit)}
                                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B3FC7] hover:bg-[#762EAA] disabled:opacity-60 text-white px-3 py-1.5 text-[11px] font-bold transition-colors cursor-pointer"
                                     >
@@ -2029,112 +2068,34 @@ export const HcScheduleSettingsTab: React.FC<HcScheduleSettingsTabProps> = ({
             </tbody>
           </table>
         </div>
-      </section>
 
-      {/* Section 3: Main Event Schedule (5 Milestones) */}
-      <section className="rounded-2xl border border-[#E8E1EF] bg-white p-5 shadow-2xs space-y-4">
-        <div className="flex items-center gap-2.5">
-          <Calendar className="h-5 w-5 text-[#4B1C75]" />
-          <div>
-            <h3 className="text-[15px] font-extrabold text-[#241B2B]">
-              Agenda Utama Konvensi AICON {draft.conventionYear}
-            </h3>
-            <p className="text-[11.5px] text-[#756B7D]">
-              Ditampilkan pada timeline di dashboard Komite HC maupun Komite Unit Usaha.
-            </p>
+        {/* Dedicated Partial Save Footer for PIC Unit Contacts */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-3 border-t border-slate-100">
+          <div className="text-xs font-medium text-slate-600">
+            {isContactsDirty ? (
+              <span className="text-[#4A1D7E] font-bold">
+                Ada perubahan daftar kontak WA PIC Unit yang belum disimpan.
+              </span>
+            ) : (
+              <span>Daftar kontak WA PIC Unit sudah tersimpan.</span>
+            )}
           </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-          {draft.mainEvents.map(ev => (
-            <div
-              key={ev.key}
-              className="rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] p-3.5 space-y-2.5"
-            >
-              <div>
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#8B3FC7]">
-                  Tahap {ev.index}
-                </div>
-                <div className="text-xs font-extrabold text-[#241B2B]">{ev.label}</div>
-                <div className="text-[10.5px] text-[#756B7D]">{ev.subtitle}</div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="block space-y-1">
-                  <span className="text-[10px] font-semibold text-[#756B7D]">Mulai</span>
-                  <input
-                    type="date"
-                    value={ev.startDate}
-                    onChange={e => updateMainEventField(ev.key, 'startDate', e.target.value)}
-                    className="w-full h-8 rounded-lg border border-[#DDC9EB] bg-white px-2 text-[11px] font-semibold text-[#241B2B]"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-[10px] font-semibold text-[#756B7D]">Selesai</span>
-                  <input
-                    type="date"
-                    value={ev.endDate}
-                    onChange={e => updateMainEventField(ev.key, 'endDate', e.target.value)}
-                    className="w-full h-8 rounded-lg border border-[#DDC9EB] bg-white px-2 text-[11px] font-semibold text-[#241B2B]"
-                  />
-                </label>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Footer Actions */}
-      <div className="sticky bottom-3 z-10 rounded-2xl border border-[#DDC9EB] bg-white/95 backdrop-blur-xs px-4 py-3 shadow-md flex flex-wrap items-center justify-between gap-3">
-        <div className="text-xs font-semibold text-[#756B7D]">
-          {isDirty ? (
-            <span className="text-[#4B1C75] font-bold">
-              Ada perubahan yang belum disimpan.
-            </span>
-          ) : (
-            <span>Semua pengaturan jadwal sudah tersimpan.</span>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          {confirmReset ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="h-9 px-3.5 rounded-xl border border-[#E8E1EF] bg-white text-xs font-bold text-[#756B7D]"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleResetToDefault()}
-                disabled={saving}
-                className="h-9 px-3.5 rounded-xl bg-[#DC4C5A] hover:bg-[#BE123C] text-white text-xs font-bold"
-              >
-                Konfirmasi Reset
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmReset(true)}
-              disabled={saving}
-              className="h-9 px-3.5 rounded-xl border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] text-xs font-bold text-[#4B1C75] inline-flex items-center gap-1.5"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset Default</span>
-            </button>
-          )}
           <button
             type="button"
-            onClick={() => void handleSave()}
-            disabled={saving}
-            className="h-9 px-4 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs"
+            onClick={() => void handleSaveUnitContacts()}
+            disabled={savingContacts || !isContactsDirty}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#4A1D7E] hover:bg-[#3b1666] disabled:opacity-50 text-white px-5 py-2 text-xs font-bold shadow-xs transition-colors cursor-pointer"
           >
-            <Save className="h-3.5 w-3.5" />
-            <span>{saving ? 'Menyimpan...' : 'Simpan Jadwal & Notif WA'}</span>
+            {savingContacts ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Save className="h-3.5 w-3.5" />
+            )}
+            <span>{savingContacts ? 'Menyimpan...' : 'Simpan Kontak PIC'}</span>
           </button>
         </div>
-      </div>
+      </section>
+      )}
     </div>
   );
 };

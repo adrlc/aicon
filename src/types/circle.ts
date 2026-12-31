@@ -108,6 +108,7 @@ export interface CircleUser {
   circleName: string;
   picUnit?: string;
   lokasi?: string;
+  loginSessionId?: string;
 }
 
 export interface OrganizationStructure {

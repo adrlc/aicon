@@ -31,10 +31,10 @@ export const QccDetailPage: React.FC<QccDetailPageProps> = ({
 
   const journeyStages = [
     { num: '01', title: 'Registrasi' },
-    { num: '02', title: 'Penyusunan Risalah' },
-    { num: '03', title: 'Penjurian Tahap 1' },
+    { num: '02', title: 'Pengumpulan Risalah' },
+    { num: '03', title: 'Penyisihan' },
     { num: '04', title: 'Penjurian Final' },
-    { num: '05', title: 'Konvensi' },
+    { num: '05', title: 'Konvensi & Penghargaan / Awarding' },
   ];
 
   const atAGlanceItems = [

@@ -317,36 +317,6 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
           })}
         </nav>
 
-        {/* Convention Context Card */}
-        <div className="relative z-10 px-3.5 pb-3">
-          <div className="rounded-xl bg-[#3D155F]/85 border border-white/12 p-3.5 text-[11.5px] space-y-2">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/12">
-              <span className="font-semibold text-white/95">Convention Context</span>
-              <span className="rounded-full bg-[#16A36A] text-white px-2 py-0.5 text-[10px] font-bold leading-none">
-                Active
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-[#F1EAF8]/80">
-              <span>Convention</span>
-              <span className="font-bold text-white">AICON 2027</span>
-            </div>
-            <div className="flex items-center justify-between text-[#F1EAF8]/80">
-              <span>Circle ID</span>
-              <span className="font-mono font-bold text-white">{participation.circleId}</span>
-            </div>
-            <div className="flex items-center justify-between text-[#F1EAF8]/80">
-              <span>Participation</span>
-              <span className="font-mono font-bold text-white">{participation.participationId}</span>
-            </div>
-            <div className="flex items-center justify-between text-[#F1EAF8]/80">
-              <span>Registration Seq.</span>
-              <span className="font-mono font-bold text-white">
-                #{String(participation.registrationSequence || 1).padStart(2, '0')}
-              </span>
-            </div>
-          </div>
-        </div>
-
         {/* User Account Footer + Popover */}
         <div className="relative z-10 border-t border-white/12 px-3.5 py-3" ref={popoverRef}>
           {renderAccountPopover(false)}
@@ -377,7 +347,7 @@ export const CircleSidebar: React.FC<CircleSidebarProps> = ({
     <>
       {/* Desktop Persistent Sidebar */}
       <aside
-        className={`hidden lg:block shrink-0 sticky top-0 h-screen transition-all duration-200 z-30 ${
+        className={`hidden lg:block shrink-0 lg:h-full lg:overflow-y-auto transition-all duration-200 z-30 ${
           isCollapsed ? 'w-[72px]' : 'w-[256px]'
         }`}
       >

@@ -33,9 +33,200 @@ export interface GuidedTourNavLayout {
   rightLabel: 'Next' | 'Finish';
 }
 
+export const LOGIN_SESSION_ID_STORAGE_KEY = 'aicon_login_session_id';
+export const GUIDED_TOUR_SESSION_DISMISSED_PREFIX = 'aicon_guided_tour_session_dismissed:';
+
+let fallbackInMemoryLoginSessionId: string | null = null;
+const fallbackInMemoryDismissedKeys = new Set<string>();
+
+function getSafeSessionStorage(): Storage | null {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      return window.sessionStorage;
+    }
+    if (typeof globalThis !== 'undefined' && 'sessionStorage' in globalThis) {
+      const storage = (globalThis as unknown as { sessionStorage?: Storage }).sessionStorage;
+      if (storage) return storage;
+    }
+  } catch {
+    // Ignore restricted storage environments
+  }
+  return null;
+}
+
 /**
- * Determines whether First-Time Guided Tour should auto-start based on persistent status.
- * Not Started and In Progress both start from Step 1; Skipped and Completed never auto-open.
+ * Generates a unique loginSessionId per login event.
+ */
+export function createLoginSessionId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+  } catch {
+    // Fallback below
+  }
+  return `login-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * Clears any active loginSessionId and per-session Guided Tour dismissal markers.
+ * Must be called on logout and before establishing a new login session.
+ */
+export function clearLoginSessionTourState(): void {
+  fallbackInMemoryLoginSessionId = null;
+  fallbackInMemoryDismissedKeys.clear();
+
+  const storage = getSafeSessionStorage();
+  if (!storage) return;
+
+  try {
+    storage.removeItem(LOGIN_SESSION_ID_STORAGE_KEY);
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (key && key.startsWith(GUIDED_TOUR_SESSION_DISMISSED_PREFIX)) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      storage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+/**
+ * Starts a brand-new login session: clears previous session tour markers and stores a new loginSessionId.
+ */
+export function startNewLoginSession(): string {
+  clearLoginSessionTourState();
+  const nextId = createLoginSessionId();
+  fallbackInMemoryLoginSessionId = nextId;
+
+  const storage = getSafeSessionStorage();
+  if (storage) {
+    try {
+      storage.setItem(LOGIN_SESSION_ID_STORAGE_KEY, nextId);
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+  return nextId;
+}
+
+/**
+ * Returns the active loginSessionId (preserving it across page reloads within the same login session),
+ * or initializes one if none exists yet.
+ */
+export function getOrCreateLoginSessionId(preferredSessionId?: string | null): string {
+  const preferred = String(preferredSessionId || '').trim();
+  if (preferred) {
+    fallbackInMemoryLoginSessionId = preferred;
+    const storage = getSafeSessionStorage();
+    if (storage) {
+      try {
+        if (storage.getItem(LOGIN_SESSION_ID_STORAGE_KEY) !== preferred) {
+          storage.setItem(LOGIN_SESSION_ID_STORAGE_KEY, preferred);
+        }
+      } catch {
+        // Ignore
+      }
+    }
+    return preferred;
+  }
+
+  const storage = getSafeSessionStorage();
+  if (storage) {
+    try {
+      const existing = String(storage.getItem(LOGIN_SESSION_ID_STORAGE_KEY) || '').trim();
+      if (existing) {
+        fallbackInMemoryLoginSessionId = existing;
+        return existing;
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  if (fallbackInMemoryLoginSessionId) {
+    return fallbackInMemoryLoginSessionId;
+  }
+
+  const created = createLoginSessionId();
+  fallbackInMemoryLoginSessionId = created;
+  if (storage) {
+    try {
+      storage.setItem(LOGIN_SESSION_ID_STORAGE_KEY, created);
+    } catch {
+      // Ignore
+    }
+  }
+  return created;
+}
+
+export interface GuidedTourSessionKeyParams {
+  loginSessionId: string;
+  userIdentity: string;
+  workspaceId: string;
+  tourVersion: string;
+}
+
+export function buildGuidedTourSessionDismissKey(params: GuidedTourSessionKeyParams): string {
+  return `${GUIDED_TOUR_SESSION_DISMISSED_PREFIX}${params.loginSessionId}:${params.userIdentity}:${params.workspaceId}:${params.tourVersion}`;
+}
+
+export function isGuidedTourDismissedInSession(params: GuidedTourSessionKeyParams): boolean {
+  const key = buildGuidedTourSessionDismissKey(params);
+  const storage = getSafeSessionStorage();
+  if (storage) {
+    try {
+      if (storage.getItem(key) !== null) {
+        return true;
+      }
+    } catch {
+      // Fall back to in-memory set
+    }
+  }
+  return fallbackInMemoryDismissedKeys.has(key);
+}
+
+export function markGuidedTourDismissedInSession(
+  params: GuidedTourSessionKeyParams & { action: 'skip' | 'finish' }
+): void {
+  const key = buildGuidedTourSessionDismissKey(params);
+  fallbackInMemoryDismissedKeys.add(key);
+
+  const storage = getSafeSessionStorage();
+  if (storage) {
+    try {
+      storage.setItem(
+        key,
+        JSON.stringify({
+          action: params.action,
+          dismissedAt: new Date().toISOString()
+        })
+      );
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+}
+
+/**
+ * Determines whether the Guided Tour should auto-open for the current login session.
+ * Policy: Always auto-open once per loginSessionId + user + workspace + tourVersion,
+ * regardless of historical Skipped/Completed status from previous logins.
+ */
+export function shouldAutoOpenGuidedTourForSession(params: GuidedTourSessionKeyParams): boolean {
+  if (!params.loginSessionId || !params.userIdentity || !params.workspaceId) {
+    return false;
+  }
+  return !isGuidedTourDismissedInSession(params);
+}
+
+/**
+ * Legacy helper retained for compatibility with backend status enum utilities.
  */
 export function shouldAutoOpenFirstTimeTour(status: GuidedTourStatus): boolean {
   return status === 'Not Started' || status === 'In Progress';

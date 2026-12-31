@@ -11,6 +11,10 @@ import { Window } from 'happy-dom';
 import React, { StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { WorkspaceGuidedTour } from '../src/components/common/WorkspaceGuidedTour.tsx';
+import {
+  clearLoginSessionTourState,
+  startNewLoginSession
+} from '../src/components/common/guidedTourUtils.ts';
 import { clearWorkspaceSessionToken } from '../src/services/guidedTourService.ts';
 import { GUIDED_TOUR_CONFIGS } from '../src/config/guidedTourConfig.ts';
 import type { CircleUser } from '../src/types/circle.ts';
@@ -492,6 +496,65 @@ async function run() {
           root.unmount();
           await new Promise(r => setTimeout(r, 50));
         }
+      }
+    });
+
+    // TEST 8: Per-Login-Session policy — re-opens after logout + re-login even when previously Skipped/Completed
+    await test('Test 8 — Per-Login-Session: Re-opens from Step 1 on new loginSessionId after logout even when previously Completed/Skipped', async () => {
+      setViewportSize(1440, 900);
+      mountCircleNavTargets(navHost, { width: 1440, height: 900 });
+
+      // Simulate logout + fresh login for finishCircleUser (already Completed in Test 5)
+      clearWorkspaceSessionToken();
+      clearLoginSessionTourState();
+      const newSessionId = startNewLoginSession();
+      const reLoggedInUser: CircleUser = {
+        ...finishCircleUser,
+        loginSessionId: newSessionId
+      };
+
+      const rootReLogin = mountTourInStrictMode(reLoggedInUser);
+      try {
+        await waitForCondition(() => Boolean(getDialog()), 4000, 're-login tour dialog');
+        const dialogText = getDialog()!.textContent || '';
+        assert.ok(dialogText.includes('1 / 5'), `Expected Step 1 / 5 on re-login, got: ${dialogText}`);
+
+        // Skip in this new session
+        const skipBtn = getDialogButtons().find(b => b.textContent?.trim() === 'Skip');
+        assert.ok(skipBtn, 'Expected Skip button on Step 1');
+        skipBtn.click();
+        await waitForCondition(() => !getDialog(), 2000, 'tour close on Skip');
+      } finally {
+        rootReLogin.unmount();
+        await new Promise(r => setTimeout(r, 50));
+      }
+
+      // Same loginSessionId remount (simulating F5 reload or tab navigation): MUST stay closed
+      const rootSameSession = mountTourInStrictMode(reLoggedInUser);
+      try {
+        await new Promise(r => setTimeout(r, 350));
+        assert.equal(getDialog(), null, 'Tour must remain closed within the same loginSessionId');
+      } finally {
+        rootSameSession.unmount();
+        await new Promise(r => setTimeout(r, 50));
+      }
+
+      // Logout + login again -> brand new loginSessionId -> MUST open again from 1 / 5
+      clearWorkspaceSessionToken();
+      clearLoginSessionTourState();
+      const thirdSessionId = startNewLoginSession();
+      const thirdLoginUser: CircleUser = {
+        ...finishCircleUser,
+        loginSessionId: thirdSessionId
+      };
+      const rootThirdLogin = mountTourInStrictMode(thirdLoginUser);
+      try {
+        await waitForCondition(() => Boolean(getDialog()), 4000, 'third-login tour dialog');
+        const dialogText = getDialog()!.textContent || '';
+        assert.ok(dialogText.includes('1 / 5'), `Expected Step 1 / 5 on third login, got: ${dialogText}`);
+      } finally {
+        rootThirdLogin.unmount();
+        await new Promise(r => setTimeout(r, 50));
       }
     });
   } finally {

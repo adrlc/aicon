@@ -76,17 +76,17 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
   const journeyStages = [
     {
       num: '01',
-      title: 'Registration',
+      title: 'Registrasi',
       detail: 'Daftarkan Project.',
     },
     {
       num: '02',
-      title: 'Improvement Documentation',
+      title: 'Pengumpulan Risalah',
       detail: 'Susun improvement menggunakan metode program masing-masing.',
     },
     {
       num: '03',
-      title: 'Penjurian Tahap 1',
+      title: 'Penyisihan',
     },
     {
       num: '04',
@@ -94,7 +94,7 @@ export const QcpDetailPage: React.FC<QcpDetailPageProps> = ({
     },
     {
       num: '05',
-      title: 'AICON Convention',
+      title: 'Konvensi & Penghargaan / Awarding',
     },
   ];
 

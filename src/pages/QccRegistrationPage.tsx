@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -29,8 +29,7 @@ import {
   FileCheck2,
   Eye,
   EyeOff,
-  Copy,
-  MessageSquare
+  Copy
 } from 'lucide-react';
 import { AiconLogo } from '../components/AiconLogo';
 import { Employee, OrganizationStructure, QccPeriodConfig } from '../types/circle';
@@ -46,13 +45,22 @@ import {
 } from '../components/circle/EmployeeSearchModal';
 import { useToast } from '../components/common/Toast';
 import { UbeLoadingState } from '../components/common/UbeLoadingState';
-import { buildWaMeUrl } from '../components/committee/circleHealthUtils';
 import {
   gasGetOrganization,
-  gasListRegisteredCircleNames,
   gasRegisterCircle,
+  getEmployeeDirectoryCached,
   isGasBackendConfigured
 } from '../services/gasApi';
+import { formatIsoDateId } from '../components/committee/circleHealthUtils';
+import {
+  loadHcQccSettings,
+  readLocalHcSettings
+} from '../services/hcSettingsService';
+import {
+  resolveActiveRegistrationPeriod,
+  sanitizeCircleDisplayName,
+  type HcQccSettings
+} from '../types/hcSettings';
 
 interface QccRegistrationPageProps {
   onBackToWebsite: () => void;
@@ -65,25 +73,53 @@ interface QccRegistrationPageProps {
   }) => void;
 }
 
-const REGISTRATION_DRAFT_STORAGE_KEY = 'aicon_qcc_registration_draft_v1';
-
 interface SavedDraft {
   id: string;
   savedAt: string;
   circleName: string;
   circlePassword: string;
-  circlePasswordConfirm?: string;
-  selectedPeriode?: 'Periode 1' | 'Periode 2';
   selectedDivisi: string;
   selectedSubDivisi: string;
   selectedDepartemen: string;
-  currentStage?: RegistrationStage;
   periodConfig: QccPeriodConfig;
   leader: Employee | null;
   facilitator: Employee | null;
   members: Employee[];
   contactEmail: string;
   contactPhone: string;
+}
+
+const REGISTRATION_DRAFT_STORAGE_KEY = 'aicon_circle_registration_draft_v1';
+
+interface PersistedRegistrationDraft {
+  periodCode: string;
+  currentStep: RegistrationStage;
+  circleName: string;
+  selectedDivisi: string;
+  selectedSubDivisi: string;
+  selectedDepartemen: string;
+  leader: Employee | null;
+  facilitator: Employee | null;
+  members: Employee[];
+  contactEmail: string;
+  contactPhone: string;
+  savedAt: string;
+}
+
+function formatWibTimeHm(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).format(d);
+  } catch {
+    return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  }
 }
 
 type RegistrationStage = 1 | 2 | 3;
@@ -118,15 +154,43 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [circlePasswordConfirm, setCirclePasswordConfirm] = useState('');
   const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
-  const [selectedPeriode, setSelectedPeriode] = useState<'Periode 1' | 'Periode 2'>('Periode 1');
   const [selectedDivisi, setSelectedDivisi] = useState('');
   const [selectedSubDivisi, setSelectedSubDivisi] = useState('');
   const [selectedDepartemen, setSelectedDepartemen] = useState('');
 
-  // Active QCC Period (Configured by System - Read-Only)
-  const [activePeriod] = useState<QccPeriodConfig>(ACTIVE_QCC_PERIOD);
+  // Active QCC Period (Automatically resolved from Committee HC Schedule)
+  const [hcSettings, setHcSettings] = useState<HcQccSettings>(() => readLocalHcSettings());
+  const [isLoadingSchedule, setIsLoadingSchedule] = useState<boolean>(true);
   // Prototype simulation flag to test draft retention & closed period behavior
   const [simulateClosedPeriod, setSimulateClosedPeriod] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsLoadingSchedule(true);
+    void loadHcQccSettings()
+      .then(({ settings }) => {
+        if (!cancelled) {
+          setHcSettings(settings);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingSchedule(false);
+        }
+      });
+
+    const handleSettingsUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<HcQccSettings>).detail;
+      if (detail && !cancelled) {
+        setHcSettings(detail);
+      }
+    };
+    window.addEventListener('aicon:hc-settings-updated', handleSettingsUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('aicon:hc-settings-updated', handleSettingsUpdated);
+    };
+  }, []);
 
   // --- Stage 2: Susunan Personel ---
   // Circle Leader (Sub Seksi guideline, counted in headcount [1])
@@ -147,7 +211,9 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [attemptedStage1Submit, setAttemptedStage1Submit] = useState(false);
   const [attemptedStage2Submit, setAttemptedStage2Submit] = useState(false);
-  const [, setSavedDraft] = useState<SavedDraft | null>(null);
+  const [draftSavedAtIso, setDraftSavedAtIso] = useState<string | null>(null);
+  const [restoredDraftAtIso, setRestoredDraftAtIso] = useState<string | null>(null);
+  const hasRestoredDraftRef = useRef(false);
   const [isRegisteredSuccess, setIsRegisteredSuccess] = useState(false);
   const [registeredSummary, setRegisteredSummary] = useState<{
     circleId: string;
@@ -160,10 +226,6 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
     facilitatorPassword: string;
     facilitatorDept?: string;
     facilitatorPosition?: string;
-    facilitatorPhone?: string;
-    facilitatorWaSent?: boolean;
-    facilitatorWaProvider?: string;
-    facilitatorWaError?: string;
     timestamp: string;
   } | null>(null);
   const [showRegisteredCirclePassword, setShowRegisteredCirclePassword] = useState(false);
@@ -192,43 +254,110 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
   // Role Assignment Conflict Confirmation Modal
   const [pendingRoleConflict, setPendingRoleConflict] = useState<PendingRoleConflict | null>(null);
 
-  // Effective period follows the selected Periode QCC and prototype simulation
-  const effectivePeriod = useMemo<QccPeriodConfig>(() => {
-    const periodNum = selectedPeriode === 'Periode 2' ? '2' : '1';
-    return {
-      ...activePeriod,
-      periodId: `QCC-${activePeriod.seasonYear}-P${periodNum}`,
-      periodName: `QCC ${activePeriod.seasonYear} · ${selectedPeriode}`,
-      status: simulateClosedPeriod ? 'CLOSED' : activePeriod.status
-    };
-  }, [activePeriod, selectedPeriode, simulateClosedPeriod]);
+  // Single active registration period automatically resolved from Committee HC schedule
+  const registrationSchedule = useMemo(
+    () => resolveActiveRegistrationPeriod(hcSettings),
+    [hcSettings]
+  );
 
-  // Load real Divisi -> Sub Divisi -> Departemen hierarchy & registered circle names from Google Sheets
+  const isRegistrationOpen =
+    !isLoadingSchedule &&
+    !simulateClosedPeriod &&
+    registrationSchedule.status === 'OPEN' &&
+    Boolean(registrationSchedule.activePeriod);
+
+  // Auto-restore persisted localStorage draft once active period finishes loading
+  useEffect(() => {
+    if (isLoadingSchedule || hasRestoredDraftRef.current) return;
+    hasRestoredDraftRef.current = true;
+
+    try {
+      const raw = localStorage.getItem(REGISTRATION_DRAFT_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<PersistedRegistrationDraft>;
+      const activeCode = registrationSchedule.activePeriod?.periodCode || '';
+
+      // If active period changed, auto-clear stale draft from previous period
+      if (activeCode && parsed.periodCode && parsed.periodCode !== activeCode) {
+        localStorage.removeItem(REGISTRATION_DRAFT_STORAGE_KEY);
+        return;
+      }
+
+      // Only restore when registration is OPEN and periodCode matches
+      if (
+        !isRegistrationOpen ||
+        !activeCode ||
+        parsed.periodCode !== activeCode
+      ) {
+        return;
+      }
+
+      if (typeof parsed.circleName === 'string') setCircleName(parsed.circleName);
+      if (typeof parsed.selectedDivisi === 'string') setSelectedDivisi(parsed.selectedDivisi);
+      if (typeof parsed.selectedSubDivisi === 'string') setSelectedSubDivisi(parsed.selectedSubDivisi);
+      if (typeof parsed.selectedDepartemen === 'string') setSelectedDepartemen(parsed.selectedDepartemen);
+      if (parsed.leader) setLeader(parsed.leader);
+      if (parsed.facilitator) setFacilitator(parsed.facilitator);
+      if (Array.isArray(parsed.members)) setMembers(parsed.members);
+      if (typeof parsed.contactEmail === 'string') setContactEmail(parsed.contactEmail);
+      if (typeof parsed.contactPhone === 'string') setContactPhone(parsed.contactPhone);
+      if (parsed.currentStep === 1 || parsed.currentStep === 2 || parsed.currentStep === 3) {
+        setCurrentStage(parsed.currentStep);
+      }
+
+      const savedIso = typeof parsed.savedAt === 'string' ? parsed.savedAt : new Date().toISOString();
+      setDraftSavedAtIso(savedIso);
+      setRestoredDraftAtIso(savedIso);
+    } catch {
+      try {
+        localStorage.removeItem(REGISTRATION_DRAFT_STORAGE_KEY);
+      } catch {
+        // Ignore
+      }
+    }
+  }, [isLoadingSchedule, isRegistrationOpen, registrationSchedule.activePeriod]);
+
+  const effectivePeriod = useMemo<QccPeriodConfig>(() => {
+    const activeWin = registrationSchedule.activePeriod;
+    const isOpen = !simulateClosedPeriod && registrationSchedule.status === 'OPEN' && Boolean(activeWin);
+    return {
+      ...ACTIVE_QCC_PERIOD,
+      seasonYear: registrationSchedule.seasonYear,
+      periodId: isOpen && activeWin ? activeWin.periodCode : `QCC-${registrationSchedule.seasonYear}-CLOSED`,
+      periodName:
+        isOpen && activeWin
+          ? activeWin.periodLabel
+          : `Registrasi QCC ${registrationSchedule.seasonYear} Ditutup`,
+      status: isOpen ? 'OPEN' : 'CLOSED'
+    };
+  }, [registrationSchedule, simulateClosedPeriod]);
+
+  // Load real Divisi -> Sub Divisi -> Departemen hierarchy from Personal Profile when Google Sheets is connected
   const [organizationList, setOrganizationList] = useState<OrganizationStructure[]>(MASTER_ORGANIZATION);
   const [isLoadingOrg, setIsLoadingOrg] = useState<boolean>(false);
-  const [registeredCircleNames, setRegisteredCircleNames] = useState<string[]>([]);
 
   useEffect(() => {
     if (!isGasBackendConfigured()) return;
     let cancelled = false;
     setIsLoadingOrg(true);
-    void Promise.all([
-      gasGetOrganization(),
-      gasListRegisteredCircleNames()
-    ]).then(([orgRes, namesRes]) => {
+    void gasGetOrganization().then(res => {
       if (cancelled) return;
       setIsLoadingOrg(false);
-      if (orgRes.ok && orgRes.data?.organization && orgRes.data.organization.length > 0) {
-        setOrganizationList(orgRes.data.organization);
-      }
-      if (namesRes.ok && Array.isArray(namesRes.data?.names)) {
-        setRegisteredCircleNames(namesRes.data.names);
+      if (res.ok && res.data?.organization && res.data.organization.length > 0) {
+        setOrganizationList(res.data.organization);
       }
     });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // Background prefetch of Personal Profile directory when entering Stage 2 (fetch-once cached)
+  useEffect(() => {
+    if (currentStage === 2 && isGasBackendConfigured()) {
+      void getEmployeeDirectoryCached();
+    }
+  }, [currentStage]);
 
   // Cascading options derived from live Personal Profile (or MASTER_ORGANIZATION fallback)
   const currentDivObj = organizationList.find(d => d.divisi === selectedDivisi);
@@ -240,24 +369,13 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
   const additionalMembersCount = members.length;
   const totalCircleHeadcount = (leader ? 1 : 0) + members.length;
 
-  // Real-time Circle Name Uniqueness validation against live Google Sheets records & season records
+  // Real-time Circle Name Uniqueness validation against season records (active, archived, and cancelled)
   const circleNameCheck = useMemo(() => {
-    const trimmed = circleName.trim();
-    if (!trimmed) {
+    if (!circleName.trim()) {
       return { isAvailable: false, reason: 'Nama Circle wajib diisi.' };
     }
-    const normalizedInput = trimmed.toLowerCase().replace(/\s+/g, ' ');
-    const matchedLiveName = registeredCircleNames.find(
-      existing => existing.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedInput
-    );
-    if (matchedLiveName) {
-      return {
-        isAvailable: false,
-        reason: `Nama Circle "${trimmed}" sudah terdaftar. Silakan gunakan nama Circle yang berbeda.`
-      };
-    }
     return checkCircleNameAvailability(circleName, effectivePeriod.seasonYear);
-  }, [circleName, effectivePeriod.seasonYear, registeredCircleNames]);
+  }, [circleName, effectivePeriod.seasonYear]);
 
   // Check if any employees are currently selected
   const hasSelectedEmployees = Boolean(leader || facilitator || members.length > 0);
@@ -409,49 +527,6 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
     setSearchTarget(null);
   };
 
-  // Multi-select Member Handler (allow picking multiple members up to 11 additional / 12 total)
-  const handleSelectMultipleMembers = (selectedList: Employee[]) => {
-    if (!selectedList || selectedList.length === 0) return;
-
-    const remainingSlots = Math.max(0, 11 - members.length);
-    if (remainingSlots <= 0) {
-      showToast(
-        'Batas maksimum anggota tambahan adalah 11 orang (Total Circle maksimal 12 termasuk Leader).',
-        'warning'
-      );
-      setSearchTarget(null);
-      return;
-    }
-
-    const existingIds = new Set<string>(members.map(m => m.employeeId));
-    if (leader) existingIds.add(leader.employeeId);
-    if (facilitator) existingIds.add(facilitator.employeeId);
-
-    const validNewMembers: Employee[] = [];
-    for (const emp of selectedList) {
-      if (validNewMembers.length >= remainingSlots) break;
-      if (existingIds.has(emp.employeeId)) continue;
-      if (
-        selectedDepartemen &&
-        emp.departemen.trim().toLowerCase() !== selectedDepartemen.trim().toLowerCase()
-      ) {
-        continue;
-      }
-      existingIds.add(emp.employeeId);
-      validNewMembers.push(emp);
-    }
-
-    if (validNewMembers.length === 0) {
-      showToast('Tidak ada anggota baru yang dapat ditambahkan.', 'info');
-      setSearchTarget(null);
-      return;
-    }
-
-    setMembers(prev => [...prev, ...validNewMembers]);
-    showToast(`${validNewMembers.length} anggota berhasil ditambahkan ke Circle.`, 'success');
-    setSearchTarget(null);
-  };
-
   // Conflict Modal Confirmation Handlers
   const handleConfirmRoleConflict = () => {
     if (!pendingRoleConflict) return;
@@ -480,77 +555,117 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
     }
   };
 
-  // Restore saved draft from localStorage on mount so refreshing the page never loses draft data
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(REGISTRATION_DRAFT_STORAGE_KEY);
-      if (!raw) return;
-      const draft = JSON.parse(raw) as Partial<SavedDraft>;
-      if (!draft || typeof draft !== 'object') return;
-      if (typeof draft.circleName === 'string') setCircleName(draft.circleName);
-      if (typeof draft.circlePassword === 'string') {
-        setCirclePassword(draft.circlePassword);
-        setCirclePasswordConfirm(
-          typeof draft.circlePasswordConfirm === 'string'
-            ? draft.circlePasswordConfirm
-            : draft.circlePassword
-        );
-      }
-      if (draft.selectedPeriode === 'Periode 1' || draft.selectedPeriode === 'Periode 2') {
-        setSelectedPeriode(draft.selectedPeriode);
-      }
-      if (typeof draft.selectedDivisi === 'string') setSelectedDivisi(draft.selectedDivisi);
-      if (typeof draft.selectedSubDivisi === 'string') setSelectedSubDivisi(draft.selectedSubDivisi);
-      if (typeof draft.selectedDepartemen === 'string') setSelectedDepartemen(draft.selectedDepartemen);
-      if (draft.leader) setLeader(draft.leader);
-      if (draft.facilitator) setFacilitator(draft.facilitator);
-      if (Array.isArray(draft.members)) setMembers(draft.members);
-      if (typeof draft.contactPhone === 'string') setContactPhone(draft.contactPhone);
-      if (draft.currentStage === 1 || draft.currentStage === 2 || draft.currentStage === 3) {
-        setCurrentStage(draft.currentStage);
-      }
-      setSavedDraft(draft as SavedDraft);
-      showToast(
-        `Draft pendaftaran tersimpan${draft.savedAt ? ` (${draft.savedAt})` : ''} berhasil dipulihkan.`,
-        'info'
-      );
-    } catch {
-      // Ignore malformed draft
+  // Multi-select batch member addition (from EmployeeSearchModal checkboxes)
+  const handleSelectMultipleMembers = (selectedList: Employee[]) => {
+    if (!selectedList || selectedList.length === 0) {
+      setSearchTarget(null);
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
-  // Draft Preservation & Saving Handler (persisted in localStorage)
+    const existingIds = new Set<string>(members.map(m => m.employeeId));
+    const existingNips = new Set<string>(
+      members.map(m => String(m.nip || '').trim()).filter(Boolean)
+    );
+    if (leader) {
+      existingIds.add(leader.employeeId);
+      if (leader.nip) existingNips.add(String(leader.nip).trim());
+    }
+    if (facilitator) {
+      existingIds.add(facilitator.employeeId);
+      if (facilitator.nip) existingNips.add(String(facilitator.nip).trim());
+    }
+
+    const maxAdditionalAllowed = Math.max(0, 12 - (leader ? 1 : 0));
+    const remainingSlots = Math.max(0, maxAdditionalAllowed - members.length);
+
+    const toAdd: Employee[] = [];
+    for (const emp of selectedList) {
+      if (toAdd.length >= remainingSlots) break;
+      const nipClean = String(emp.nip || '').trim();
+      if (existingIds.has(emp.employeeId) || (nipClean && existingNips.has(nipClean))) {
+        continue;
+      }
+      if (
+        selectedDepartemen &&
+        emp.departemen.trim().toLowerCase() !== selectedDepartemen.trim().toLowerCase()
+      ) {
+        continue;
+      }
+      existingIds.add(emp.employeeId);
+      if (nipClean) existingNips.add(nipClean);
+      toAdd.push(emp);
+    }
+
+    if (toAdd.length > 0) {
+      setMembers(prev => [...prev, ...toAdd]);
+      showToast(`${toAdd.length} anggota berhasil ditambahkan.`, 'success', 4000);
+    } else if (remainingSlots === 0) {
+      showToast('Total anggota Circle sudah mencapai batas maksimal 12 orang.', 'warning', 4000);
+    }
+    setSearchTarget(null);
+  };
+
+  // Clear persisted registration draft & reset form
+  const clearPersistedDraftOnly = () => {
+    try {
+      localStorage.removeItem(REGISTRATION_DRAFT_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+    setDraftSavedAtIso(null);
+    setRestoredDraftAtIso(null);
+  };
+
+  const handleClearDraft = () => {
+    clearPersistedDraftOnly();
+    setCircleName('');
+    setCirclePassword('');
+    setCirclePasswordConfirm('');
+    setSelectedDivisi('');
+    setSelectedSubDivisi('');
+    setSelectedDepartemen('');
+    setLeader(null);
+    setFacilitator(null);
+    setMembers([]);
+    setContactEmail('');
+    setContactPhone('');
+    setAttemptedStage1Submit(false);
+    setAttemptedStage2Submit(false);
+    setCurrentStage(1);
+    showToast('Draft registrasi berhasil dihapus dan formulir direset.', 'info', 4000);
+  };
+
+  // Draft Preservation & Saving Handler (localStorage, NEVER stores password)
   const handleSaveDraft = () => {
-    const draftData: SavedDraft = {
-      id: `DRAFT-${Date.now()}`,
-      savedAt: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+    const activeCode =
+      registrationSchedule.activePeriod?.periodCode || effectivePeriod.periodId;
+    const savedIso = new Date().toISOString();
+    const draftPayload: PersistedRegistrationDraft = {
+      periodCode: activeCode,
+      currentStep: currentStage,
       circleName,
-      circlePassword,
-      circlePasswordConfirm,
-      selectedPeriode,
       selectedDivisi,
       selectedSubDivisi,
       selectedDepartemen,
-      currentStage,
-      periodConfig: effectivePeriod,
       leader,
       facilitator,
       members,
       contactEmail,
-      contactPhone
+      contactPhone,
+      savedAt: savedIso
     };
 
     try {
-      localStorage.setItem(REGISTRATION_DRAFT_STORAGE_KEY, JSON.stringify(draftData));
+      localStorage.setItem(REGISTRATION_DRAFT_STORAGE_KEY, JSON.stringify(draftPayload));
+      setDraftSavedAtIso(savedIso);
+      showToast(
+        'Draft registrasi berhasil disimpan. Data akan tetap aman saat halaman di-refresh.',
+        'success',
+        4000
+      );
     } catch {
-      // Ignore storage quota errors
+      showToast('Gagal menyimpan draft registrasi ke penyimpanan browser.', 'error', 4000);
     }
-    setSavedDraft(draftData);
-    showToast(
-      `Draft tersimpan di browser pukul ${draftData.savedAt}. Data tetap aman meski halaman di-refresh.`,
-      'success'
-    );
   };
 
   // --- Stage 1 Validation ---
@@ -585,8 +700,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       errors.push('Departemen wajib dipilih.');
     }
 
-    if (effectivePeriod.status !== 'OPEN') {
-      errors.push(`Periode pendaftaran "${effectivePeriod.periodName}" saat ini ditutup (CLOSED). Pendaftaran tidak dapat dilanjutkan.`);
+    if (!isRegistrationOpen) {
+      showToast('Registrasi saat ini sedang ditutup sesuai jadwal program.', 'warning', 4000);
+      window.scrollTo({ top: 120, behavior: 'smooth' });
+      return false;
     }
 
     if (errors.length > 0) {
@@ -625,16 +742,16 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
       errors.push(`Karyawan ${misaligned.namaLengkap} tidak selaras dengan Departemen "${selectedDepartemen}". Semua personel harus berasal dari departemen yang sama.`);
     }
 
-    // Membership count validation: Min 2, Max 11 additional members
-    if (members.length < 2) {
-      errors.push(`Jumlah anggota Circle kurang (${members.length} anggota). Minimal disyaratkan 2 anggota tambahan.`);
+    // Membership count validation: Total Circle 2 - 12 (1 Leader + 1..11 Anggota)
+    if (members.length < 1) {
+      errors.push('Minimal pilih 1 anggota tambahan agar total personel Circle minimal 2 orang.');
     } else if (members.length > 11) {
       errors.push(`Jumlah anggota Circle melebihi batas (${members.length} anggota). Maksimal 11 anggota tambahan.`);
     }
 
-    // Total Circle Headcount: 3 - 12 (Leader + Members)
-    if (totalCircleHeadcount < 3 || totalCircleHeadcount > 12) {
-      errors.push(`Total anggota Circle harus berada dalam rentang 3 s/d 12 orang (Saat ini: ${totalCircleHeadcount} orang).`);
+    // Total Circle Headcount: 2 - 12 (Leader + Members)
+    if (totalCircleHeadcount < 2 || totalCircleHeadcount > 12) {
+      errors.push(`Total anggota Circle harus berada dalam rentang 2 s/d 12 orang (Saat ini: ${totalCircleHeadcount} orang).`);
     }
 
     // Contact info validation (Facilitator WhatsApp / Phone only; Email removed)
@@ -694,6 +811,12 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
 
     if (isSubmitting) return;
 
+    if (!isRegistrationOpen || !registrationSchedule.activePeriod) {
+      showToast('Registrasi saat ini sedang ditutup sesuai jadwal program.', 'warning', 4000);
+      window.scrollTo({ top: 120, behavior: 'smooth' });
+      return;
+    }
+
     if (!validateStage1() || !validateStage2()) {
       window.scrollTo({ top: 150, behavior: 'smooth' });
       return;
@@ -701,28 +824,23 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
 
     setIsSubmitting(true);
 
+    const cleanCircleName = sanitizeCircleDisplayName(circleName);
+    const activePeriodeLabel = registrationSchedule.activePeriod.periode;
+
     // Jika terhubung ke Google Sheets Backend, simpan pendaftaran nyata ke Spreadsheet
-    // & kirim info otomatis ke WhatsApp Facilitator via Fonnte / WA Gateway di backend (tanpa popup)
     if (isGasBackendConfigured() && leader && facilitator) {
-      const slug = circleName
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '_')
-        .replace(/^_|_$/g, '');
-      const autoUsername = slug || `qcc_${Date.now().toString().slice(-4)}`;
       const regPassword = circlePassword.trim() || 'aicon2027';
 
       const res = await gasRegisterCircle({
-        circleName: circleName.trim(),
-        periode: selectedPeriode,
-        username: autoUsername,
+        circleName: cleanCircleName,
+        periode: activePeriodeLabel,
+        username: cleanCircleName,
         password: regPassword,
         divisi: selectedDivisi,
         subDivisi: selectedSubDivisi,
         departemen: selectedDepartemen,
         leaderEmployeeId: leader.employeeId,
         facilitatorEmployeeId: facilitator.employeeId,
-        facilitatorName: facilitator.namaLengkap || '',
         email: '',
         contactPhone: contactPhone.trim(),
         facilitatorPhone: contactPhone.trim(),
@@ -740,51 +858,36 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
         .replace(/^EMP-/i, '')
         .trim();
 
-      const summaryPayload = {
+      setShowRegisteredCirclePassword(false);
+      setShowRegisteredFacPassword(false);
+      setRegisteredSummary({
         circleId: res.data.circleId,
         participationId: res.data.participationId,
-        circleName: circleName.trim(),
-        circleUsername: res.data.username || autoUsername,
+        circleName: cleanCircleName,
+        circleUsername: res.data.username || cleanCircleName,
         circlePassword: regPassword,
         facilitatorName: facilitator.namaLengkap || '-',
         facilitatorUsername: res.data.facilitatorUsername || facFallbackNip || '-',
         facilitatorPassword: 'aicon2026',
         facilitatorDept: facilitator.departemen || '',
         facilitatorPosition: facilitator.jabatan || '',
-        facilitatorPhone: contactPhone.trim(),
-        facilitatorWaSent: Boolean(res.data.facilitatorWaSent),
-        facilitatorWaProvider: res.data.facilitatorWaProvider || 'fonnte',
-        facilitatorWaError: res.data.facilitatorWaError || '',
         timestamp: new Date().toLocaleTimeString('id-ID', {
           hour: '2-digit',
           minute: '2-digit',
           second: '2-digit'
         })
-      };
-
-      setShowRegisteredCirclePassword(false);
-      setShowRegisteredFacPassword(false);
-      setRegisteredSummary(summaryPayload);
-      setRegisteredCircleNames(prev => [...prev, circleName.trim()]);
-      try {
-        localStorage.removeItem(REGISTRATION_DRAFT_STORAGE_KEY);
-      } catch {
-        // Ignore
-      }
-      setSavedDraft(null);
+      });
+      clearPersistedDraftOnly();
       setIsRegisteredSuccess(true);
-
       showToast(
-        summaryPayload.facilitatorWaSent
-          ? `Pendaftaran tersimpan (${res.data.circleId}) & info akun otomatis terkirim ke WA Facilitator via Fonnte.`
-          : `Pendaftaran tersimpan (${res.data.circleId}). Auto-kirim Fonnte belum aktif; gunakan tombol "Kirim WA ke Facilitator" jika perlu.`,
+        `Pendaftaran berhasil disimpan ke Google Sheets! Circle ID: ${res.data.circleId}`,
         'success'
       );
       window.scrollTo({ top: 0, behavior: 'smooth' });
 
       if (onRegistrationComplete) {
         onRegistrationComplete({
-          circleName: circleName.trim(),
+          circleName: cleanCircleName,
           circleId: res.data.circleId,
           participationId: res.data.participationId,
           leader
@@ -796,52 +899,40 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
     setTimeout(() => {
       const generatedCircleId = `C${Math.floor(100 + Math.random() * 900)}`;
       const generatedParticipationId = `CP${Math.floor(10000 + Math.random() * 90000)}`;
-      const simSlug = circleName
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '_')
-        .replace(/^_|_$/g, '');
-      const simUsername = simSlug || `qcc_${Date.now().toString().slice(-4)}`;
       const simPassword = circlePassword.trim() || 'aicon2027';
       const simFacNip = String(facilitator?.nip || facilitator?.employeeId || '')
         .replace(/^EMP-/i, '')
         .trim();
 
-      const simSummaryPayload = {
+      setShowRegisteredCirclePassword(false);
+      setShowRegisteredFacPassword(false);
+      setRegisteredSummary({
         circleId: generatedCircleId,
         participationId: generatedParticipationId,
-        circleName: circleName.trim(),
-        circleUsername: simUsername,
+        circleName: cleanCircleName,
+        circleUsername: cleanCircleName,
         circlePassword: simPassword,
         facilitatorName: facilitator?.namaLengkap || '-',
         facilitatorUsername: simFacNip || '-',
         facilitatorPassword: 'aicon2026',
         facilitatorDept: facilitator?.departemen || '',
         facilitatorPosition: facilitator?.jabatan || '',
-        facilitatorPhone: contactPhone.trim(),
-        facilitatorWaSent: false,
-        facilitatorWaProvider: 'fonnte',
-        facilitatorWaError: 'Mode simulasi lokal',
         timestamp: new Date().toLocaleTimeString('id-ID', {
           hour: '2-digit',
           minute: '2-digit',
           second: '2-digit'
         })
-      };
+      });
 
-      setShowRegisteredCirclePassword(false);
-      setShowRegisteredFacPassword(false);
-      setRegisteredSummary(simSummaryPayload);
-
+      clearPersistedDraftOnly();
       setIsSubmitting(false);
       setIsRegisteredSuccess(true);
-
       showToast('Simulasi pendaftaran berhasil (mode lokal).', 'success');
       window.scrollTo({ top: 0, behavior: 'smooth' });
 
       if (onRegistrationComplete && leader) {
         onRegistrationComplete({
-          circleName: circleName.trim(),
+          circleName: cleanCircleName,
           circleId: generatedCircleId,
           participationId: generatedParticipationId,
           leader
@@ -1189,100 +1280,38 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           </div>
                         </div>
 
-                        {registeredSummary.facilitatorWaSent && (
-                          <div className="rounded-lg border border-[#BBF7D0] bg-[#E8F8F0] px-2.5 py-1.5 text-[11px] font-semibold text-[#15803D] flex items-center gap-1.5">
-                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                            <span>
-                              Info pendaftaran &amp; akun otomatis terkirim ke WhatsApp Facilitator (
-                              {registeredSummary.facilitatorPhone || '-'}) melalui Fonnte.
-                            </span>
-                          </div>
-                        )}
-
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                           <span className="text-[10.5px] text-[#756B7D]">
                             *Jika sudah pernah ganti password, gunakan password terbaru.
                           </span>
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const msg = [
-                                  `*[Info Pendaftaran QCC – AICON 2027]*`,
-                                  ``,
-                                  `Yth. Bapak/Ibu *${registeredSummary.facilitatorName}*,`,
-                                  `Anda telah didaftarkan sebagai *Facilitator* untuk Circle:`,
-                                  `• Nama Circle: *${registeredSummary.circleName}* (${registeredSummary.circleId})`,
-                                  `• Departemen: ${selectedDepartemen}`,
-                                  ``,
-                                  `Silakan masuk melalui menu *Login → Role: Facilitator* menggunakan akun:`,
-                                  `• Username / NIP: \`${registeredSummary.facilitatorUsername}\``,
-                                  `• Password Default: \`${registeredSummary.facilitatorPassword}\` _(gunakan password terbaru jika sudah pernah diubah)_`,
-                                  ``,
-                                  `Terima kasih atas bimbingannya.`
-                                ].join('\n');
-                                void handleCopyRegText('fac-wa-copy', msg, 'Pesan info Facilitator');
-                              }}
-                              title="Salin teks pesan info Facilitator"
-                              aria-label="Salin teks pesan info Facilitator"
-                              className="inline-flex items-center justify-center rounded-lg border border-[#DDC9EB] bg-white hover:bg-[#F1EAF8] text-[#4B1C75] px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer"
-                            >
-                              {copiedRegField === 'fac-wa-copy' ? (
-                                <Check className="h-3.5 w-3.5 text-[#16A36A]" />
-                              ) : (
-                                <Copy className="h-3.5 w-3.5" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const msg = [
-                                  `*[Info Pendaftaran QCC – AICON 2027]*`,
-                                  ``,
-                                  `Yth. Bapak/Ibu *${registeredSummary.facilitatorName}*,`,
-                                  `Anda telah didaftarkan sebagai *Facilitator* untuk Circle:`,
-                                  `• Nama Circle: *${registeredSummary.circleName}* (${registeredSummary.circleId})`,
-                                  `• Departemen: ${selectedDepartemen}`,
-                                  ``,
-                                  `Silakan masuk melalui menu *Login → Role: Facilitator* menggunakan akun:`,
-                                  `• Username / NIP: \`${registeredSummary.facilitatorUsername}\``,
-                                  `• Password Default: \`${registeredSummary.facilitatorPassword}\` _(gunakan password terbaru jika sudah pernah diubah)_`,
-                                  ``,
-                                  `Terima kasih atas bimbingannya.`
-                                ].join('\n');
-                                const targetPhone = String(
-                                  registeredSummary.facilitatorPhone || ''
-                                ).trim();
-                                if (navigator.clipboard && navigator.clipboard.writeText) {
-                                  navigator.clipboard.writeText(msg).catch(() => {});
-                                }
-                                const waUrl = buildWaMeUrl(targetPhone, msg);
-                                window.open(waUrl, '_blank', 'noopener,noreferrer');
-                                setCopiedRegField('fac-wa');
-                                showToast(
-                                  targetPhone
-                                    ? `Membuka WhatsApp langsung ke Facilitator (${targetPhone}).`
-                                    : 'Nomor WA Facilitator belum diisi. Membuka WhatsApp dengan pesan siap kirim (juga disalin ke clipboard).',
-                                  'success'
-                                );
-                                window.setTimeout(() => {
-                                  setCopiedRegField(prev => (prev === 'fac-wa' ? null : prev));
-                                }, 2400);
-                              }}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#4B1C75] hover:bg-[#3A145D] text-white px-3 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer"
-                            >
-                              {copiedRegField === 'fac-wa' ? (
-                                <Check className="h-3.5 w-3.5" />
-                              ) : (
-                                <MessageSquare className="h-3.5 w-3.5" />
-                              )}
-                              <span>
-                                {copiedRegField === 'fac-wa'
-                                  ? 'WA Dibuka'
-                                  : 'Kirim WA ke Facilitator'}
-                              </span>
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const msg = [
+                                `*[Info Pendaftaran QCC – AICON 2027]*`,
+                                ``,
+                                `Yth. Bapak/Ibu *${registeredSummary.facilitatorName}*,`,
+                                `Anda telah didaftarkan sebagai *Facilitator* untuk Circle:`,
+                                `• Nama Circle: *${registeredSummary.circleName}* (${registeredSummary.circleId})`,
+                                `• Departemen: ${selectedDepartemen}`,
+                                ``,
+                                `Silakan masuk melalui menu *Login → Role: Facilitator* menggunakan akun:`,
+                                `• Username / NIP: \`${registeredSummary.facilitatorUsername}\``,
+                                `• Password Default: \`${registeredSummary.facilitatorPassword}\` _(gunakan password terbaru jika sudah pernah diubah)_`,
+                                ``,
+                                `Terima kasih atas bimbingannya.`
+                              ].join('\n');
+                              void handleCopyRegText('fac-wa', msg, 'Pesan info Facilitator');
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#4B1C75] hover:bg-[#3A145D] text-white px-3 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer"
+                          >
+                            {copiedRegField === 'fac-wa' ? (
+                              <Check className="h-3.5 w-3.5" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                            <span>Salin Info ke Facilitator</span>
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -1595,6 +1624,39 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
               )}
 
               <form onSubmit={handleSubmit}>
+                {/* Restored Draft Info Bar (Purple Ube) */}
+                {restoredDraftAtIso && (
+                  <div className="mb-4 rounded-xl border border-[#D6C9E8] bg-[#F3EFF8] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                    <div className="flex items-start sm:items-center gap-2 text-[#4A1D7E]">
+                      <Info className="h-4 w-4 shrink-0 mt-0.5 sm:mt-0" />
+                      <span>
+                        <strong>Draft registrasi dipulihkan</strong> (tersimpan pukul{' '}
+                        <span className="tabular-nums font-semibold">
+                          {formatWibTimeHm(restoredDraftAtIso)} WIB
+                        </span>
+                        ). Isi ulang password sebelum mengirim.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleClearDraft}
+                      className="self-start sm:self-auto shrink-0 inline-flex items-center gap-1 rounded-full border border-[#D6C9E8] bg-white hover:bg-[#FAF8FC] px-3 py-1 text-[11px] font-semibold text-[#4A1D7E] transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      <span>Hapus Draft</span>
+                    </button>
+                  </div>
+                )}
+
+                {!restoredDraftAtIso && draftSavedAtIso && (
+                  <div className="mb-3 flex justify-end">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D6C9E8] bg-[#FAF8FC] px-3 py-1 text-[11px] font-medium text-[#5B3E82] tabular-nums">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#4A1D7E]" />
+                      <span>Draft tersimpan • {formatWibTimeHm(draftSavedAtIso)} WIB</span>
+                    </span>
+                  </div>
+                )}
+
                 {/* ========================================================
                     STAGE 1: INFORMASI CIRCLE & ORGANISASI (AICON 2027)
                     ======================================================== */}
@@ -1614,33 +1676,94 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                     </div>
 
                     <div className="space-y-5">
-                      {/* 1. Active QCC Period — Read Only Field */}
+                      {/* 1. Active QCC Period — Auto-Locked from Committee HC Schedule */}
                       <div>
                         <div className="flex items-center justify-between gap-2 mb-1.5">
                           <label className="text-xs sm:text-[13px] font-bold text-[#241B2B] flex items-center gap-1.5">
-                            <Calendar className="h-3.5 w-3.5 text-[#4B1C75]" />
+                            <Calendar className="h-3.5 w-3.5 text-[#4A1D7E]" />
                             <span>Periode QCC Aktif</span>
                           </label>
-                          <span
-                            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
-                              effectivePeriod.status === 'OPEN'
-                                ? 'bg-[#E6F8EE] text-[#16A36A]'
-                                : 'bg-[#FDECEF] text-[#DC4C5A]'
-                            }`}
-                          >
-                            Status: {effectivePeriod.status}
-                          </span>
+                          {isLoadingSchedule ? (
+                            <span className="inline-flex h-5 w-24 rounded-full bg-slate-100 animate-pulse" />
+                          ) : isRegistrationOpen ? (
+                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F3EFF8] text-[#4A1D7E] border border-[#D6C9E8]">
+                              Status: OPEN
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                              Status: CLOSED
+                            </span>
+                          )}
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8E1EF] bg-[#F8F5FD] py-3 px-4 text-sm text-[#241B2B]">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-[#241B2B]">{effectivePeriod.periodName}</span>
-                            <span className="text-xs text-[#756B7D] font-mono">({effectivePeriod.periodId})</span>
+
+                        {isLoadingSchedule ? (
+                          <div className="rounded-xl border border-[#DDD4E8] bg-[#FAF8FC] py-3.5 px-4 space-y-2 animate-pulse">
+                            <div className="h-4 w-48 rounded bg-[#E6DFEE]" />
+                            <div className="h-3 w-64 rounded bg-slate-200/80" />
                           </div>
-                          <span className="text-[11px] font-medium text-[#756B7D]">Terkonfigurasi Sistem</span>
-                        </div>
-                        <p className="mt-1.5 text-[11.5px] text-[#756B7D]">
-                          Periode dan kode otomatis menyesuaikan pilihan <strong>Periode QCC</strong> di bawah.
-                        </p>
+                        ) : isRegistrationOpen && registrationSchedule.activePeriod ? (
+                          <>
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D6C9E8] bg-[#F3EFF8] py-3 px-4 text-sm text-[#241B2B]">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-bold text-[#4A1D7E]">
+                                  {registrationSchedule.activePeriod.periodLabel}
+                                </span>
+                                <span className="text-xs text-[#5B3E82] font-mono">
+                                  ({registrationSchedule.activePeriod.periodCode})
+                                </span>
+                              </div>
+                              <span className="text-[11px] font-semibold text-[#5B3E82]">
+                                Otomatis Sesuai Jadwal
+                              </span>
+                            </div>
+                            <p className="mt-1.5 text-[11.5px] text-[#6B6478]">
+                              Periode ditentukan otomatis oleh sistem sesuai jadwal registrasi aktif:{' '}
+                              <strong className="text-[#4A1D7E]">
+                                {formatIsoDateId(registrationSchedule.activePeriod.startDate)} –{' '}
+                                {formatIsoDateId(registrationSchedule.activePeriod.endDate)}
+                              </strong>
+                              .
+                            </p>
+                          </>
+                        ) : (
+                          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+                            <div className="flex items-start gap-2.5">
+                              <AlertCircle className="h-4 w-4 text-slate-600 shrink-0 mt-0.5" />
+                              <div className="space-y-1 text-xs">
+                                <p className="font-bold text-slate-800">
+                                  Sesi Registrasi Sedang Ditutup
+                                </p>
+                                {registrationSchedule.nextOpening ? (
+                                  <p className="text-[#4A1D7E] font-semibold">
+                                    Registrasi {registrationSchedule.nextOpening.periode} dibuka pada{' '}
+                                    {formatIsoDateId(registrationSchedule.nextOpening.startDate)} –{' '}
+                                    {formatIsoDateId(registrationSchedule.nextOpening.endDate)}.
+                                  </p>
+                                ) : (
+                                  <p className="text-slate-600">
+                                    Seluruh jadwal registrasi untuk musim {registrationSchedule.seasonYear} telah berakhir. Hubungi Committee HC untuk informasi lebih lanjut.
+                                  </p>
+                                )}
+                                <div className="pt-1 text-[11px] text-slate-500 space-y-0.5">
+                                  <div>
+                                    • Periode 1:{' '}
+                                    <span className="font-medium text-slate-700">
+                                      {formatIsoDateId(registrationSchedule.periode1Window.startDate)} –{' '}
+                                      {formatIsoDateId(registrationSchedule.periode1Window.endDate)}
+                                    </span>
+                                  </div>
+                                  <div>
+                                    • Periode 2:{' '}
+                                    <span className="font-medium text-slate-700">
+                                      {formatIsoDateId(registrationSchedule.periode2Window.startDate)} –{' '}
+                                      {formatIsoDateId(registrationSchedule.periode2Window.endDate)}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* 2. Circle Name with Real-Time Season Uniqueness Check */}
@@ -1652,10 +1775,11 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                           id="circle-name-input"
                           type="text"
                           required
+                          disabled={!isRegistrationOpen}
                           value={circleName}
                           onChange={(e) => setCircleName(e.target.value)}
                           placeholder="Contoh: QCC Laser Flow, QCC The Next Generation"
-                          className={`w-full rounded-xl border py-2.5 sm:py-3 px-4 text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 ${
+                          className={`w-full rounded-xl border py-2.5 sm:py-3 px-4 text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed ${
                             attemptedStage1Submit && !circleName.trim()
                               ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
                               : circleName.trim()
@@ -1706,10 +1830,11 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                                 id="circle-password-input"
                                 type={showPassword ? 'text' : 'password'}
                                 required
+                                disabled={!isRegistrationOpen}
                                 value={circlePassword}
                                 onChange={(e) => setCirclePassword(e.target.value)}
                                 placeholder="Masukkan password login circle"
-                                className={`w-full rounded-xl border py-2.5 sm:py-3 pl-4 pr-11 text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 ${
+                                className={`w-full rounded-xl border py-2.5 sm:py-3 pl-4 pr-11 text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed ${
                                   attemptedStage1Submit && !circlePassword.trim()
                                     ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
                                     : 'border-[#E8E1EF] bg-white focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
@@ -1741,10 +1866,11 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                                 id="circle-password-confirm-input"
                                 type={showPasswordConfirm ? 'text' : 'password'}
                                 required
+                                disabled={!isRegistrationOpen}
                                 value={circlePasswordConfirm}
                                 onChange={(e) => setCirclePasswordConfirm(e.target.value)}
                                 placeholder="Ulangi password login circle"
-                                className={`w-full rounded-xl border py-2.5 sm:py-3 pl-4 pr-11 text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 ${
+                                className={`w-full rounded-xl border py-2.5 sm:py-3 pl-4 pr-11 text-sm text-[#241B2B] placeholder-[#756B7D] transition-colors focus:outline-none focus:ring-2 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed ${
                                   (circlePasswordConfirm && circlePassword !== circlePasswordConfirm) ||
                                   (attemptedStage1Submit && (!circlePasswordConfirm.trim() || circlePassword !== circlePasswordConfirm))
                                     ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
@@ -1785,51 +1911,6 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                         </p>
                       </div>
 
-                      {/* 2c. Pilihan Periode QCC (Periode 1 / Periode 2) */}
-                      <div>
-                        <label className="block text-xs sm:text-[13px] font-bold text-[#241B2B] mb-2">
-                          Periode QCC <span className="text-[#DC4C5A]">*</span>
-                        </label>
-                        <div className="grid grid-cols-2 gap-3">
-                          {(['Periode 1', 'Periode 2'] as const).map((pOpt) => {
-                            const active = selectedPeriode === pOpt;
-                            return (
-                              <button
-                                key={pOpt}
-                                type="button"
-                                onClick={() => setSelectedPeriode(pOpt)}
-                                className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition-all ${
-                                  active
-                                    ? 'border-[#8B3FC7] bg-[#F1EAF8] text-[#32114E] ring-2 ring-[#8B3FC7]/20'
-                                    : 'border-[#E8E1EF] bg-white text-[#241B2B] hover:border-[#DDC9EB] hover:bg-[#F8F5FD]'
-                                }`}
-                              >
-                                <div className="min-w-0">
-                                  <div className="text-xs sm:text-sm font-extrabold">{pOpt}</div>
-                                  <div className="text-[10.5px] text-[#756B7D]">
-                                    {pOpt === 'Periode 1'
-                                      ? 'Januari – Juni'
-                                      : 'Juli – Desember'}
-                                  </div>
-                                </div>
-                                <span
-                                  className={`h-5 w-5 rounded-full border flex items-center justify-center shrink-0 ${
-                                    active
-                                      ? 'border-[#8B3FC7] bg-[#8B3FC7] text-white'
-                                      : 'border-[#DDC9EB] bg-white'
-                                  }`}
-                                >
-                                  {active && <Check className="h-3 w-3" />}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <p className="mt-1.5 text-[11.5px] text-[#756B7D]">
-                          Pilih periode pelaksanaan QCC yang diikuti Circle Anda (seluruh Circle yang sudah terdaftar sebelumnya otomatis masuk ke Periode 1).
-                        </p>
-                      </div>
-
                       {/* 3. Strict Organization Hierarchy: Division -> Sub Division -> Department */}
                       <div className="pt-1">
                         <div className="flex items-center gap-1.5 text-xs sm:text-[13px] font-bold text-[#241B2B] mb-2.5">
@@ -1846,9 +1927,10 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                             <select
                               id="reg-division"
                               required
+                              disabled={!isRegistrationOpen}
                               value={selectedDivisi}
                               onChange={(e) => handleDivisiSelect(e.target.value)}
-                              className={`w-full rounded-xl border bg-white py-2.5 px-3.5 text-xs sm:text-sm text-[#241B2B] transition-colors focus:outline-none focus:ring-2 ${
+                              className={`w-full rounded-xl border bg-white py-2.5 px-3.5 text-xs sm:text-sm text-[#241B2B] transition-colors focus:outline-none focus:ring-2 disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed ${
                                 attemptedStage1Submit && !selectedDivisi
                                   ? 'border-[#DC4C5A] bg-[#FDECEF]/40 focus:border-[#DC4C5A] focus:ring-[#DC4C5A]/20'
                                   : 'border-[#E8E1EF] focus:border-[#8B3FC7] focus:ring-[#8B3FC7]/20'
@@ -1879,7 +1961,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                             <select
                               id="reg-subdivision"
                               required
-                              disabled={!selectedDivisi}
+                              disabled={!isRegistrationOpen || !selectedDivisi}
                               value={selectedSubDivisi}
                               onChange={(e) => handleSubDivisiSelect(e.target.value)}
                               className={`w-full rounded-xl border bg-white py-2.5 px-3.5 text-xs sm:text-sm text-[#241B2B] transition-colors focus:outline-none focus:ring-2 disabled:bg-[#F8F5FD] disabled:text-[#756B7D] disabled:cursor-not-allowed ${
@@ -1913,7 +1995,7 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                             <select
                               id="reg-department"
                               required
-                              disabled={!selectedSubDivisi}
+                              disabled={!isRegistrationOpen || !selectedSubDivisi}
                               value={selectedDepartemen}
                               onChange={(e) => handleDepartemenSelect(e.target.value)}
                               className={`w-full rounded-xl border bg-white py-2.5 px-3.5 text-xs sm:text-sm text-[#241B2B] transition-colors focus:outline-none focus:ring-2 disabled:bg-[#F8F5FD] disabled:text-[#756B7D] disabled:cursor-not-allowed ${
@@ -1950,8 +2032,9 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
                     <div className="mt-7 pt-5 border-t border-[#E8E1EF] flex items-center justify-between gap-3">
                       <button
                         type="button"
+                        disabled={!isRegistrationOpen}
                         onClick={handleSaveDraft}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#DDC9EB] bg-white hover:bg-[#F8F5FC] text-[#4B1C75] py-2.5 px-4 text-xs sm:text-sm font-semibold transition-colors min-h-[42px]"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#DDC9EB] bg-white hover:bg-[#F8F5FC] text-[#4B1C75] py-2.5 px-4 text-xs sm:text-sm font-semibold transition-colors min-h-[42px] disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Save className="h-4 w-4" />
                         <span>Simpan Draft</span>
@@ -1959,8 +2042,9 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
 
                       <button
                         type="button"
+                        disabled={!isRegistrationOpen}
                         onClick={handleProceedToStage2}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#8B3FC7] hover:bg-[#762EAA] text-white py-2.5 px-5 sm:px-6 text-xs sm:text-sm font-semibold transition-colors min-h-[42px]"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#4A1D7E] hover:bg-[#3B1859] text-white py-2.5 px-5 sm:px-6 text-xs sm:text-sm font-semibold transition-colors min-h-[42px] disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed"
                       >
                         <span className="hidden sm:inline">Lanjut ke Susunan Personel</span>
                         <span className="sm:hidden">Lanjut</span>
@@ -2590,10 +2674,24 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
             </>
           )}
 
-          {/* Clean Production Footnote */}
+          {/* Prototype Simulator Footnote (Unobtrusive) */}
           <div className="mt-12 pt-4 border-t border-[#E8E1EF] flex items-center justify-between text-[11px] text-[#756B7D] flex-wrap gap-2">
-            <span>AICON 2027 · ADR Innovation Convention</span>
-            <span>Sistem Pendaftaran QCC</span>
+            <span>AICON Quality Management System · Prototipe Frontend</span>
+            <div className="flex items-center gap-2">
+              <span>Simulasi Periode Ditutup:</span>
+              <button
+                type="button"
+                onClick={() => setSimulateClosedPeriod(prev => !prev)}
+                className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                  simulateClosedPeriod
+                    ? 'bg-rose-100 text-rose-800 border border-rose-300'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+                title="Beralih ke status periode ditutup untuk memverifikasi penolakan kirim dan penyimpanan draft"
+              >
+                {simulateClosedPeriod ? 'Aktif (CLOSED)' : 'Nonaktif (OPEN)'}
+              </button>
+            </div>
           </div>
         </div>
       </main>
@@ -2621,13 +2719,14 @@ export const QccRegistrationPage: React.FC<QccRegistrationPageProps> = ({
             ? 'Pilih karyawan yang memimpin Circle (disarankan level Sub Seksi).'
             : searchTarget === 'facilitator'
             ? 'Pilih pembimbing metodologi (disarankan minimal level Seksi).'
-            : 'Pilih rekan kerja aktif untuk ditambahkan ke dalam tim Circle.'
+            : 'Centang satu atau beberapa karyawan aktif untuk ditambahkan sekaligus ke dalam tim Circle.'
         }
         departmentFilter={selectedDepartemen}
         roleTarget={searchTarget || undefined}
         assignedEmployees={assignedEmployees}
-        multiSelect={searchTarget === 'member'}
-        maxSelections={Math.max(0, 11 - members.length)}
+        selectionMode={searchTarget === 'member' ? 'multiple' : 'single'}
+        currentTotalCircle={totalCircleHeadcount}
+        maxTotalCircle={12}
         onSelect={handleSelectEmployee}
         onSelectMultiple={handleSelectMultipleMembers}
         onClose={() => setSearchTarget(null)}

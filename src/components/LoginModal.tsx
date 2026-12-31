@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Lock, User, ArrowRight, ShieldCheck, CheckCircle, Sparkles, KeyRound } from 'lucide-react';
 import { CircleUser, CircleParticipation } from '../types/circle';
 import { circleService, DUMMY_CIRCLE_ACCOUNTS, DummyCircleAccount } from '../services/circleService';
+import { startNewLoginSession } from './common/guidedTourUtils';
 import { AiconLogo } from './AiconLogo';
 
 interface LoginModalProps {
@@ -33,7 +34,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       setIsSubmitting(false);
 
       if (result.success && result.user && result.participation) {
-        onLoginSuccess(result.user, result.participation);
+        const loginSessionId = startNewLoginSession();
+        onLoginSuccess({ ...result.user, loginSessionId }, result.participation);
         onClose();
       } else {
         setErrorMessage(

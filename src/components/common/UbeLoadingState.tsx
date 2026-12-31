@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 export interface UbeLoadingStateProps {
   title?: string;
   subtitle?: string;
-  variant?: 'fullscreen' | 'overlay' | 'inline';
+  variant?: 'fullscreen' | 'overlay' | 'container' | 'inline';
   className?: string;
 }
 
@@ -111,6 +111,21 @@ export const UbeLoadingState: React.FC<UbeLoadingStateProps> = ({
       </div>
     );
     return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
+  }
+
+  if (variant === 'container') {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+        className={`absolute inset-0 z-40 bg-[#F8F5FD]/85 backdrop-blur-xs flex flex-col items-center justify-center p-6 cursor-wait select-none ${className}`}
+      >
+        <div className="rounded-2xl border border-[#E8E1EF] bg-white px-8 py-6 shadow-[0_18px_44px_-14px_rgba(84,26,131,0.22)]">
+          {spinnerBlock}
+        </div>
+      </div>
+    );
   }
 
   return (

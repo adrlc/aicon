@@ -15,7 +15,6 @@ import {
   ArrowUpRight,
   Award,
   BarChart2,
-  Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -52,6 +51,8 @@ import {
 } from 'lucide-react';
 import { AiconLogo } from '../AiconLogo';
 import { UbeLoadingState } from '../common/UbeLoadingState';
+import { DashboardFilterCard } from '../common/DashboardFilterCard';
+import { useToast } from '../../context/ToastContext';
 import { UbeSelect } from '../common/UbeSelect';
 import { DocumentVersionHistoryModal } from '../common/DocumentVersionHistoryModal';
 import { SidebarToggleButton } from '../common/SidebarToggleButton';
@@ -472,6 +473,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const [detailPid, setDetailPid] = useState<string | null>(initialUrlState.circlePid);
   const [searchQuery, setSearchQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
+  const [unitFilter, setUnitFilter] = useState<string>('ALL');
   const [periodeFilter, setPeriodeFilter] = useState<'ALL' | 'Periode 1' | 'Periode 2'>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | CircleHealthStatus>('ALL');
   const [sortBy, setSortBy] = useState<'progress_desc' | 'progress_asc' | 'name_asc' | 'id_asc'>('progress_desc');
@@ -479,9 +481,24 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const [currentPage, setCurrentPage] = useState<number>(1);
   const PAGE_SIZE = 8;
 
+  const { showToast } = useToast();
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const setNotice = useCallback(
+    (msg: string | null) => {
+      if (!msg) return;
+      const lower = msg.toLowerCase();
+      const variant =
+        lower.includes('gagal') || lower.includes('error') || lower.includes('tidak ditemukan') || lower.includes('dikunci')
+          ? 'error'
+          : lower.includes('belum') || lower.includes('wajib')
+            ? 'warning'
+            : 'success';
+      showToast(msg, variant);
+    },
+    [showToast]
+  );
 
   // Real-time synchronization guards (monotonic sequence + fingerprint diffing to avoid flicker)
   const syncSeqRef = useRef(0);
@@ -523,8 +540,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   const [historyGroup, setHistoryGroup] = useState<DocumentTypeGroup | null>(null);
 
   const loadCircles = useCallback(
-    async (options?: { silent?: boolean }): Promise<boolean> => {
+    async (options?: { silent?: boolean; isManualRefresh?: boolean }): Promise<boolean> => {
       const silent = Boolean(options?.silent);
+      const isManualRefresh = Boolean(options?.isManualRefresh);
       // Never let background polling supersede an active foreground/initial load
       if (silent && foregroundLoadInFlightRef.current) {
         return true;
@@ -534,13 +552,21 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
       if (!silent) {
         foregroundLoadInFlightRef.current = true;
-        setLoading(true);
+        if (circles.length === 0) {
+          setLoading(true);
+        } else {
+          setRefreshing(true);
+        }
         setErrorMsg(null);
       }
 
       try {
         const empId = user.leaderEmployeeId || user.username;
-        const res = await gasGetReviewerCircles({ employeeId: empId, role });
+        const res = await gasGetReviewerCircles({
+          employeeId: empId,
+          role,
+          forceRefresh: isManualRefresh
+        });
 
         // Ignore out-of-order stale responses
         if (reqSeq !== syncSeqRef.current) {
@@ -548,8 +574,13 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         }
 
         if (!res.ok || !res.data) {
+          const errText = res.error || 'Gagal memuat daftar Circle dari Google Sheets.';
           if (!silent) {
-            setErrorMsg(res.error || 'Gagal memuat daftar Circle dari Google Sheets.');
+            if (circles.length === 0) {
+              setErrorMsg(errText);
+            } else {
+              showToast(errText, 'error');
+            }
           }
           return false;
         }
@@ -579,10 +610,18 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
           }
         }
 
+        if (isManualRefresh) {
+          showToast('Data pendampingan berhasil diperbarui.', 'success');
+        }
         return true;
       } catch {
         if (reqSeq === syncSeqRef.current && !silent) {
-          setErrorMsg('Terjadi kendala saat memuat data Circle. Silakan coba lagi.');
+          const errText = 'Terjadi kendala saat memuat data Circle. Silakan coba lagi.';
+          if (circles.length === 0) {
+            setErrorMsg(errText);
+          } else {
+            showToast(errText, 'error');
+          }
         }
         return false;
       } finally {
@@ -592,6 +631,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
           }
           // Always clear loading overlay when the latest request completes
           setLoading(false);
+          setRefreshing(false);
         }
       }
     },
@@ -619,10 +659,9 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   // 2. Resilient adaptive background re-sync (visibility, focus, reconnect, 8s visible polling)
   useEffect(() => {
     const controller = startResilientBackgroundSync({
-      baseIntervalMs: 50000,
-      jitterMs: 10000,
-      minGapMs: 12000,
-      maxBackoffMs: 180000,
+      baseIntervalMs: 10000,
+      minGapMs: 3000,
+      maxBackoffMs: 60000,
       enabled: isGasBackendConfigured(),
       onSync: () => loadCircles({ silent: true })
     });
@@ -915,12 +954,30 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
     };
   }, [detailPid, selectedCircle?.participation.participationId, refreshFacStepVideos]);
 
+  // Unique units derived strictly from the Facilitator's own mentored Circles
+  const availableUnits = useMemo(() => {
+    const set = new Set<string>();
+    circles.forEach(c => {
+      const unit = String(c.picUnit || c.participation.subDivisi || '').trim();
+      if (unit) set.add(unit);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [circles]);
+
+  const isUnitFilterLocked = availableUnits.length === 1;
+
   const periodeScopedDataCircles = useMemo(() => {
-    if (periodeFilter === 'ALL') return circles;
-    return circles.filter(item =>
-      matchesCirclePeriodeFilter(item.participation.periode, periodeFilter)
-    );
-  }, [circles, periodeFilter]);
+    return circles.filter(item => {
+      if (periodeFilter !== 'ALL' && !matchesCirclePeriodeFilter(item.participation.periode, periodeFilter)) {
+        return false;
+      }
+      if (unitFilter !== 'ALL') {
+        const u = String(item.picUnit || item.participation.subDivisi || '').trim();
+        if (u.toUpperCase() !== unitFilter.toUpperCase()) return false;
+      }
+      return true;
+    });
+  }, [circles, periodeFilter, unitFilter]);
 
   const availableDepartments = useMemo(() => {
     const set = new Set<string>();
@@ -942,12 +999,19 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   }, [availableDepartments, circles.length, departmentFilter]);
 
   useEffect(() => {
-    if (activeTab !== 'data-circle' || !detailPid || periodeFilter === 'ALL') return;
+    if (activeTab !== 'data-circle' || !detailPid) return;
+    if (periodeFilter === 'ALL' && unitFilter === 'ALL') return;
     const openCircle = circles.find(c => c.participation.participationId === detailPid);
-    if (openCircle && !matchesCirclePeriodeFilter(openCircle.participation.periode, periodeFilter)) {
+    if (!openCircle) return;
+    const matchesPeriode =
+      periodeFilter === 'ALL' ||
+      matchesCirclePeriodeFilter(openCircle.participation.periode, periodeFilter);
+    const u = String(openCircle.picUnit || openCircle.participation.subDivisi || '').trim();
+    const matchesUnit = unitFilter === 'ALL' || u.toUpperCase() === unitFilter.toUpperCase();
+    if (!matchesPeriode || !matchesUnit) {
       setDetailPid(null);
     }
-  }, [activeTab, circles, detailPid, periodeFilter]);
+  }, [activeTab, circles, detailPid, periodeFilter, unitFilter]);
 
   // Single authoritative evaluation map shared identically by Overview, Data Circle directory, and Detail view
   const circleEvaluationsByPid = useMemo(() => {
@@ -2094,10 +2158,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F8F5FC] text-[#241B2B]">
+    <div className="min-h-screen lg:h-dvh lg:overflow-hidden flex bg-[#F8F5FC] text-[#241B2B]">
       {/* Desktop Fixed Left Sidebar */}
       {!isSidebarCollapsed && (
-        <aside className="hidden lg:block w-[236px] shrink-0 sticky top-0 h-screen z-30 shadow-lg shadow-[#4B1C75]/15">
+        <aside className="hidden lg:block w-[236px] shrink-0 lg:h-full lg:overflow-y-auto z-30 shadow-lg shadow-[#4B1C75]/15">
           {renderSidebarContent(false)}
         </aside>
       )}
@@ -2120,7 +2184,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
       )}
 
       {/* Right Main Area */}
-      <div className="flex-1 min-w-0 flex flex-col pb-24 lg:pb-0">
+      <div className="flex-1 min-w-0 flex flex-col lg:h-full lg:overflow-y-auto relative pb-24 lg:pb-0">
         {/* Topbar */}
         <header className="sticky top-0 z-20 min-h-[56px] sm:min-h-[60px] bg-white/95 backdrop-blur-xs border-b border-[#E8E1EF] px-4 sm:px-6 lg:px-7 py-2 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -2154,29 +2218,37 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
               </h1>
             </div>
           </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void loadCircles({ isManualRefresh: true })}
+              disabled={loading || refreshing}
+              title="Refresh data dari Google Sheets"
+              aria-label="Refresh data"
+              className="h-11 w-11 sm:h-9 sm:w-auto sm:px-3 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading || refreshing ? 'animate-spin' : ''}`} />
+              <span className="hidden md:inline">Refresh</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onSignOut}
+              title="Keluar"
+              aria-label="Keluar"
+              className="h-11 w-11 sm:h-9 sm:w-auto sm:px-3 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors"
+            >
+              <LogOut className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+              <span className="hidden sm:inline">Keluar</span>
+            </button>
+          </div>
         </header>
 
-        {/* Global Notice */}
-        {notice && (
-          <div className="bg-[#F1EAF8] border-b border-[#DDC9EB] px-4 sm:px-6 lg:px-8 py-2.5 text-xs text-[#4B1C75]">
-            <div className="w-full flex items-center justify-between gap-3">
-              <span className="font-semibold leading-snug">{notice}</span>
-              <button
-                type="button"
-                onClick={() => setNotice(null)}
-                aria-label="Tutup notifikasi"
-                className="inline-flex h-10 w-10 sm:h-7 sm:w-7 items-center justify-center rounded-lg hover:bg-white/60 text-[#4B1C75] shrink-0"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Detached Full-Screen Freeze Loading Overlay */}
-        {loading && (
+        {/* Initial Loading Overlay (Scoped to Right Content Column — Left Sidebar Remains 100% Visible) */}
+        {loading && circles.length === 0 && (
           <UbeLoadingState
-            variant="overlay"
+            variant="container"
             title="Memuat Dashboard Pendampingan..."
             subtitle="Mengambil data Circle dan progres Risalah 8-Step dari Google Sheets"
           />
@@ -2184,57 +2256,6 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
 
         {/* Main Workspace Container */}
         <main className="flex-1 w-full px-4 sm:px-6 lg:px-7 pt-4 sm:pt-5 pb-24 lg:pb-7 space-y-4">
-          {/* Unified Filter Periode & Action Card (symmetrical on mobile & single-row on desktop) */}
-          <section
-            aria-label="Filter Periode dan Aksi"
-            className="rounded-2xl border border-[#E8E1EF] bg-white p-3 sm:px-4 sm:py-3 shadow-2xs flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5"
-          >
-            <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
-              <div className="hidden sm:flex items-center gap-1.5 text-xs font-bold text-[#4B1C75] shrink-0">
-                <Calendar className="h-4 w-4 text-[#8B3FC7] shrink-0" />
-                <span>Periode Program:</span>
-              </div>
-              <UbeSelect
-                value={periodeFilter}
-                onChange={val => setPeriodeFilter(val as 'ALL' | 'Periode 1' | 'Periode 2')}
-                ariaLabel="Filter Periode"
-                alignMenu="left"
-                className="w-full sm:w-[165px] min-w-0"
-                buttonClassName="!h-10 sm:!h-9 !text-xs !font-bold !rounded-full !border-[#E8E1EF] !bg-[#F8F5FC] !text-[#4B1C75]"
-                options={[
-                  { value: 'ALL', label: 'Semua Periode' },
-                  { value: 'Periode 1', label: 'Periode 1' },
-                  { value: 'Periode 2', label: 'Periode 2' }
-                ]}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0 sm:ml-auto">
-              <button
-                type="button"
-                onClick={() => void loadCircles()}
-                disabled={loading}
-                title="Refresh data dari Google Sheets"
-                aria-label="Refresh data"
-                className="h-10 sm:h-9 w-full sm:w-auto px-3.5 rounded-full border border-[#E8E1EF] bg-[#F8F5FC] hover:bg-[#F1EAF8] text-[#4B1C75] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
-              >
-                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onSignOut}
-                title="Keluar"
-                aria-label="Keluar"
-                className="h-10 sm:h-9 w-full sm:w-auto px-3.5 rounded-full border border-[#FECDD3] bg-[#FDECEF] hover:bg-[#FCE1E6] text-[#BE123C] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>Keluar</span>
-              </button>
-            </div>
-          </section>
-
           {activeTab === 'faq' ? (
             <WorkspaceFaqPage workspaceId="facilitator" user={user} />
           ) : errorMsg ? (
@@ -2254,6 +2275,32 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
           ) : activeTab === 'overview' ? (
             /* ======================== TAB 1: FACILITATOR OVERVIEW (RELAYOUT) ======================== */
             <div className="space-y-4 sm:space-y-5">
+              {/* Reusable Filter Dashboard Card (Facilitator / Reviewer) */}
+              <DashboardFilterCard
+                program="QCC"
+                isQcpLocked={true}
+                selectedPeriode={periodeFilter}
+                onPeriodeChange={val => setPeriodeFilter(val)}
+                selectedUnit={isUnitFilterLocked ? availableUnits[0] : unitFilter}
+                onUnitChange={val => {
+                  setUnitFilter(val);
+                  setDepartmentFilter('ALL');
+                }}
+                unitOptions={availableUnits}
+                unitPlaceholder="Semua Unit"
+                isUnitLocked={isUnitFilterLocked}
+                hasActiveFilter={
+                  periodeFilter !== 'ALL' || (!isUnitFilterLocked && unitFilter !== 'ALL')
+                }
+                onResetFilter={() => {
+                  setPeriodeFilter('ALL');
+                  if (!isUnitFilterLocked) {
+                    setUnitFilter('ALL');
+                  }
+                  setDepartmentFilter('ALL');
+                }}
+              />
+
               {/* Status Progres (4 Summary Cards synced with Pendampingan Periode 1 & 2) */}
               <section aria-label="Status Progres" data-tour="facilitator-status-summary">
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
@@ -3532,15 +3579,6 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                         />
                       )}
 
-                      {/* Detached Freeze Overlay while submitting Review */}
-                      {submitting && (
-                        <UbeLoadingState
-                          variant="overlay"
-                          title="Menyimpan Keputusan Review..."
-                          subtitle="Mengirim catatan evaluasi ke Google Sheets"
-                        />
-                      )}
-
                       {/* Risalah 8-Step + Finalisasi QCC (Abstrak) Section */}
                       {(() => {
                           const normalizedRevs = normalizeGasReviews(selectedCircle.reviews);
@@ -4768,7 +4806,7 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
                                                       <div className="font-extrabold">
                                                         Approve &amp; Revisi Dikunci — Masa{' '}
                                                         {judgingLock.stage === 'PENGANUGERAHAN'
-                                                          ? 'Penganugerahan'
+                                                          ? 'Konvensi & Penghargaan / Awarding'
                                                           : judgingLock.stage === 'FINAL'
                                                             ? 'Presentasi Final'
                                                             : 'Penyisihan'}{' '}

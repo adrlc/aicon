@@ -26,33 +26,31 @@ export const JourneySection: React.FC = () => {
             />
 
             <ol className="grid grid-cols-12 gap-6 relative z-10 items-start list-none p-0 m-0">
-              {/* 01 — Registration */}
-              <li className="col-span-2 flex flex-col items-start text-left">
+              {/* 01 — Registrasi */}
+              <li className="col-span-2 flex flex-col items-start text-left min-w-0">
                 <div className="flex items-center justify-center w-10 h-10 rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] text-xs font-bold text-[var(--color-primary)] mb-4 font-mono shadow-2xs">
                   01
                 </div>
-                <h3 className="text-base font-bold text-[var(--color-text)] font-heading">
-                  Registration
-                </h3>
-                <p className="text-xs sm:text-sm text-[var(--color-text-muted)] leading-relaxed mt-1.5">
-                  Daftarkan Circle atau Project.
-                </p>
+                <div className="min-h-[62px] flex items-start">
+                  <h3 className="text-base font-bold text-[var(--color-text)] font-heading leading-snug break-words">
+                    Registrasi
+                  </h3>
+                </div>
               </li>
 
-              {/* 02 — Improvement Documentation */}
-              <li className="col-span-4 flex flex-col items-start text-left pr-4">
+              {/* 02 — Pengumpulan Risalah */}
+              <li className="col-span-4 flex flex-col items-start text-left pr-4 min-w-0">
                 <div className="flex items-center justify-center w-10 h-10 rounded-full bg-[var(--color-primary)] text-white text-xs font-bold mb-4 font-mono shadow-xs">
                   02
                 </div>
-                <h3 className="text-base font-bold text-[var(--color-text)] font-heading">
-                  Improvement Documentation
-                </h3>
-                <p className="text-xs sm:text-sm text-[var(--color-text-muted)] leading-relaxed mt-1.5">
-                  Susun improvement menggunakan metode program masing-masing.
-                </p>
+                <div className="min-h-[62px] flex items-start">
+                  <h3 className="text-base font-bold text-[var(--color-text)] font-heading leading-snug break-words">
+                    Pengumpulan Risalah
+                  </h3>
+                </div>
 
                 {/* Editorial Method Typography */}
-                <div className="mt-4 pt-3 border-t border-[var(--color-border)] w-full text-left space-y-1.5">
+                <div className="mt-3 pt-3 border-t border-[var(--color-border)] w-full text-left space-y-1.5">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)] block">
                     Method
                   </span>
@@ -71,34 +69,40 @@ export const JourneySection: React.FC = () => {
                 </div>
               </li>
 
-              {/* 03 — Penjurian Tahap 1 */}
-              <li className="col-span-2 flex flex-col items-start text-left">
+              {/* 03 — Penyisihan */}
+              <li className="col-span-2 flex flex-col items-start text-left min-w-0">
                 <div className="flex items-center justify-center w-10 h-10 rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] text-xs font-bold text-[var(--color-primary)] mb-4 font-mono shadow-2xs">
                   03
                 </div>
-                <h3 className="text-base font-bold text-[var(--color-text)] font-heading">
-                  Penjurian Tahap 1
-                </h3>
+                <div className="min-h-[62px] flex items-start">
+                  <h3 className="text-base font-bold text-[var(--color-text)] font-heading leading-snug break-words">
+                    Penyisihan
+                  </h3>
+                </div>
               </li>
 
               {/* 04 — Penjurian Final */}
-              <li className="col-span-2 flex flex-col items-start text-left">
+              <li className="col-span-2 flex flex-col items-start text-left min-w-0">
                 <div className="flex items-center justify-center w-10 h-10 rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] text-xs font-bold text-[var(--color-primary)] mb-4 font-mono shadow-2xs">
                   04
                 </div>
-                <h3 className="text-base font-bold text-[var(--color-text)] font-heading">
-                  Penjurian Final
-                </h3>
+                <div className="min-h-[62px] flex items-start">
+                  <h3 className="text-base font-bold text-[var(--color-text)] font-heading leading-snug break-words">
+                    Penjurian Final
+                  </h3>
+                </div>
               </li>
 
-              {/* 05 — AICON Convention */}
-              <li className="col-span-2 flex flex-col items-start text-left">
+              {/* 05 — Konvensi & Penghargaan / Awarding */}
+              <li className="col-span-2 flex flex-col items-start text-left min-w-0">
                 <div className="flex items-center justify-center w-10 h-10 rounded-full bg-[var(--color-text)] text-white text-xs font-bold mb-4 font-mono shadow-xs">
                   05
                 </div>
-                <h3 className="text-base font-bold text-[var(--color-text)] font-heading">
-                  AICON Convention
-                </h3>
+                <div className="min-h-[62px] flex items-start">
+                  <h3 className="text-base font-bold text-[var(--color-text)] font-heading leading-snug break-words">
+                    Konvensi &amp; Penghargaan / Awarding
+                  </h3>
+                </div>
               </li>
             </ol>
           </div>
@@ -107,33 +111,27 @@ export const JourneySection: React.FC = () => {
         {/* Mobile Vertical Timeline (below lg) */}
         <div className="block lg:hidden">
           <ol className="relative pl-10 space-y-9 list-none p-0 m-0 before:absolute before:left-4 before:top-3 before:bottom-3 before:w-px before:bg-[var(--color-border)]">
-            {/* 01 — Registration */}
+            {/* 01 — Registrasi */}
             <li className="relative flex flex-col items-start text-left">
               <div className="absolute -left-10 top-0 flex items-center justify-center w-8 h-8 rounded-full bg-[var(--color-surface)] text-[var(--color-primary)] border border-[var(--color-border)] font-mono text-xs font-bold shadow-2xs">
                 01
               </div>
-              <h3 className="text-base font-bold text-[var(--color-text)] font-heading">
-                Registration
+              <h3 className="text-base font-bold text-[var(--color-text)] font-heading leading-snug break-words">
+                Registrasi
               </h3>
-              <p className="text-xs sm:text-sm text-[var(--color-text-muted)] leading-relaxed mt-1">
-                Daftarkan Circle atau Project.
-              </p>
             </li>
 
-            {/* 02 — Improvement Documentation */}
+            {/* 02 — Pengumpulan Risalah */}
             <li className="relative flex flex-col items-start text-left">
               <div className="absolute -left-10 top-0 flex items-center justify-center w-8 h-8 rounded-full bg-[var(--color-primary)] text-white font-mono text-xs font-bold shadow-xs">
                 02
               </div>
-              <h3 className="text-base font-bold text-[var(--color-text)] font-heading">
-                Improvement Documentation
+              <h3 className="text-base font-bold text-[var(--color-text)] font-heading leading-snug break-words">
+                Pengumpulan Risalah
               </h3>
-              <p className="text-xs sm:text-sm text-[var(--color-text-muted)] leading-relaxed mt-1">
-                Susun improvement menggunakan metode program masing-masing.
-              </p>
 
               {/* Editorial Method Typography */}
-              <div className="mt-3.5 pt-2.5 border-t border-[var(--color-border)] w-full text-left space-y-1">
+              <div className="mt-3 pt-2.5 border-t border-[var(--color-border)] w-full text-left space-y-1">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)] block">
                   Method
                 </span>
@@ -152,13 +150,13 @@ export const JourneySection: React.FC = () => {
               </div>
             </li>
 
-            {/* 03 — Penjurian Tahap 1 */}
+            {/* 03 — Penyisihan */}
             <li className="relative flex flex-col items-start text-left">
               <div className="absolute -left-10 top-0 flex items-center justify-center w-8 h-8 rounded-full bg-[var(--color-surface)] text-[var(--color-primary)] border border-[var(--color-border)] font-mono text-xs font-bold shadow-2xs">
                 03
               </div>
-              <h3 className="text-base font-bold text-[var(--color-text)] font-heading">
-                Penjurian Tahap 1
+              <h3 className="text-base font-bold text-[var(--color-text)] font-heading leading-snug break-words">
+                Penyisihan
               </h3>
             </li>
 
@@ -167,18 +165,18 @@ export const JourneySection: React.FC = () => {
               <div className="absolute -left-10 top-0 flex items-center justify-center w-8 h-8 rounded-full bg-[var(--color-surface)] text-[var(--color-primary)] border border-[var(--color-border)] font-mono text-xs font-bold shadow-2xs">
                 04
               </div>
-              <h3 className="text-base font-bold text-[var(--color-text)] font-heading">
+              <h3 className="text-base font-bold text-[var(--color-text)] font-heading leading-snug break-words">
                 Penjurian Final
               </h3>
             </li>
 
-            {/* 05 — AICON Convention */}
+            {/* 05 — Konvensi & Penghargaan / Awarding */}
             <li className="relative flex flex-col items-start text-left">
               <div className="absolute -left-10 top-0 flex items-center justify-center w-8 h-8 rounded-full bg-[var(--color-text)] text-white font-mono text-xs font-bold shadow-xs">
                 05
               </div>
-              <h3 className="text-base font-bold text-[var(--color-text)] font-heading">
-                AICON Convention
+              <h3 className="text-base font-bold text-[var(--color-text)] font-heading leading-snug break-words">
+                Konvensi &amp; Penghargaan / Awarding
               </h3>
             </li>
           </ol>

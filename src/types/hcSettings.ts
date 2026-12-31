@@ -92,6 +92,50 @@ function toLocalIsoDateYmd(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+export type TimelinePhaseStatus = 'PAST' | 'ACTIVE' | 'UPCOMING';
+
+/**
+ * Evaluates whether a timeline stage is PAST (completed), ACTIVE (currently ongoing), or UPCOMING
+ * by comparing today's local YYYY-MM-DD date against the stage's start/end dates.
+ */
+export function resolveStageTimeStatus(
+  startDate?: string | null,
+  endDate?: string | null,
+  now: Date = new Date()
+): TimelinePhaseStatus {
+  if (!isIsoYmd(startDate)) return 'UPCOMING';
+  const todayIso = toLocalIsoDateYmd(now);
+  const effectiveEnd = isIsoYmd(endDate) ? endDate.trim() : startDate.trim();
+  if (todayIso > effectiveEnd) return 'PAST';
+  if (todayIso >= startDate.trim() && todayIso <= effectiveEnd) return 'ACTIVE';
+  return 'UPCOMING';
+}
+
+export const TIMELINE_STATUS_STYLES: Record<
+  TimelinePhaseStatus,
+  {
+    circleCls: string;
+    pillCls: string;
+    titleCls: string;
+  }
+> = {
+  PAST: {
+    circleCls: 'bg-slate-200 text-slate-500 border border-slate-300/60',
+    pillCls: 'bg-slate-50 border border-slate-200 text-slate-500',
+    titleCls: 'text-slate-500 font-medium'
+  },
+  ACTIVE: {
+    circleCls: 'bg-[#5B3E82] text-white shadow-sm ring-2 ring-[#5B3E82]/20 font-bold',
+    pillCls: 'bg-[#F3EFF8] border border-[#D6C9E8] text-[#4B2E72] font-semibold',
+    titleCls: 'text-[#4B2E72] font-bold'
+  },
+  UPCOMING: {
+    circleCls: 'bg-[#FAF9FC] border border-[#DDD4E8] text-[#716285] font-medium',
+    pillCls: 'bg-[#FAF8FC] border border-[#E6DFEE] text-[#716285]',
+    titleCls: 'text-[#716285] font-medium'
+  }
+};
+
 export function isIsoYmd(value?: string | null): value is string {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim());
 }
@@ -199,8 +243,15 @@ export interface UnitPicWaContact {
 
 export interface WeeklyWaConfig {
   enabled: boolean;
-  dayOfWeek: 'MONDAY';
+  /** Locked monthly schedule: 1st of every month at 08:00 WIB. */
+  schedule?: 'monthly_day_1_0800';
+  /** @deprecated Legacy field kept optional for backward compatibility with older payloads. */
+  dayOfWeek?: 'MONDAY';
   sendHourWib: number;
+  /** Active WA Gateway provider selected in HC Settings. */
+  provider?: 'meta_cloud' | 'fonnte' | 'wablas' | 'webhook';
+  /** Active WA Gateway endpoint URL. */
+  endpointUrl?: string;
   /** WhatsApp number of the HC sender PIC (used for reference and gateway sender info). */
   senderPhone?: string;
 }
@@ -334,8 +385,10 @@ export const DEFAULT_UNIT_PIC_CONTACTS: UnitPicWaContact[] = [
 
 export const DEFAULT_WEEKLY_WA_CONFIG: WeeklyWaConfig = {
   enabled: true,
-  dayOfWeek: 'MONDAY',
+  schedule: 'monthly_day_1_0800',
   sendHourWib: 8,
+  provider: 'fonnte',
+  endpointUrl: 'https://api.fonnte.com/send',
   senderPhone: '+62 851-7849-5411'
 };
 
@@ -417,3 +470,144 @@ export const DEFAULT_HC_QCC_SETTINGS: HcQccSettings = {
   updatedAt: '2026-12-01T08:00:00+07:00',
   updatedBy: 'Committee HC (Default)'
 };
+
+export interface RegistrationPeriodWindowInfo {
+  periode: 'Periode 1' | 'Periode 2';
+  periodCode: string;
+  periodLabel: string;
+  startDate: string;
+  endDate: string;
+}
+
+export interface ActiveRegistrationPeriodResult {
+  status: 'OPEN' | 'CLOSED';
+  todayIso: string;
+  seasonYear: number;
+  activePeriod: RegistrationPeriodWindowInfo | null;
+  nextOpening: RegistrationPeriodWindowInfo | null;
+  periode1Window: RegistrationPeriodWindowInfo;
+  periode2Window: RegistrationPeriodWindowInfo;
+}
+
+/**
+ * Returns today's date in YYYY-MM-DD using WIB (Asia/Jakarta) timezone.
+ */
+export function toWibIsoDateYmd(date: Date = new Date()): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(date);
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // Fallback to local calendar date
+  }
+  return toLocalIsoDateYmd(date);
+}
+
+/**
+ * Single source of truth for determining whether Circle registration is OPEN or CLOSED
+ * and which single period (Periode 1 or Periode 2) is currently active based on Committee HC schedule.
+ * Inclusive comparison: today >= mulaiRegistrasi && today <= akhirRegistrasi (WIB).
+ */
+export function resolveActiveRegistrationPeriod(
+  settings: HcQccSettings,
+  today: Date | string = new Date()
+): ActiveRegistrationPeriodResult {
+  const todayIso =
+    typeof today === 'string' && isIsoYmd(today) ? today.trim() : toWibIsoDateYmd(today instanceof Date ? today : new Date());
+  const year = Number(settings.conventionYear) || 2027;
+  const p1Reg =
+    settings.pendampinganSchedules?.periode1?.registrasi ||
+    DEFAULT_PENDAMPINGAN_SCHEDULES.periode1.registrasi;
+  const p2Reg =
+    settings.pendampinganSchedules?.periode2?.registrasi ||
+    DEFAULT_PENDAMPINGAN_SCHEDULES.periode2.registrasi;
+
+  const periode1Window: RegistrationPeriodWindowInfo = {
+    periode: 'Periode 1',
+    periodCode: `QCC-${year}-P1`,
+    periodLabel: `QCC ${year} · Periode 1`,
+    startDate: p1Reg.startDate,
+    endDate: p1Reg.endDate
+  };
+
+  const periode2Window: RegistrationPeriodWindowInfo = {
+    periode: 'Periode 2',
+    periodCode: `QCC-${year}-P2`,
+    periodLabel: `QCC ${year} · Periode 2`,
+    startDate: p2Reg.startDate,
+    endDate: p2Reg.endDate
+  };
+
+  const isInWindow = (w: RegistrationPeriodWindowInfo): boolean =>
+    isIsoYmd(w.startDate) &&
+    isIsoYmd(w.endDate) &&
+    todayIso >= w.startDate &&
+    todayIso <= w.endDate;
+
+  // Priority: if P1 and P2 overlap, prioritize the earlier period (Periode 1) so exactly 1 period is active.
+  if (isInWindow(periode1Window)) {
+    return {
+      status: 'OPEN',
+      todayIso,
+      seasonYear: year,
+      activePeriod: periode1Window,
+      nextOpening: null,
+      periode1Window,
+      periode2Window
+    };
+  }
+
+  if (isInWindow(periode2Window)) {
+    return {
+      status: 'OPEN',
+      todayIso,
+      seasonYear: year,
+      activePeriod: periode2Window,
+      nextOpening: null,
+      periode1Window,
+      periode2Window
+    };
+  }
+
+  const upcoming = [periode1Window, periode2Window]
+    .filter((w) => isIsoYmd(w.startDate) && w.startDate > todayIso)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+
+  return {
+    status: 'CLOSED',
+    todayIso,
+    seasonYear: year,
+    activePeriod: null,
+    nextOpening: upcoming[0] || null,
+    periode1Window,
+    periode2Window
+  };
+}
+
+/**
+ * Preserves original Circle name spaces & capitalization, trimming leading/trailing spaces
+ * and collapsing repeated internal whitespace to a single space.
+ * NEVER converts spaces to underscores or forces lowercase.
+ */
+export function sanitizeCircleDisplayName(raw: string): string {
+  return String(raw || '').trim().replace(/\s+/g, ' ');
+}
+
+/**
+ * Normalized comparison key for case-insensitive duplicate checks, login, and password recovery.
+ * Treats spaces and legacy underscores identically so legacy accounts (e.g. "circle_asoy")
+ * remain compatible alongside clean display names ("Circle Asoy").
+ */
+export function normalizeCircleMatchKey(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .replace(/[_\s]+/g, ' ')
+    .toLowerCase();
+}

@@ -25,6 +25,16 @@ import {
 import { getDefaultFaqStore } from './server/faqStore.ts';
 import { getDefaultGuidedTourDevReplayStore } from './server/guidedTourDevReplayStore.ts';
 import { getDefaultGuidedTourStore } from './server/guidedTourStore.ts';
+import {
+  buildOtpWaMessage,
+  maskWaPhoneDisplay,
+  normalizeCircleNameKey,
+  normalizeWaPhoneId,
+  passwordRecoveryStore,
+  resolveServerGasApiKey,
+  resolveServerGasApiUrl,
+  resolveServerWaGatewayConfig
+} from './server/passwordRecoveryStore.ts';
 import { isValidFaqStatus, type FaqGovernanceRole } from './src/types/faq.ts';
 import {
   isValidGuidedTourPersistableStatus,
@@ -927,7 +937,8 @@ async function startServer() {
       providerRaw === 'meta_cloud' || providerRaw === 'wablas' || providerRaw === 'webhook'
         ? providerRaw
         : 'fonnte';
-    const token = String(req.body?.token || '').trim();
+    const envWaCfg = resolveServerWaGatewayConfig(__dirname);
+    const token = String(req.body?.token || '').trim() || envWaCfg.token;
     const phone = normalizeWaPhone(req.body?.phone);
     const message = String(req.body?.message || '').trim();
     const templateParamsRaw = Array.isArray(req.body?.templateParams)
@@ -1140,6 +1151,374 @@ async function startServer() {
     } finally {
       clearTimeout(timeoutId);
     }
+  });
+
+  // ============================================================================
+  // Server-side WhatsApp OTP Password Recovery Endpoints (/api/auth/recovery/*)
+  // Reuses the existing GAS Fonnte gateway config & toggle without exposing tokens or raw OTPs.
+  // ============================================================================
+  const callServerGas = async <T = Record<string, unknown>>(
+    action: string,
+    payload: Record<string, unknown> = {}
+  ): Promise<{ ok: boolean; data?: T; error?: string; code?: string; attemptsLeft?: number; cooldownRemainingSeconds?: number }> => {
+    const gasUrl = resolveServerGasApiUrl(__dirname);
+    const apiKey = resolveServerGasApiKey(__dirname);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
+    try {
+      const upstream = await fetch(gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        redirect: 'follow',
+        signal: controller.signal,
+        body: JSON.stringify({
+          action,
+          ...(apiKey ? { apiKey } : {}),
+          payload
+        })
+      });
+      const text = await upstream.text();
+      return JSON.parse(text) as {
+        ok: boolean;
+        data?: T;
+        error?: string;
+        code?: string;
+        attemptsLeft?: number;
+        cooldownRemainingSeconds?: number;
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error:
+          err instanceof Error && err.name === 'AbortError'
+            ? 'Koneksi ke server backend melebihi batas waktu.'
+            : `Gagal menghubungi backend GAS: ${err instanceof Error ? err.message : String(err)}`
+      };
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  };
+
+  const isUnknownGasAction = (res: { ok: boolean; error?: string }): boolean =>
+    !res.ok && typeof res.error === 'string' && res.error.toLowerCase().includes('unknown action');
+
+  interface FallbackCircleRecord {
+    circleId: string;
+    participationId: string;
+    circleName: string;
+    unit: string;
+    departemen: string;
+  }
+
+  const lookupCircleViaFallbackGas = async (
+    queryRaw: string
+  ): Promise<{ ok: true; circle: FallbackCircleRecord } | { ok: false; error: string }> => {
+    const queryNorm = normalizeCircleNameKey(queryRaw);
+    if (!queryNorm) {
+      return { ok: false, error: 'Nama Circle wajib diisi.' };
+    }
+    const listRes = await callServerGas<{ circles?: Array<Record<string, unknown>> }>(
+      'reviewer.getCircles',
+      { role: 'COMMITTEE', committeeScope: 'HC' }
+    );
+    if (!listRes.ok) {
+      return { ok: false, error: listRes.error || 'Gagal memeriksa data Circle di database.' };
+    }
+    const circles = Array.isArray(listRes.data?.circles) ? listRes.data.circles : [];
+    const match = circles.find((item) => {
+      const p = (item?.participation || {}) as Record<string, unknown>;
+      return (
+        normalizeCircleNameKey(p.circleName || p.circleNameSnapshot) === queryNorm ||
+        normalizeCircleNameKey(p.circleId) === queryNorm
+      );
+    });
+    if (!match) {
+      return {
+        ok: false,
+        error: 'Nama Circle tidak ditemukan. Pastikan penulisan sesuai data terdaftar.'
+      };
+    }
+    const p = (match.participation || {}) as Record<string, unknown>;
+    return {
+      ok: true,
+      circle: {
+        circleId: String(p.circleId || '').trim(),
+        participationId: String(p.participationId || '').trim(),
+        circleName: String(p.circleName || p.circleNameSnapshot || '').trim(),
+        unit: String(match.picUnit || p.departemen || p.subDivisi || '').trim(),
+        departemen: String(p.departemen || '').trim()
+      }
+    };
+  };
+
+  app.post('/api/auth/recovery/lookup', async (req, res) => {
+    const circleName = String(req.body?.circleName || '').trim();
+    if (!circleName) {
+      res.status(400).json({ ok: false, error: 'Nama Circle wajib diisi.' });
+      return;
+    }
+
+    const gasRes = await callServerGas('auth.recoveryLookupCircle', { circleName });
+    if (!isUnknownGasAction(gasRes)) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(gasRes);
+      return;
+    }
+
+    // Fallback when deployed GAS does not yet include auth.recoveryLookupCircle
+    const fallback = await lookupCircleViaFallbackGas(circleName);
+    if (!fallback.ok) {
+      res.status(200).json({ ok: false, error: fallback.error });
+      return;
+    }
+    const c = fallback.circle;
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({
+      ok: true,
+      data: {
+        found: true,
+        circleId: c.circleId,
+        participationId: c.participationId,
+        circleName: c.circleName,
+        unit: c.unit,
+        departemen: c.departemen
+      }
+    });
+  });
+
+  app.post('/api/auth/recovery/send-otp', async (req, res) => {
+    const circleId = String(req.body?.circleId || '').trim();
+    const circleName = String(req.body?.circleName || '').trim();
+    const phone = String(req.body?.phone || '').trim();
+
+    if (!circleId && !circleName) {
+      res.status(400).json({ ok: false, error: 'Data Circle tidak valid.' });
+      return;
+    }
+
+    const gasRes = await callServerGas('auth.recoverySendOtp', { circleId, circleName, phone });
+    if (!isUnknownGasAction(gasRes)) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(gasRes);
+      return;
+    }
+
+    // Fallback orchestration: check WA Gateway toggle via GAS -> generate OTP -> send via GAS wa.sendDirect
+    const gwRes = await callServerGas<{ isWaGatewayEnabled?: boolean; configured?: boolean; provider?: string }>(
+      'wa.getGatewayStatus'
+    );
+    if (gwRes.ok && gwRes.data && gwRes.data.isWaGatewayEnabled === false) {
+      res.status(200).json({
+        ok: false,
+        error: 'Layanan WhatsApp Gateway sedang tidak aktif. Hubungi Committee HC.'
+      });
+      return;
+    }
+
+    const fallback = await lookupCircleViaFallbackGas(circleId || circleName);
+    if (!fallback.ok) {
+      res.status(200).json({ ok: false, error: fallback.error });
+      return;
+    }
+    const circle = fallback.circle;
+    const phoneDigits = normalizeWaPhoneId(phone);
+    if (!phoneDigits) {
+      res.status(200).json({
+        ok: false,
+        error: 'Format No. WhatsApp tidak valid. Gunakan awalan 08xxx, +628xxx, atau 628xxx.'
+      });
+      return;
+    }
+
+    const circleKey = normalizeCircleNameKey(circle.circleId || circle.circleName);
+    const cooldownRem = passwordRecoveryStore.getCooldownRemainingSeconds(circleKey);
+    if (cooldownRem > 0) {
+      res.status(200).json({
+        ok: false,
+        code: 'OTP_COOLDOWN',
+        cooldownRemainingSeconds: cooldownRem,
+        error: `Mohon tunggu ${cooldownRem} detik sebelum meminta kode OTP baru.`
+      });
+      return;
+    }
+
+    const { otpCode, record } = passwordRecoveryStore.generateAndStageOtp({
+      circleKey,
+      circleId: circle.circleId,
+      participationId: circle.participationId,
+      circleName: circle.circleName,
+      unit: circle.unit,
+      userId: circle.circleId,
+      phoneDigits
+    });
+
+    const message = buildOtpWaMessage(circle.circleName, otpCode);
+    let sendRes = await callServerGas<{ provider?: string }>('wa.sendDirect', {
+      phone: phoneDigits,
+      message,
+      unit: circle.unit || 'OTP-RECOVERY',
+      picName: circle.circleName,
+      actorName: 'Password Recovery OTP',
+      metaMessageMode: 'text'
+    });
+
+    // Server-side fallback to .env.local Fonnte credentials if GAS Script Properties are not configured yet
+    if (!sendRes.ok) {
+      const envWa = resolveServerWaGatewayConfig(__dirname);
+      if (envWa.url && envWa.token) {
+        const fonnteController = new AbortController();
+        const fonnteTimeout = setTimeout(() => fonnteController.abort(), 20000);
+        try {
+          const upstream = await fetch(envWa.url, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: envWa.token
+            },
+            body: JSON.stringify({
+              target: phoneDigits,
+              message,
+              countryCode: '62'
+            }),
+            signal: fonnteController.signal
+          });
+          const bodyText = await upstream.text();
+          let parsed: Record<string, unknown> | null = null;
+          try {
+            parsed = JSON.parse(bodyText) as Record<string, unknown>;
+          } catch {
+            parsed = null;
+          }
+          if (!upstream.ok || (parsed && parsed.status === false)) {
+            sendRes = {
+              ok: false,
+              error: String(
+                (parsed && (parsed.reason || parsed.message || parsed.error)) ||
+                  `Fonnte mengembalikan HTTP ${upstream.status}.`
+              )
+            };
+          } else {
+            sendRes = { ok: true, data: { provider: 'fonnte' } };
+          }
+        } catch (err) {
+          sendRes = {
+            ok: false,
+            error:
+              err instanceof Error && err.name === 'AbortError'
+                ? 'Koneksi ke Fonnte melebihi batas waktu (20 detik).'
+                : `Gagal menghubungi Fonnte: ${err instanceof Error ? err.message : String(err)}`
+          };
+        } finally {
+          clearTimeout(fonnteTimeout);
+        }
+      }
+    }
+
+    if (!sendRes.ok) {
+      res.status(200).json({
+        ok: false,
+        error:
+          sendRes.error ||
+          'Gagal mengirim kode OTP melalui WhatsApp Gateway. Pastikan layanan Fonnte aktif dan terhubung.'
+      });
+      return;
+    }
+
+    passwordRecoveryStore.commitChallenge(circleKey, record);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({
+      ok: true,
+      data: {
+        sent: true,
+        maskedPhone: maskWaPhoneDisplay(phoneDigits),
+        expiresInSeconds: 300,
+        resendCooldownSeconds: 60,
+        provider: sendRes.data?.provider || gwRes.data?.provider || 'fonnte'
+      }
+    });
+  });
+
+  app.post('/api/auth/recovery/verify-otp', async (req, res) => {
+    const circleId = String(req.body?.circleId || '').trim();
+    const circleName = String(req.body?.circleName || '').trim();
+    const otp = String(req.body?.otp || '').replace(/[^\d]/g, '');
+
+    if ((!circleId && !circleName) || otp.length !== 6) {
+      res.status(400).json({ ok: false, error: 'Masukkan 6 digit kode OTP yang valid.' });
+      return;
+    }
+
+    const gasRes = await callServerGas('auth.recoveryVerifyOtp', { circleId, circleName, otp });
+    if (!isUnknownGasAction(gasRes)) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(gasRes);
+      return;
+    }
+
+    const circleKey = normalizeCircleNameKey(circleId || circleName);
+    const verified = passwordRecoveryStore.verifyOtp(circleKey, otp);
+    if (!verified.ok) {
+      res.status(200).json(verified);
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({
+      ok: true,
+      data: {
+        verified: true,
+        resetToken: verified.resetToken,
+        circleId: verified.record.circleId,
+        circleName: verified.record.circleName
+      }
+    });
+  });
+
+  app.post('/api/auth/recovery/reset-password', async (req, res) => {
+    const resetToken = String(req.body?.resetToken || '').trim();
+    const newPassword = String(req.body?.newPassword || '');
+    const confirmPassword =
+      req.body?.confirmPassword !== undefined ? String(req.body.confirmPassword) : newPassword;
+
+    if (!resetToken) {
+      res.status(400).json({ ok: false, error: 'Token verifikasi OTP tidak ditemukan.' });
+      return;
+    }
+    if (newPassword.length < 6) {
+      res.status(400).json({ ok: false, error: 'Password baru minimal 6 karakter.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      res.status(400).json({ ok: false, error: 'Konfirmasi password baru tidak cocok.' });
+      return;
+    }
+
+    const gasRes = await callServerGas('auth.recoveryResetPassword', {
+      resetToken,
+      newPassword,
+      confirmPassword
+    });
+    if (!isUnknownGasAction(gasRes)) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(gasRes);
+      return;
+    }
+
+    const tokenRec = passwordRecoveryStore.consumeResetToken(resetToken);
+    if (!tokenRec) {
+      res.status(200).json({
+        ok: false,
+        error: 'Sesi verifikasi OTP sudah kedaluwarsa. Silakan ulangi proses pemulihan password.'
+      });
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({
+      ok: false,
+      error:
+        'Kode OTP valid, tetapi Web App Google Apps Script (gas/Code.gs) belum diperbarui ke versi terbaru untuk menulis password baru ke sheet Users. Silakan deploy ulang gas/Code.gs.'
+    });
   });
 
   // Mount Vite dev middleware in development, or serve static dist in production
